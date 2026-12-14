@@ -33,7 +33,7 @@ public final class MonitoringEngine {
     private boolean recording;
     private volatile boolean recordingVisible;
     private long plannedDelay = -1;
-    private boolean intervalValid;
+    private boolean intervalValid, screenBoundary;
     MonitoringEngine(Application c) {
         context = c; power = c.getSystemService(PowerManager.class);
         worker.setRemoveOnCancelPolicy(true);
@@ -68,7 +68,7 @@ public final class MonitoringEngine {
     public void event(boolean screenTransition) {
         worker.execute(() -> {
             if (!recording && listener == null) return;
-            if (screenTransition) { intervalValid = false; plannedDelay = -1; reader.pauseEvidence(); }
+            if (screenTransition) { screenBoundary = true; intervalValid = false; plannedDelay = -1; reader.pauseEvidence(); }
             reschedule(true);
         });
     }
@@ -85,6 +85,24 @@ public final class MonitoringEngine {
             catch (RuntimeException e) { Log.e("IonMonitor","History error",e); rows = Collections.singletonList("History unavailable"); }
             final List<String> result = rows;
             main.post(() -> callback.accept(result));
+        });
+    }
+    public void usageHistory(Consumer<String> callback) {
+        worker.execute(() -> {
+            String result;
+            try { result = UsageHistory.read(context); }
+            catch (RuntimeException e) { result = "Usage events unavailable."; }
+            final String value=result;
+            main.post(() -> callback.accept(value));
+        });
+    }
+    public void health(int designMah, Consumer<String> callback) {
+        worker.execute(() -> {
+            String result;
+            try { ensureStore(); result=store.health(designMah); }
+            catch (RuntimeException e) { result="Capacity history unavailable."; }
+            final String value=result;
+            main.post(() -> callback.accept(value));
         });
     }
     private long delay() {
@@ -107,7 +125,9 @@ public final class MonitoringEngine {
             latest = s;
             if (recording) {
                 try {
-                    store.accept(s,intervalValid ? plannedDelay : -1);
+                    store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
+                            power != null && power.isInteractive(),screenBoundary);
+                    screenBoundary = false;
                     if (power != null && !power.isInteractive()) store.checkpoint();
                 } catch (RuntimeException storageError) {
                     Log.e("IonMonitor","Recording stopped after storage error",storageError);
