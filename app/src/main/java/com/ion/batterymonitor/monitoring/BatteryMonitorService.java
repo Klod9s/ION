@@ -44,12 +44,7 @@ public final class BatteryMonitorService extends Service {
         if (intent == null || STOP.equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery monitoring",NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        PendingIntent stop = PendingIntent.getService(this,2,new Intent(this,BatteryMonitorService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n = new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_ion)
-                .setContentTitle("ION").setContentText("Battery session monitoring").setContentIntent(open)
-                .setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
-        startForeground(100,n);
+        startForeground(100,notification(this,getString(R.string.monitoring_notification)));
         MonitoringEngine.get(this).setRecording(true);
         if (!registered) {
             IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
@@ -59,6 +54,14 @@ public final class BatteryMonitorService extends Service {
             registered = true;
         }
         return START_NOT_STICKY;
+    }
+    static Notification notification(Context c,String message){
+        PendingIntent open=PendingIntent.getActivity(c,1,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent stop=PendingIntent.getService(c,2,new Intent(c,BatteryMonitorService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_ion)
+                .setContentTitle("ION").setContentText(message).setContentIntent(open)
+                .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+                .addAction(new Notification.Action.Builder(null,c.getString(R.string.monitoring_stop),stop).build()).build();
     }
     @Override public void onDestroy() {
         if (registered) { unregisterReceiver(receiver); registered = false; }
