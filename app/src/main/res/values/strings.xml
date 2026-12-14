@@ -20,4 +20,13 @@
     <string name="refresh_health">Refresh health</string>
     <string name="cycle_count">Reported charge cycles: %1$d</string>
     <string name="cycle_unavailable">Hardware cycle count unavailable.</string>
+    <string name="alert_high">Charge target reached.</string>
+    <string name="alert_low">Battery level is low.</string>
+    <string name="alert_hot">Battery temperature is above your limit.</string>
+    <string name="alerts_title">Battery alerts</string>
+    <string name="alerts_explain">Alerts work while monitoring is enabled. They do not control charging. Enter 0 to disable an alert.</string>
+    <string name="alert_high_hint">Charge target (50–100%)</string>
+    <string name="alert_low_hint">Low battery (5–40%)</string>
+    <string name="alert_hot_hint">Temperature (35–60 °C)</string>
+    <string name="alert_invalid">Enter a value within the indicated range, or 0.</string>
 </resources>
