@@ -30,6 +30,15 @@ public final class MonitoringChecks {
         check(EnergyInterval.between(a,a,1000,false).durationMs==0);
         check(EnergyInterval.between(b,a,1000,false).durationMs==0);
         check(EnergyInterval.between(s(1000,1000,4,"Charging","uA"),s(6000,2000,4,"Charging","uA"),5000,true).durationMs==5000);
+        BatterySnapshot uncertain=s(1000,-1,4,"Discharging","µA · Android default (unverified)");
+        check(EnergyInterval.between(uncertain,s(2000,-1,4,"Discharging",uncertain.calibration),1000,false).durationMs==0);
+        check(EnergyInterval.between(uncertain,s(2000,-1000,4,"Discharging","mA · Inferred"),1000,false).durationMs==0);
+        check(EnergyInterval.between(s(1000,-1000,4,"Discharging","mA · Inferred"),s(2000,-1000,4,"Discharging","mA · Inferred"),1000,false).durationMs==1000);
+        check(CalibrationAccounting.sameScaleAndSign("µA · Android default (unverified)","µA · Inferred"));
+        check(CalibrationAccounting.sameScaleAndSign("mA · Manual · inverted sign","mA · Inferred · inverted sign"));
+        check(!CalibrationAccounting.sameScaleAndSign("µA · Manual","mA · Manual"));
+        check(!CalibrationAccounting.sameScaleAndSign("µA · Inferred","µA · Inferred · inverted sign"));
+        check(EnergyInterval.empty()==EnergyInterval.between(a,a,1000,false));
         System.out.println("Monitoring checks passed: "+checks);
     }
     public static void main(String[] args){run();}
