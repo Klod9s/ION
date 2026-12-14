@@ -1,20 +1,30 @@
 <resources>
     <style name="Theme.ION" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#141414</item>
-        <item name="android:colorAccent">#FFBF50</item>
-        <item name="android:statusBarColor">#141414</item>
-        <item name="android:navigationBarColor">#141414</item>
+        <item name="android:windowBackground">#0D121A</item>
+        <item name="android:colorAccent">#EAFF00</item>
+        <item name="android:colorControlActivated">#EAFF00</item>
+        <item name="android:colorControlNormal">#9BAEC2</item>
+        <item name="android:colorControlHighlight">#30EAFF00</item>
+        <item name="android:textColorPrimary">#EEF3F8</item>
+        <item name="android:textColorSecondary">#9BAEC2</item>
+        <item name="android:statusBarColor">#0D121A</item>
+        <item name="android:navigationBarColor">#0D121A</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:alertDialogTheme">@style/Theme.ION.Dialog</item>
+        <item name="android:popupMenuStyle">@style/ION.Popup</item>
     </style>
-    <style name="Theme.ION.Light.Base" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#F7F7F7</item>
-        <item name="android:colorAccent">#9A5D00</item>
-        <item name="android:statusBarColor">#F7F7F7</item>
-        <!-- API 26 fallback: keep the navigation buttons readable. -->
-        <item name="android:navigationBarColor">#141414</item>
-        <item name="android:windowLightStatusBar">true</item>
+    <style name="Theme.ION.Dialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#EAFF00</item>
+        <item name="android:colorControlActivated">#EAFF00</item>
+        <item name="android:colorControlNormal">#9BAEC2</item>
+        <item name="android:colorControlHighlight">#30EAFF00</item>
+        <item name="android:textColorPrimary">#EEF3F8</item>
+        <item name="android:textColorSecondary">#D2DCE8</item>
+        <item name="android:colorBackground">#19212D</item>
+        <item name="android:windowBackground">@drawable/signature_popup</item>
     </style>
-    <style name="Theme.ION.Light" parent="Theme.ION.Light.Base"/>
+    <style name="ION.Popup" parent="android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/signature_popup</item>
+    </style>
 </resources>
