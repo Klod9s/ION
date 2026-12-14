@@ -22,7 +22,8 @@ final class BatteryAnalysis {
         return q != CurrentCalibration.MISSING && q > 0 && q <= 100_000_000L;
     }
     private void observePeak(BatterySnapshot s) {
-        boolean direction = "Charging".equals(s.status) ? s.milliamps >= 0 : s.milliamps <= 0;
+        int flow = SessionMode.direction(s.status);
+        boolean direction = flow != 0 && flow * s.milliamps >= 0;
         if (stablePowerCalibration && direction && Double.isFinite(s.watts))
             peakWatts = Double.isFinite(peakWatts) ? Math.max(peakWatts, Math.abs(s.watts)) : Math.abs(s.watts);
         if (Double.isFinite(s.celsius))
@@ -38,13 +39,13 @@ final class BatteryAnalysis {
         if (dt > 0 && sameScreen) {
             if (interactive) onMs += dt; else offMs += dt;
         }
-        boolean charging = "Charging".equals(b.status);
+        int flow = SessionMode.direction(b.status);
         long delta = validCounter(a.chargeUah) && validCounter(b.chargeUah)
                 ? b.chargeUah - a.chargeUah : Long.MIN_VALUE;
         // 30 A maximum plus allowance for gauge quantization; reverse drift is not qualified.
         boolean valid = dt > 0 && dt <= MAX_COUNTER_GAP && delta != Long.MIN_VALUE
                 && Math.abs((double)delta) <= 30000.0 * dt / 3600.0 + 5000
-                && (charging ? delta >= 0 : delta <= 0);
+                && flow != 0 && (flow > 0 ? delta >= 0 : delta <= 0);
         if (!valid) counterReliable = false;
         if (valid && sameScreen) {
             double mah = Math.abs(delta) / 1000.0;
