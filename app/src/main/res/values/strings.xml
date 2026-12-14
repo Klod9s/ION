@@ -29,4 +29,22 @@
     <string name="alert_low_hint">Low battery (5–40%)</string>
     <string name="alert_hot_hint">Temperature (35–60 °C)</string>
     <string name="alert_invalid">Enter a value within the indicated range, or 0.</string>
+    <string name="archive_export">Export CSV</string>
+    <string name="archive_backup">Back up sessions</string>
+    <string name="archive_restore">Restore sessions</string>
+    <string name="archive_restore_confirm">Restore finished sessions from an ION backup? Existing sessions with the same identifier are kept. Stop monitoring before restoring.</string>
+    <string name="archive_running">Working with the selected file…</string>
+    <string name="session_compare">Compare sessions</string>
+    <string name="session_delete">Delete session</string>
+    <string name="session_delete_confirm">Permanently delete this finished session?</string>
+    <string name="session_deleted">Session deleted.</string>
+    <string name="session_delete_failed">Could not delete this session.</string>
+    <string name="session_choose_first">Choose first session</string>
+    <string name="session_choose_second">Choose second session</string>
+    <string name="session_not_enough">At least two finished sessions are required.</string>
+    <string name="session_compare_notice">Compare matching workloads and coverage. Different battery states or conditions are not directly comparable.</string>
+    <string name="tile_confirm_title">Start battery monitoring?</string>
+    <string name="tile_confirm_message">ION will record battery sessions in the background with a visible notification.</string>
+    <string name="tile_start">Start</string>
+    <string name="archive_picker_failed">File picker unavailable.</string>
 </resources>
