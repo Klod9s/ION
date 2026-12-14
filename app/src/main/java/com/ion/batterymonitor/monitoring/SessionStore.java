@@ -160,19 +160,11 @@ final class SessionStore extends SQLiteOpenHelper {
     int restoreFrom(java.io.InputStream input) throws java.io.IOException,org.json.JSONException {
         return SessionArchive.restore(getWritableDatabase(),input);
     }
-    String health(int designMah) {
+    HealthReport health(int designMah) {
         double[] estimates=new double[20];int n=0;
         try(Cursor c=getReadableDatabase().rawQuery("SELECT capacity_mah FROM sessions WHERE capacity_mah IS NOT NULL AND mode='Charging' AND state IN ('Completed','Stopped') ORDER BY _id DESC LIMIT 20",null)){
             while(c.moveToNext())estimates[n++]=c.getDouble(0);
         }
-        if(n==0)return "No qualified charging sessions. Record at least a 20 percentage-point charge over 10 minutes with a consistent charge counter.";
-        double[] values=java.util.Arrays.copyOf(estimates,n);java.util.Arrays.sort(values);
-        double median=BatteryAnalysis.median(values);
-        double spread=(values[n-1]-values[0])/median;
-        String confidence=n<3?"Preliminary":n>=5&&spread<=.1?"Consistent estimates":"Limited confidence";
-        String out=String.format(Locale.getDefault(),"Estimated capacity: %.0f mAh\n%s · %d qualified sessions\nRange: %.0f–%.0f mAh",median,confidence,n,values[0],values[n-1]);
-        if(designMah>0)out+=String.format(Locale.getDefault(),"\nEstimated retention: %.1f%% of %d mAh",100*median/designMah,designMah);
-        else out+="\nSet design capacity to estimate retention.";
-        return out+"\nGauge-based estimate; not a direct battery health measurement.";
+        return new HealthReport(designMah,java.util.Arrays.copyOf(estimates,n));
     }
 }
