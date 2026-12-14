@@ -1,0 +1,64 @@
+package com.ion.batterymonitor.monitoring;
+
+import com.ion.batterymonitor.telemetry.BatterySnapshot;
+import com.ion.batterymonitor.telemetry.CurrentCalibration;
+import java.util.Map;
+
+public final class AnalysisChecks {
+    private static int checks;
+    private static void check(boolean ok){if(!ok)throw new AssertionError("Analysis check "+(checks+1));checks++;}
+    private static BatterySnapshot s(long t,long q,double level,String mode){
+        return new BatterySnapshot(t,0,q,level,"Charging".equals(mode)?1000:-1000,4,30,mode,"test","uA");
+    }
+    public static void run(){
+        checks=0;
+        BatterySnapshot a=s(1000,2000000,40,"Discharging");
+        BatterySnapshot b=s(61000,1990000,39,"Discharging");
+        BatterySnapshot c=s(121000,1985000,38,"Discharging");
+        BatterySnapshot d=s(181000,1980000,38,"Discharging");
+        BatteryAnalysis x=new BatteryAnalysis(a,1000,true);
+        x.add(a,b,61000,true,false);
+        x.add(b,c,71000,false,true);
+        x.add(c,d,81000,false,false);
+        check(x.onMs==60000&&x.offMs==60000);
+        check(x.onMah==10&&x.offMah==5);
+        check(x.onCounterMs==60000&&x.offCounterMs==60000);
+        check(x.sleepMs==100000&&x.awakeMs==80000);
+        check(x.peakWatts==4&&x.maxTemp==30);
+        check(x.counterReliable);
+        x.add(d,s(241000,4000000,38,"Discharging"),141000,false,false);
+        check(!x.counterReliable&&x.offCounterMs==60000);
+        check(BatteryAnalysis.capacity(20,80,1000000,4000000,3600000,true)==5000);
+        check(Double.isNaN(BatteryAnalysis.capacity(20,39,1000000,1950000,3600000,true)));
+        check(Double.isNaN(BatteryAnalysis.capacity(20,80,1000000,4000000,3600000,false)));
+        check(Double.isNaN(BatteryAnalysis.capacity(20,80,CurrentCalibration.MISSING,4000000,3600000,true)));
+        check(Double.isNaN(BatteryAnalysis.capacity(20,80,1000000,4000000,599999,true)));
+        check(BatteryAnalysis.median(new double[]{5000,4000,6000})==5000);
+        check(BatteryAnalysis.median(new double[]{4000,6000})==5000);
+        check(Double.isNaN(BatteryAnalysis.median(new double[]{})));
+        UsageTimeline u=new UsageTimeline(0,10000,true);
+        u.event(1000,1,"a","Main");
+        u.event(2000,1,"a","Other");
+        u.event(3000,1,"b","Main");
+        u.event(4000,2,"a","Other");
+        u.event(5000,16,null,null);
+        u.event(6000,15,null,null);
+        u.event(7000,1,"c","Main");
+        u.event(8000,2,"c","Main");
+        Map<String,Long> result=u.totals();
+        check(result.get("a")==4000);
+        check(result.get("b")==2000);
+        check(result.get("c")==1000);
+        UsageTimeline unknown=new UsageTimeline(0,10000,true);
+        unknown.event(1000,2,"a","Main");
+        unknown.event(2000,16,null,null);
+        unknown.event(3000,1,"b","Main");
+        unknown.event(4000,2,"b","Main");
+        check(unknown.totals().isEmpty());
+        UsageTimeline legacy=new UsageTimeline(0,10000,false);
+        legacy.event(1000,1,"a","Main");legacy.event(3000,2,"a","Main");
+        check(legacy.totals().get("a")==2000);
+        System.out.println("Analysis checks passed: "+checks);
+    }
+    public static void main(String[] args){run();}
+}
