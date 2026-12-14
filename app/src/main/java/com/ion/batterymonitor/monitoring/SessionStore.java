@@ -13,43 +13,53 @@ import java.util.Locale;
 import java.text.DateFormat;
 import java.util.Date;
 
-/** All operations are owned by MonitoringEngine's worker. Bounded aggregate history. */
+/** All operations are owned by MonitoringEngine's worker. */
 final class SessionStore extends SQLiteOpenHelper {
-    private static final int VERSION = 1;
-    private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved;
+    private static final int VERSION = 2;
+    private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
     private double startLevel, mah, wh;
     private BatterySnapshot previous;
+    private BatteryAnalysis analysis;
     private String mode;
     SessionStore(Context c) { super(c, "ion_sessions.db", null, VERSION); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
+        addAnalysisColumns(db);
+    }
+    private static void addAnalysisColumns(SQLiteDatabase db) {
+        for(String column:new String[]{"on_ms INTEGER","off_ms INTEGER","sleep_ms INTEGER","awake_ms INTEGER",
+                "on_counter_ms INTEGER","off_counter_ms INTEGER","on_mah REAL","off_mah REAL",
+                "peak_w REAL","max_temp REAL","capacity_mah REAL"})
+            db.execSQL("ALTER TABLE sessions ADD COLUMN "+column);
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if(oldVersion==1 && newVersion==2){addAnalysisColumns(db);return;}
         throw new IllegalStateException("No migration from " + oldVersion);
     }
     void recover() {
-        ContentValues v = new ContentValues(); v.put("state", "Interrupted");
+        ContentValues v = new ContentValues(); v.put("state", "Interrupted"); v.putNull("capacity_mah");
         getWritableDatabase().update("sessions", v, "state=?", new String[]{"Recording"});
     }
     private static String mode(BatterySnapshot s) {
         return "Charging".equals(s.status) || "Discharging".equals(s.status) ? s.status : null;
     }
-    void accept(BatterySnapshot s, long plannedDelay) {
+    void accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, boolean screenBoundary) {
         String next = mode(s);
         if (id >= 0 && !mode.equals(next)) finish("Completed");
         if (next == null) return;
         if (id < 0) {
             mode = next; startWall = lastWall = System.currentTimeMillis();
-            startElapsed = lastSaved = s.elapsedMs; startLevel = s.percent; previous = s;
-            covered = 0; mah = wh = 0;
+            startElapsed = lastSaved = s.elapsedMs; startLevel = s.percent; startQ=s.chargeUah; previous = s;
+            covered = 0; mah = wh = 0; analysis=new BatteryAnalysis(s,uptime,interactive);
             ContentValues v = values(s, "Recording");
             v.put("mode", mode); v.put("start_wall", startWall);
-            putFinite(v,"start_level",startLevel); putCounter(v,"start_q",s.chargeUah);
+            putFinite(v,"start_level",startLevel); putCounter(v,"start_q",startQ);
             id = getWritableDatabase().insertOrThrow("sessions", null, v);
             return;
         }
         EnergyInterval interval = EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
         covered += interval.durationMs; mah += interval.mah; wh += interval.wh;
+        analysis.add(previous,s,uptime,interactive,screenBoundary);
         previous = s; lastWall = System.currentTimeMillis();
         if (s.elapsedMs - lastSaved >= 30000) checkpoint();
     }
@@ -61,13 +71,22 @@ final class SessionStore extends SQLiteOpenHelper {
     void finish(String reason) {
         if (id < 0) return;
         getWritableDatabase().update("sessions",values(previous,reason),"_id=?",new String[]{Long.toString(id)});
-        id = -1; previous = null;
+        id = -1; previous = null; analysis=null;
     }
     private ContentValues values(BatterySnapshot s, String state) {
         ContentValues v = new ContentValues();
-        v.put("end_wall",lastWall); v.put("duration_ms",Math.max(0,s.elapsedMs-startElapsed));
+        long duration=Math.max(0,s.elapsedMs-startElapsed);
+        v.put("end_wall",lastWall); v.put("duration_ms",duration);
         putFinite(v,"end_level",s.percent); putCounter(v,"end_q",s.chargeUah);
         v.put("covered_ms",covered); v.put("mah",mah); v.put("wh",wh); v.put("state",state);
+        v.put("on_ms",analysis.onMs); v.put("off_ms",analysis.offMs);
+        v.put("sleep_ms",analysis.sleepMs); v.put("awake_ms",analysis.awakeMs);
+        v.put("on_counter_ms",analysis.onCounterMs); v.put("off_counter_ms",analysis.offCounterMs);
+        v.put("on_mah",analysis.onMah); v.put("off_mah",analysis.offMah);
+        putFinite(v,"peak_w",analysis.peakWatts); putFinite(v,"max_temp",analysis.maxTemp);
+        double cap="Charging".equals(mode) && ("Stopped".equals(state)||"Completed".equals(state))
+                ? BatteryAnalysis.capacity(startLevel,s.percent,startQ,s.chargeUah,duration,analysis.counterReliable) : Double.NaN;
+        putFinite(v,"capacity_mah",cap);
         return v;
     }
     private static void putFinite(ContentValues v,String k,double d) {
@@ -76,17 +95,49 @@ final class SessionStore extends SQLiteOpenHelper {
     private static void putCounter(ContentValues v,String k,long q) {
         if (q == CurrentCalibration.MISSING) v.putNull(k); else v.put(k,q);
     }
+    private static String minutes(long ms){return String.format(Locale.getDefault(),"%.1f min",ms/60000.0);}
+    private static String rate(double mah,long ms){return ms>0?String.format(Locale.getDefault(),"%.1f mA over %s",mah*3600000.0/ms,minutes(ms)):"Unavailable";}
     List<String> history() {
         checkpoint();
         List<String> rows = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state FROM sessions ORDER BY _id DESC LIMIT 100",null)) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah FROM sessions ORDER BY _id DESC LIMIT 100",null)) {
             while(c.moveToNext()) {
-                long duration = c.getLong(2);
+                long duration = c.getLong(2), coveredMs=c.getLong(5);
                 String levels = c.isNull(3)||c.isNull(4) ? "Level unavailable" : String.format(Locale.US,"%.0f%% → %.0f%%",c.getDouble(3),c.getDouble(4));
-                String counter = c.isNull(8)||c.isNull(9) ? "Counter unavailable" : String.format(Locale.US,"Counter change: %+.1f mAh",(c.getLong(9)-c.getLong(8))/1000.0);
-                rows.add(c.getString(0)+" · "+c.getString(10)+"\n"+DateFormat.getDateTimeInstance().format(new Date(c.getLong(1)))+"\n"+levels+" · "+duration/60000+" min\n"+String.format(Locale.US,"Sampled: %.2f mAh / %.3f Wh · %.0f%% coverage",c.getDouble(6),c.getDouble(7),duration>0?100.0*c.getLong(5)/duration:0)+"\n"+counter);
+                String counter = c.isNull(8)||c.isNull(9) ? "Counter unavailable" : String.format(Locale.US,"Raw counter change: %+.1f mAh",(c.getLong(9)-c.getLong(8))/1000.0);
+                StringBuilder row=new StringBuilder(c.getString(0)+" · "+c.getString(10)+"\n"+DateFormat.getDateTimeInstance().format(new Date(c.getLong(1)))+"\n"+levels+" · "+minutes(duration)+"\n"+String.format(Locale.US,"Sampled: %.2f mAh / %.3f Wh · %.0f%% coverage",c.getDouble(6),c.getDouble(7),duration>0?100.0*coveredMs/duration:0)+"\n"+counter);
+                if(coveredMs>0)row.append(String.format(Locale.getDefault(),"\nSampled average: %.2f W / %.1f mA",c.getDouble(7)*3600000.0/coveredMs,c.getDouble(6)*3600000.0/coveredMs));
+                if(duration>0&&!c.isNull(3)&&!c.isNull(4))row.append(String.format(Locale.getDefault(),"\nLevel change: %+.2f%%/h",(c.getDouble(4)-c.getDouble(3))*3600000.0/duration));
+                if(!c.isNull(11)){
+                    long on=c.getLong(11),off=c.getLong(12),sleep=c.getLong(13),awake=c.getLong(14);
+                    row.append("\nScreen on: ").append(minutes(on)).append(" · off: ").append(minutes(off));
+                    row.append("\nScreen transition/unknown: ").append(minutes(Math.max(0,duration-on-off)));
+                    row.append("\nDeep sleep: ").append(minutes(sleep)).append(" · awake: ").append(minutes(awake));
+                    if(sleep+awake>0)row.append(String.format(Locale.getDefault()," (%.0f%% sleep)",100.0*sleep/(sleep+awake)));
+                    row.append("\nScreen-on counter rate: ").append(rate(c.getDouble(17),c.getLong(15)));
+                    row.append("\nScreen-off counter rate: ").append(rate(c.getDouble(18),c.getLong(16)));
+                    if(!c.isNull(19))row.append(String.format(Locale.getDefault(),"\nObserved peak: %.2f W",c.getDouble(19)));
+                    if(!c.isNull(20))row.append(String.format(Locale.getDefault()," · max %.1f °C",c.getDouble(20)));
+                    if(!c.isNull(21))row.append(String.format(Locale.getDefault(),"\nCapacity estimate: %.0f mAh",c.getDouble(21)));
+                }
+                rows.add(row.toString());
             }
         }
         return rows;
+    }
+    String health(int designMah) {
+        double[] estimates=new double[20];int n=0;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT capacity_mah FROM sessions WHERE capacity_mah IS NOT NULL AND mode='Charging' AND state IN ('Completed','Stopped') ORDER BY _id DESC LIMIT 20",null)){
+            while(c.moveToNext())estimates[n++]=c.getDouble(0);
+        }
+        if(n==0)return "No qualified charging sessions. Record at least a 20 percentage-point charge over 10 minutes with a consistent charge counter.";
+        double[] values=java.util.Arrays.copyOf(estimates,n);java.util.Arrays.sort(values);
+        double median=BatteryAnalysis.median(values);
+        double spread=(values[n-1]-values[0])/median;
+        String confidence=n<3?"Preliminary":n>=5&&spread<=.1?"Consistent estimates":"Limited confidence";
+        String out=String.format(Locale.getDefault(),"Estimated capacity: %.0f mAh\n%s · %d qualified sessions\nRange: %.0f–%.0f mAh",median,confidence,n,values[0],values[n-1]);
+        if(designMah>0)out+=String.format(Locale.getDefault(),"\nEstimated retention: %.1f%% of %d mAh",100*median/designMah,designMah);
+        else out+="\nSet design capacity to estimate retention.";
+        return out+"\nGauge-based estimate; not a direct battery health measurement.";
     }
 }
