@@ -30,11 +30,10 @@ final class BatteryAlerts {
         if(low!=lastLow)policy.reset(AlertPolicy.LOW);
         if(hot!=lastHot)policy.reset(AlertPolicy.HOT);
         lastHigh=high;lastLow=low;lastHot=hot;
-        if(manager==null||!manager.areNotificationsEnabled())return;
+        if(high==0&&low==0&&hot==0||manager==null||!manager.areNotificationsEnabled())return;
         // A disabled alert channel must not consume a threshold crossing.
         NotificationChannel existing=manager.getNotificationChannel(CHANNEL);
         if(existing!=null&&existing.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-        if(high==0&&low==0&&hot==0)return;
         int flags=policy.evaluate(s.percent,s.celsius,"Charging".equals(s.status)||"Full".equals(s.status),high,low,hot);
         if(flags==0)return;
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery alerts",NotificationManager.IMPORTANCE_HIGH));
