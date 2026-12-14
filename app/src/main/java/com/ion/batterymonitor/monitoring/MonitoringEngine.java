@@ -62,7 +62,7 @@ public final class MonitoringEngine {
                 if (enabled) ensureStore();
                 else if (store != null) store.finish("Stopped");
                 recording = enabled;
-            } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); recording = false; recordingVisible = false; }
+            } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); recording = false; recordingVisible = false; main.post(() -> context.stopService(new android.content.Intent(context,BatteryMonitorService.class))); }
             reschedule(enabled);
         });
     }
@@ -106,8 +106,18 @@ public final class MonitoringEngine {
         try {
             BatterySnapshot s = reader.read();
             latest = s;
-            if (recording) store.accept(s,intervalValid ? plannedDelay : -1);
-            if (recording && power != null && !power.isInteractive()) store.checkpoint();
+            if (recording) {
+                try {
+                    store.accept(s,intervalValid ? plannedDelay : -1);
+                    if (power != null && !power.isInteractive()) store.checkpoint();
+                } catch (RuntimeException storageError) {
+                    Log.e("IonMonitor","Recording stopped after storage error",storageError);
+                    recording = false; recordingVisible = false;
+                    try { store.finish("Interrupted"); } catch (RuntimeException ignored) { }
+                    store.close(); store = null;
+                    main.post(() -> context.stopService(new android.content.Intent(context,BatteryMonitorService.class)));
+                }
+            }
             Consumer<BatterySnapshot> target = listener;
             if (target != null) main.post(() -> target.accept(s));
             intervalValid = power != null && power.isInteractive();
