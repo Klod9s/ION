@@ -103,10 +103,10 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     private static String minutes(long ms){return String.format(Locale.getDefault(),"%.1f min",ms/60000.0);}
     private static String rate(double mah,long ms){return ms>0?String.format(Locale.getDefault(),"%.1f mA over %s",mah*3600000.0/ms,minutes(ms)):"Unavailable";}
-    List<String> history() {
+    List<SessionEntry> history() {
         checkpoint();
-        List<String> rows = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah FROM sessions ORDER BY _id DESC LIMIT 100",null)) {
+        List<SessionEntry> rows = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah,_id FROM sessions ORDER BY _id DESC LIMIT 100",null)) {
             while(c.moveToNext()) {
                 long duration = c.getLong(2), coveredMs=c.getLong(5);
                 String levels = c.isNull(3)||c.isNull(4) ? "Level unavailable" : String.format(Locale.US,"%.0f%% → %.0f%%",c.getDouble(3),c.getDouble(4));
@@ -134,7 +134,8 @@ final class SessionStore extends SQLiteOpenHelper {
                     if(!c.isNull(20))row.append(String.format(Locale.getDefault()," · max %.1f °C",c.getDouble(20)));
                     if(!c.isNull(21))row.append(String.format(Locale.getDefault(),"\nCapacity estimate: %.0f mAh",c.getDouble(21)));
                 }
-                rows.add(row.toString());
+                SessionSummary summary=new SessionSummary(c.getLong(22),c.getString(0),c.getString(10),c.getLong(1),duration,coveredMs,c.getDouble(6),c.getDouble(7));
+                rows.add(new SessionEntry(summary,levels,row.toString()));
             }
         }
         return rows;
