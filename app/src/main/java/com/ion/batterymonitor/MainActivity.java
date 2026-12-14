@@ -45,7 +45,6 @@ public final class MainActivity extends Activity {
     private LiveGraph currentGraph;
     private final ScrollView[] pages=new ScrollView[4];
     private final Button[] tabs=new Button[4];
-    private final android.widget.FrameLayout.LayoutParams pageParams=new android.widget.FrameLayout.LayoutParams(-1,-1);
     private int selectedTab;
     private TextView pageTitle, counterValue, calibrationValue;
     private BatterySnapshot lastSnapshot;
@@ -59,6 +58,7 @@ public final class MainActivity extends Activity {
         try{selected=CurrentCalibration.Unit.valueOf(getSharedPreferences("calibration",MODE_PRIVATE).getString("manual","AUTO"));}catch(IllegalArgumentException ignored){}
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         root.setBackground(SignatureStyle.page(this));
+        if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             if(Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
             LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(dp(14),dp(4),dp(14),dp(18));page.addView(body);
             pages[i]=page;page.setVisibility(View.GONE);
-            frame.addView(page,new android.widget.FrameLayout.LayoutParams(pageParams));
+            frame.addView(page,new android.widget.FrameLayout.LayoutParams(-1,-1));
         }
         LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(0xff131a24);nav.setPadding(dp(6),dp(5),dp(6),dp(5));
@@ -141,19 +141,30 @@ public final class MainActivity extends Activity {
         Button alertsButton=button(getString(R.string.alerts_title));alertPanel.addView(alertsButton);
         alertsButton.setOnClickListener(v->editAlerts());
         content=body(1);
-        LinearLayout hist=panel("Session history");Button refresh=button("Refresh history");hist.addView(refresh);
-        Button compare=button(getString(R.string.session_compare));hist.addView(compare);compare.setOnClickListener(v->chooseComparison());
-        Button delete=button(getString(R.string.session_delete));SignatureStyle.button(delete,false,true);hist.addView(delete);delete.setOnClickListener(v->chooseDelete());
-        LinearLayout archivePanel=panel("Data management");
-        Button csv=button(getString(R.string.archive_export));archivePanel.addView(csv);csv.setOnClickListener(v->pickArchive(EXPORT_CSV));
-        Button backup=button(getString(R.string.archive_backup));archivePanel.addView(backup);backup.setOnClickListener(v->pickArchive(BACKUP_JSON));
-        Button restore=button(getString(R.string.archive_restore));archivePanel.addView(restore);restore.setOnClickListener(v->new SignatureStyle.Builder(this)
-                .setMessage(R.string.archive_restore_confirm).setPositiveButton(android.R.string.ok,(d,w)->pickArchive(RESTORE_JSON))
-                .setNegativeButton(android.R.string.cancel,null).show());
+        LinearLayout hist=panel("Session history");
+        LinearLayout actions=new LinearLayout(this);
+        Button refresh=button("Refresh"),compare=button(getString(R.string.session_compare));
+        compactAction(actions,refresh);compactAction(actions,compare);hist.addView(actions);
+        compare.setOnClickListener(v->chooseComparison());refresh.setOnClickListener(v->refreshHistory());
+        Button manage=button("Manage sessions");hist.addView(manage);
+        manage.setOnClickListener(v->new SignatureStyle.Builder(this).setTitle("Manage sessions")
+                .setItems(new String[]{getString(R.string.archive_export),getString(R.string.archive_backup),
+                        getString(R.string.archive_restore),getString(R.string.session_delete)},(d,i)->{
+                    if(i==0)pickArchive(EXPORT_CSV);
+                    else if(i==1)pickArchive(BACKUP_JSON);
+                    else if(i==2)new SignatureStyle.Builder(this).setMessage(R.string.archive_restore_confirm)
+                            .setPositiveButton(android.R.string.ok,(e,w)->pickArchive(RESTORE_JSON))
+                            .setNegativeButton(android.R.string.cancel,null).show();
+                    else chooseDelete();
+                }).setNegativeButton(android.R.string.cancel,null).show());
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);hist.addView(history);
-        refresh.setOnClickListener(v->refreshHistory());
         showTab(saved==null?0:Math.max(0,Math.min(3,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
+    }
+    private void compactAction(LinearLayout parent,Button button){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
+        lp.topMargin=dp(6);if(parent.getChildCount()>0)lp.setMarginStart(dp(8));
+        parent.addView(button,lp);
     }
     private LinearLayout body(int i){return (LinearLayout)pages[i].getChildAt(0);}
     private void showTab(int index,boolean refresh){
@@ -201,7 +212,7 @@ public final class MainActivity extends Activity {
         try{starting=true;recordButton.setEnabled(false);startForegroundService(new Intent(this,BatteryMonitorService.class));recordButton.postDelayed(()->{starting=false;recordButton.setEnabled(true);},2000);}
         catch(RuntimeException e){starting=false;recordButton.setEnabled(true);new SignatureStyle.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
-    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);if(selectedTab==1)refreshHistory();else if(selectedTab==2)refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}if(tileStart){tileStart=false;if(!engine.isRecording())confirmTileStart();}}
+    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);if(selectedTab==1)refreshHistory();else if(selectedTab==2)refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}}
     @Override protected void onPause(){active=false;usageGeneration++;healthGeneration++;usageText.setText(R.string.usage_idle);engine.detach(observer);super.onPause();}
     private void confirmTileStart(){
         new SignatureStyle.Builder(this).setTitle(R.string.tile_confirm_title).setMessage(R.string.tile_confirm_message)
@@ -273,7 +284,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);consumeTileIntent(intent);
-        if(active&&tileStart){tileStart=false;if(!engine.isRecording())confirmTileStart();}
+        if(active&&tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}
     }
     private void editAlerts(){
         android.content.SharedPreferences prefs=getSharedPreferences("alerts",MODE_PRIVATE);
@@ -341,7 +352,7 @@ public final class MainActivity extends Activity {
         engine.health(designMah,result->{if(active&&generation==healthGeneration)healthText.setText(result);});
     }
     private void refreshHistory(){
-        engine.history(rows->{if(!active)return;history.removeAllViews();if(rows.isEmpty())history.addView(text("No recorded sessions",14,muted));else for(String row:rows){TextView t=text(row,13,fg);t.setPadding(dp(12),dp(12),dp(12),dp(12));t.setBackground(SignatureStyle.surface(this,0xff202b39,0xff151e2b,0xff374658,12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);history.addView(t,lp);}});
+        engine.history(rows->{if(!active)return;history.removeAllViews();if(rows.isEmpty())history.addView(text("No recorded sessions",14,muted));else for(String row:rows){String[] lines=row.split("\\n",4);String summary=String.join("\n",java.util.Arrays.copyOf(lines,Math.min(3,lines.length)));TextView t=text(summary,14,fg);t.setPadding(dp(12),dp(12),dp(12),dp(12));t.setBackground(SignatureStyle.action(this,false,false));t.setOnClickListener(v->new SignatureStyle.Builder(this).setTitle("Session details").setMessage(row).setPositiveButton(android.R.string.ok,null).show());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);history.addView(t,lp);}});
     }
     private void updateUnitLabel() {
         int unit = selected == CurrentCalibration.Unit.AUTO ? R.string.unit_auto
