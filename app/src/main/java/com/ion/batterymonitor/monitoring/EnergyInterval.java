@@ -9,6 +9,7 @@ final class EnergyInterval {
     private EnergyInterval(long durationMs,double mah,double wh) {
         this.durationMs=durationMs; this.mah=mah; this.wh=wh;
     }
+    static EnergyInterval empty() { return new EnergyInterval(0,0,0); }
     static EnergyInterval between(BatterySnapshot a,BatterySnapshot b,long delay,boolean charging) {
         long dt=b.elapsedMs-a.elapsedMs;
         boolean direction=charging?a.milliamps>=0&&b.milliamps>=0:a.milliamps<=0&&b.milliamps<=0;
