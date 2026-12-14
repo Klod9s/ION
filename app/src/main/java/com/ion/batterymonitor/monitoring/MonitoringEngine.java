@@ -1,0 +1,124 @@
+package com.ion.batterymonitor.monitoring;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.util.Log;
+import com.ion.batterymonitor.telemetry.BatteryReader;
+import com.ion.batterymonitor.telemetry.BatterySnapshot;
+import com.ion.batterymonitor.telemetry.CurrentCalibration;
+import java.util.List;
+import java.util.Collections;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+/** One process-wide worker, one reader, one pending periodic sample. No wake locks. */
+public final class MonitoringEngine {
+    private static MonitoringEngine instance;
+    public static synchronized MonitoringEngine get(Context c) {
+        if (instance == null) instance = new MonitoringEngine(c.getApplicationContext());
+        return instance;
+    }
+    private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final PowerManager power;
+    private final Context context;
+    private BatteryReader reader;
+    private SessionStore store;
+    private ScheduledFuture<?> pending;
+    private Consumer<BatterySnapshot> listener;
+    private BatterySnapshot latest;
+    private boolean recording;
+    private volatile boolean recordingVisible;
+    private long plannedDelay = -1;
+    private MonitoringEngine(Context c) {
+        context = c; power = c.getSystemService(PowerManager.class);
+        worker.setRemoveOnCancelPolicy(true);
+        worker.execute(() -> reader = new BatteryReader(context));
+    }
+    private void ensureStore() {
+        if (store == null) {
+            SessionStore candidate = new SessionStore(context);
+            candidate.recover(); store = candidate;
+        }
+    }
+    public boolean isRecording() { return recordingVisible; }
+    public void attach(Consumer<BatterySnapshot> l) {
+        worker.execute(() -> { listener = l; reschedule(true); });
+    }
+    public void detach(Consumer<BatterySnapshot> l) {
+        worker.execute(() -> { if (listener == l) { listener = null; reschedule(false); } });
+    }
+    public void setRecording(boolean enabled) {
+        recordingVisible = enabled;
+        worker.execute(() -> {
+            if (recording == enabled) return;
+            try {
+                if (enabled) ensureStore();
+                else if (store != null) store.finish("Stopped");
+                recording = enabled;
+            } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); recording = false; recordingVisible = false; }
+            reschedule(enabled);
+        });
+    }
+    public void event(boolean screenTransition) {
+        worker.execute(() -> {
+            if (!recording && listener == null) return;
+            if (screenTransition) { plannedDelay = -1; reader.pauseEvidence(); }
+            reschedule(true);
+        });
+    }
+    public void setUnit(CurrentCalibration.Unit u) {
+        worker.execute(() -> { reader.setUnit(u); plannedDelay = -1; reschedule(true); });
+    }
+    public void resetCalibration() {
+        worker.execute(() -> { reader.reset(); plannedDelay = -1; reschedule(true); });
+    }
+    public void history(Consumer<List<String>> callback) {
+        worker.execute(() -> {
+            List<String> rows;
+            try { ensureStore(); rows = store.history(); }
+            catch (RuntimeException e) { Log.e("IonMonitor","History error",e); rows = Collections.singletonList("History unavailable"); }
+            final List<String> result = rows;
+            main.post(() -> callback.accept(result));
+        });
+    }
+    private long delay() {
+        return SamplingPolicy.delay(listener != null, recording, power != null && power.isInteractive(), latest != null && "Charging".equals(latest.status));
+    }
+    private void reschedule(boolean readNow) {
+        if (pending != null) { pending.cancel(false); pending = null; }
+        if (readNow && (recording || listener != null)) {
+            // Coalesce near-simultaneous lifecycle and battery events.
+            long age = latest == null ? Long.MAX_VALUE : android.os.SystemClock.elapsedRealtime()-latest.elapsedMs;
+            if (age >= 500) sample();
+            else pending = worker.schedule(this::sample,500-Math.max(0,age),TimeUnit.MILLISECONDS);
+        } else scheduleNext();
+    }
+    private void sample() {
+        pending = null;
+        if (!recording && listener == null) { plannedDelay = -1; reader.pauseEvidence(); return; }
+        try {
+            BatterySnapshot s = reader.read();
+            latest = s;
+            if (recording) store.accept(s,plannedDelay);
+            if (recording && power != null && !power.isInteractive()) store.checkpoint();
+            Consumer<BatterySnapshot> target = listener;
+            if (target != null) main.post(() -> target.accept(s));
+        } catch (RuntimeException e) {
+            Log.e("IonMonitor","Sample failed",e); plannedDelay = -1;
+        }
+        scheduleNext();
+    }
+    private void scheduleNext() {
+        long next = delay();
+        // Preserve the prior interval when merely switching between awake rates.
+        // A newly scheduled interval is allowed only from a fresh sample.
+        if (next < 0) { plannedDelay = -1; if (reader != null) reader.pauseEvidence(); return; }
+        plannedDelay = next;
+        pending = worker.schedule(this::sample,next,TimeUnit.MILLISECONDS);
+    }
+}
