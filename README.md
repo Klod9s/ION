@@ -1,6 +1,6 @@
 # ION — Standard mode | 0.4.0-dev
 
-I0–I9: native Android battery reader, Minimalist Light/Dark, live charts, user-started foreground recording and SQLite session summaries. No root, Shizuku, WADB, companion dependencies, internet permission or wake lock. Not a completed battery monitor yet.
+I0–I9: native Android battery reader, ION Signature (neon yellow), live charts, user-started foreground recording and SQLite session summaries. No root, Shizuku, WADB, companion dependencies, internet permission or wake lock. Not a completed battery monitor yet.
 
 ## Build (Windows)
 
@@ -19,7 +19,7 @@ If Android Studio needs SDK location, open the project and configure its SDK, or
 - `BatteryReader`: public BatteryManager properties and sticky battery broadcast, missing-value handling, firmware-scoped inferred unit/sign preferences.
 - `CurrentCalibration`: Android µA default (unverified); repeat high-value evidence for inferred µA; two independent charge-counter windows for inferred mA; manual override and reset; conservative sign learning while unplugged and discharging. No vendor-specific shortcut. Charge counter is assumed to be µAh; nonconforming counters can still bias inference. Manual override remains available. Inference is not hardware verification.
 - `BatterySnapshot`: immutable sample with elapsed time, raw current, counter, voltage, temperature, status, percentage and signed battery-side watts. Not wall charger power.
-- `MainActivity`: native dashboard, four 60-second live graphs, Minimalist theme selector, recording controls and latest 100 session summaries.
+- `MainActivity`: native dashboard, four 60-second live graphs, signature glass-style controls, recording controls and latest 100 session summaries.
 - `MonitoringEngine`: single worker and reader; 1 s while visible, 5 s while charging in the awake background, 30 s otherwise awake in the background. No periodic screen-off sampling; screen/charge/level events can trigger a sample.
 - `BatteryMonitorService`: explicit user-started foreground service with notification and Stop action. No automatic reboot or process-death restart. Notification permission required by ION on API 33+. The specialUse foreground-service type requires distribution policy review.
 - `SessionStore`: SQLite summaries, 30-second periodic checkpoints and screen-off checkpoints; charging/discharging segmentation while recording is enabled; interrupted rows marked on reopening. No persistent per-sample graph history yet. Session boundaries use observed readings.
@@ -33,7 +33,7 @@ The calibration approach is informed by reviewing ONYX but implemented independe
 2. Unplug and verify negative current/watts; plug in and verify positive net battery current while charging. Full/limited charging may be near zero or negative.
 3. Observe automatic inference while awake; an mA-reporting device can require at least two minutes with changing charge counter. Try manual µA/mA and reset; reopen and verify persistence.
 4. Repeat on Redmi Turbo 4 Pro and Honor 400 Pro; record raw readings, normalized readings, status and confidence. On ambiguous sensors compare against a trusted reference before accepting results.
-5. Switch Light/Dark/System; rotate, background and resume. Start monitoring, confirm notification, lock/unlock, switch charging state, and stop via the notification. Refresh session history and inspect coverage and counter change. Force-stop during recording, reopen and verify an interrupted row; monitoring must not silently restart.
+5. Check signature dashboard, graphs, inputs, all confirmation dialogs and selection lists; rotate, background and resume. Start monitoring, confirm notification, lock/unlock, switch charging state, and stop via the notification. Refresh session history and inspect coverage and counter change. Force-stop during recording, reopen and verify an interrupted row; monitoring must not silently restart.
 6. Test with a device missing current or counter support; verify missing reads are not treated as valid zero. Some vendor firmware reports false zero; this cannot always be distinguished from genuine zero.
 
 ## I5–I7 analysis
@@ -56,3 +56,7 @@ The calibration approach is informed by reviewing ONYX but implemented independe
 ## Next milestones
 
 I10 refinement; I11 device/overhead tests; I12 release. Privileged access and companion integration excluded from Standard mode.
+
+## Experimental signature theme
+
+This branch replaces the Minimalist appearance with a dark ONYX-inspired signature palette (#EAFF00 accent), gradient cards, static glass-style actions and cached graph glow. All app-owned alert dialogs share a themed builder; validated capacity and alert dialogs retain their custom positive-button handlers. Destructive confirmations use red. System permission dialogs, document pickers, keyboard, notifications and Quick Settings remain system-controlled. No sampler or database changes. Android rendering and lint must be verified on a device.
