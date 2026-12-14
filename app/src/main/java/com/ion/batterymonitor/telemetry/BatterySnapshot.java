@@ -5,9 +5,16 @@ public final class BatterySnapshot {
     public final long elapsedMs, rawCurrent, chargeUah;
     public final double percent, milliamps, volts, celsius, watts;
     public final String status, source, calibration;
+    public final int cycleCount;
     public BatterySnapshot(long elapsedMs, long rawCurrent, long chargeUah, double percent,
                            double milliamps, double volts, double celsius, String status,
                            String source, String calibration) {
+        this(elapsedMs,rawCurrent,chargeUah,percent,milliamps,volts,celsius,status,source,calibration,-1);
+    }
+    public BatterySnapshot(long elapsedMs, long rawCurrent, long chargeUah, double percent,
+                           double milliamps, double volts, double celsius, String status,
+                           String source, String calibration, int cycleCount) {
+        this.cycleCount=cycleCount;
         this.elapsedMs = elapsedMs; this.rawCurrent = rawCurrent; this.chargeUah = chargeUah;
         this.percent = percent; this.milliamps = milliamps; this.volts = volts; this.celsius = celsius;
         this.watts = Double.isFinite(milliamps) && Double.isFinite(volts) ? milliamps * volts / 1000 : Double.NaN;
