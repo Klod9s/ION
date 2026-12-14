@@ -1,0 +1,64 @@
+package com.ion.batterymonitor.monitoring;
+
+import android.app.Service;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.BatteryManager;
+import com.ion.batterymonitor.MainActivity;
+import com.ion.batterymonitor.R;
+
+public final class BatteryMonitorService extends Service {
+    public static final String STOP = "com.ion.batterymonitor.STOP";
+    private static final String CHANNEL = "ion_monitor";
+    private boolean registered;
+    private int lastStatus = -1, lastLevel = -1, lastPlug = -1;
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String action = i.getAction();
+            boolean screen = Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_SCREEN_OFF.equals(action);
+            if (Intent.ACTION_BATTERY_CHANGED.equals(action)) {
+                int status = i.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
+                int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
+                int plug = i.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1);
+                if (status == lastStatus && level == lastLevel && plug == lastPlug) return;
+                lastStatus = status; lastLevel = level; lastPlug = plug;
+            }
+            MonitoringEngine.get(c).event(screen);
+        }
+    };
+    @Override public int onStartCommand(Intent intent,int flags,int startId) {
+        if (intent == null || STOP.equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery monitoring",NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open = PendingIntent.getActivity(this,1,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent stop = PendingIntent.getService(this,2,new Intent(this,BatteryMonitorService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_ion)
+                .setContentTitle("ION").setContentText("Battery session monitoring").setContentIntent(open)
+                .setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
+        startForeground(100,n);
+        MonitoringEngine.get(this).setRecording(true);
+        if (!registered) {
+            IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+            filter.addAction(Intent.ACTION_SCREEN_ON); filter.addAction(Intent.ACTION_SCREEN_OFF);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(receiver,filter);
+            registered = true;
+        }
+        return START_NOT_STICKY;
+    }
+    @Override public void onDestroy() {
+        if (registered) { unregisterReceiver(receiver); registered = false; }
+        MonitoringEngine.get(this).setRecording(false);
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        super.onDestroy();
+    }
+    @Override public IBinder onBind(Intent i) { return null; }
+}
