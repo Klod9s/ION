@@ -1,6 +1,6 @@
-# ION — Standard mode | 0.2.0-dev
+# ION — Standard mode | 0.3.0-dev
 
-I0–I4: native Android battery reader, Minimalist Light/Dark, live charts, user-started foreground recording and SQLite session summaries. No root, Shizuku, WADB, companion dependencies, internet permission or wake lock. Not a completed battery monitor yet.
+I0–I7: native Android battery reader, Minimalist Light/Dark, live charts, user-started foreground recording and SQLite session summaries. No root, Shizuku, WADB, companion dependencies, internet permission or wake lock. Not a completed battery monitor yet.
 
 ## Build (Windows)
 
@@ -12,7 +12,7 @@ java -jar gradle\wrapper\gradle-wrapper.jar testDebugUnitTest lintDebug assemble
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-If Android Studio needs SDK location, open the project and configure its SDK, or set `sdk.dir` in local.properties. The jar path above assumes the previous ONYX checkout location; adapt if it moved. Alternatively use installed Gradle 9.6.0 to generate the wrapper. Debug signing only, no release key. Android build/device testing not performed in the packaging environment (no SDK or Gradle). Pure Java calibration (24 checks) and monitoring math/policy (17 checks) verified with JDK 11-compatible compilation; use `tools/test-core.sh` (JDK 11+) to repeat. Android build, UI, service lifecycle, SQLite and overhead still require device verification.
+If Android Studio needs SDK location, open the project and configure its SDK, or set `sdk.dir` in local.properties. The jar path above assumes the previous ONYX checkout location; adapt if it moved. Alternatively use installed Gradle 9.6.0 to generate the wrapper. Debug signing only, no release key. Android build/device testing not performed in the packaging environment (no SDK or Gradle). Use `tools/test-core.sh` (JDK 11+) to run calibration, monitoring and new analysis checks. The new checks have not been executed in this environment. Android build, UI, service lifecycle, SQLite and overhead still require device verification.
 
 ## Architecture
 
@@ -36,6 +36,14 @@ The calibration approach is informed by reviewing ONYX but implemented independe
 5. Switch Light/Dark/System; rotate, background and resume. Start monitoring, confirm notification, lock/unlock, switch charging state, and stop via the notification. Refresh session history and inspect coverage and counter change. Force-stop during recording, reopen and verify an interrupted row; monitoring must not silently restart.
 6. Test with a device missing current or counter support; verify missing reads are not treated as valid zero. Some vendor firmware reports false zero; this cannot always be distinguished from genuine zero.
 
+## I5–I7 analysis
+
+- App activity: optional Usage Access, read on explicit request only, last hour of observed resumed-activity events. No app-power attribution or permanent app history; incomplete intervals, split-screen and OEM event behavior limit accuracy. No polling or additional worker.
+- Session analysis: sampled average power/current, peak watts (only with consistent calibration), maximum temperature, level change per hour, rough active-session projection, screen-on/off counter rates and coverage durations, deep sleep estimated from elapsed time minus uptime. Ambiguous screen transitions remain unassigned.
+- Health: user-provided rated design capacity; median of up to 20 qualified completed/stopped charging sessions. Requires at least 20 percentage points over 10 minutes, plausible monotonic charge-counter readings without large gaps, and plausible capacity. Estimates are gauge-based; displayed confidence describes repeatability, not accuracy. Cycle count is available on Android 14+ only if reported.
+- SQLite version 2 adds nullable columns without dropping existing sessions. Older sessions have no retroactive health or screen statistics. No continuous charging curve or persistent app timeline yet.
+- Verify upgrade without data loss; grant/deny/revoke Usage Access; record unplugged screen-on then screen-off; charge over a 20-point range; check capacity and missing sensor handling.
+
 ## Next milestones
 
-I5 optional Usage Access; I6 charging/discharge/sleep; I7 capacity estimation; I8 alerts and QS tile; I9 history/export; I10 refinement; I11 device/overhead tests; I12 release. Privileged access and companion integration excluded from Standard mode.
+I8 alerts and QS tile; I9 history/export; I10 refinement; I11 device/overhead tests; I12 release. Privileged access and companion integration excluded from Standard mode.
