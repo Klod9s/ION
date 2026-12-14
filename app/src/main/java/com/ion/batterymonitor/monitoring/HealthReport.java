@@ -1,0 +1,20 @@
+package com.ion.batterymonitor.monitoring;
+
+import java.util.Arrays;
+
+/** Immutable qualified gauge estimates, newest first. No capacity is invented. */
+public final class HealthReport {
+    public final int designMah,count;
+    public final double median,min,max,retention;
+    public final String confidence;
+    private final double[] estimates;
+    HealthReport(int designMah,double[] estimates){
+        this.designMah=designMah;this.estimates=estimates.clone();count=estimates.length;
+        median=BatteryAnalysis.median(estimates);
+        double[] sorted=estimates.clone();Arrays.sort(sorted);
+        min=count==0?Double.NaN:sorted[0];max=count==0?Double.NaN:sorted[count-1];
+        retention=designMah>0?median*100/designMah:Double.NaN;
+        confidence=count==0?"No qualified samples":count<3?"Preliminary":count>=5&&(max-min)/median<=.1?"Consistent estimates":"Limited confidence";
+    }
+    public double estimate(int index){return estimates[index];}
+}
