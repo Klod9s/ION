@@ -70,13 +70,13 @@ final class SessionStore extends SQLiteOpenHelper {
         if (s.elapsedMs - lastSaved >= 30000) checkpoint();
     }
     void checkpoint() {
-        if (id < 0) return;
-        getWritableDatabase().update("sessions",values(previous,"Recording"),"_id=?",new String[]{Long.toString(id)});
+        if (id < 0 || lastSaved == previous.elapsedMs) return;
+        if(getWritableDatabase().update("sessions",values(previous,"Recording"),"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
         lastSaved = previous.elapsedMs;
     }
     void finish(String reason) {
         if (id < 0) return;
-        getWritableDatabase().update("sessions",values(previous,reason),"_id=?",new String[]{Long.toString(id)});
+        if(getWritableDatabase().update("sessions",values(previous,reason),"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
         id = -1; previous = null; analysis=null;
     }
     private ContentValues values(BatterySnapshot s, String state) {
