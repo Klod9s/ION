@@ -22,6 +22,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import com.ion.batterymonitor.monitoring.BatteryMonitorService;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
+import com.ion.batterymonitor.monitoring.SessionSummary;
+import java.util.ArrayList;
+import java.util.List;
 import com.ion.batterymonitor.telemetry.BatterySnapshot;
 import com.ion.batterymonitor.telemetry.CurrentCalibration;
 import java.util.Locale;
@@ -29,7 +32,8 @@ import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
     public static final String START_FROM_TILE="com.ion.batterymonitor.START_FROM_TILE";
-    private boolean tileStart;
+    private boolean tileStart, archiveBusy;
+    private static final int EXPORT_CSV=201, BACKUP_JSON=202, RESTORE_JSON=203;
     private int bg,card,fg,muted,accent,border;
     private boolean active, startAfterPermission, starting;
     private MonitoringEngine engine;
@@ -95,6 +99,13 @@ public final class MainActivity extends Activity {
         Button alertsButton=button(getString(R.string.alerts_title));alertPanel.addView(alertsButton);
         alertsButton.setOnClickListener(v->editAlerts());
         LinearLayout hist=panel("Session history");Button refresh=button("Refresh history");hist.addView(refresh);
+        Button compare=button(getString(R.string.session_compare));hist.addView(compare);compare.setOnClickListener(v->chooseComparison());
+        Button delete=button(getString(R.string.session_delete));hist.addView(delete);delete.setOnClickListener(v->chooseDelete());
+        Button csv=button(getString(R.string.archive_export));hist.addView(csv);csv.setOnClickListener(v->pickArchive(EXPORT_CSV));
+        Button backup=button(getString(R.string.archive_backup));hist.addView(backup);backup.setOnClickListener(v->pickArchive(BACKUP_JSON));
+        Button restore=button(getString(R.string.archive_restore));hist.addView(restore);restore.setOnClickListener(v->new AlertDialog.Builder(this)
+                .setMessage(R.string.archive_restore_confirm).setPositiveButton(android.R.string.ok,(d,w)->pickArchive(RESTORE_JSON))
+                .setNegativeButton(android.R.string.cancel,null).show());
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);hist.addView(history);
         refresh.setOnClickListener(v->refreshHistory());
     }
@@ -122,8 +133,71 @@ public final class MainActivity extends Activity {
         try{starting=true;recordButton.setEnabled(false);startForegroundService(new Intent(this,BatteryMonitorService.class));recordButton.postDelayed(()->{starting=false;recordButton.setEnabled(true);},2000);}
         catch(RuntimeException e){starting=false;recordButton.setEnabled(true);new AlertDialog.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
-    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}if(tileStart){tileStart=false;if(!engine.isRecording())toggleRecording();}}
+    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}if(tileStart){tileStart=false;if(!engine.isRecording())confirmTileStart();}}
     @Override protected void onPause(){active=false;usageGeneration++;healthGeneration++;usageText.setText(R.string.usage_idle);engine.detach(observer);super.onPause();}
+    private void confirmTileStart(){
+        new AlertDialog.Builder(this).setTitle(R.string.tile_confirm_title).setMessage(R.string.tile_confirm_message)
+                .setPositiveButton(R.string.tile_start,(d,w)->{if(!engine.isRecording())toggleRecording();})
+                .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private void pickArchive(int code){
+        if(archiveBusy)return;
+        Intent intent=new Intent(code==RESTORE_JSON?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(code==EXPORT_CSV?"text/csv":code==RESTORE_JSON?"*/*":"application/json");
+        if(code!=RESTORE_JSON)intent.putExtra(Intent.EXTRA_TITLE,code==EXPORT_CSV?"ION-sessions.csv":"ION-backup.json");
+        try{startActivityForResult(intent,code);}
+        catch(RuntimeException e){showMessage(getString(R.string.archive_picker_failed));}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=EXPORT_CSV&&request!=BACKUP_JSON&&request!=RESTORE_JSON)return;
+        if(result!=RESULT_OK||data==null||data.getData()==null||archiveBusy)return;
+        archiveBusy=true;
+        engine.archive(data.getData(),request==RESTORE_JSON,request==EXPORT_CSV,message->{
+            archiveBusy=false;
+            if(!isFinishing()&&!isDestroyed()){showMessage(message);if(active){refreshHistory();refreshHealth();}}
+        });
+    }
+    private void showMessage(String message){
+        android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
+    }
+    private List<SessionSummary> finished(List<SessionSummary> rows){
+        List<SessionSummary> result=new ArrayList<>();
+        for(SessionSummary row:rows)if(!"Recording".equals(row.state))result.add(row);
+        return result;
+    }
+    private String[] labels(List<SessionSummary> rows){
+        String[] result=new String[rows.size()];for(int i=0;i<result.length;i++)result[i]=rows.get(i).label();return result;
+    }
+    private void chooseComparison(){
+        engine.summaries(all->{
+            if(!active)return;
+            List<SessionSummary> rows=finished(all);
+            if(rows.size()<2){showMessage(getString(R.string.session_not_enough));return;}
+            new AlertDialog.Builder(this).setTitle(R.string.session_choose_first).setItems(labels(rows),(d,i)->{
+                SessionSummary first=rows.remove(i);
+                new AlertDialog.Builder(this).setTitle(R.string.session_choose_second).setItems(labels(rows),(e,j)->{
+                    SessionSummary second=rows.get(j);
+                    String comparison=first.label()+"\n"+first.metrics()+"\n\n"+second.label()+"\n"+second.metrics()+"\n\n"+getString(R.string.session_compare_notice);
+                    new AlertDialog.Builder(this).setTitle(R.string.session_compare).setMessage(comparison).setPositiveButton(android.R.string.ok,null).show();
+                }).setNegativeButton(android.R.string.cancel,null).show();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+        });
+    }
+    private void chooseDelete(){
+        engine.summaries(all->{
+            if(!active)return;
+            List<SessionSummary> rows=finished(all);
+            if(rows.isEmpty()){showMessage(getString(R.string.session_delete_failed));return;}
+            new AlertDialog.Builder(this).setTitle(R.string.session_delete).setItems(labels(rows),(d,i)->{
+                long id=rows.get(i).id;
+                new AlertDialog.Builder(this).setMessage(R.string.session_delete_confirm).setPositiveButton(android.R.string.ok,(e,w)->{
+                    engine.deleteSession(id,ok->{if(active){showMessage(getString(ok?R.string.session_deleted:R.string.session_delete_failed));refreshHistory();refreshHealth();}});
+                }).setNegativeButton(android.R.string.cancel,null).show();
+            }).setNegativeButton(android.R.string.cancel,null).show();
+        });
+    }
     private void consumeTileIntent(Intent intent) {
         if(intent!=null&&START_FROM_TILE.equals(intent.getAction())){
             tileStart=true;intent.setAction(null);
@@ -131,7 +205,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);setIntent(intent);consumeTileIntent(intent);
-        if(active&&tileStart){tileStart=false;if(!engine.isRecording())toggleRecording();}
+        if(active&&tileStart){tileStart=false;if(!engine.isRecording())confirmTileStart();}
     }
     private void editAlerts(){
         android.content.SharedPreferences prefs=getSharedPreferences("alerts",MODE_PRIVATE);
