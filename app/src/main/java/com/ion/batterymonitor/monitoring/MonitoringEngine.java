@@ -34,6 +34,7 @@ public final class MonitoringEngine {
     private boolean recording;
     private volatile boolean recordingVisible;
     private long plannedDelay = -1;
+    private boolean intervalValid;
     private MonitoringEngine(Context c) {
         context = c; power = c.getSystemService(PowerManager.class);
         worker.setRemoveOnCancelPolicy(true);
@@ -56,6 +57,7 @@ public final class MonitoringEngine {
         recordingVisible = enabled;
         worker.execute(() -> {
             if (recording == enabled) return;
+            intervalValid = false;
             try {
                 if (enabled) ensureStore();
                 else if (store != null) store.finish("Stopped");
@@ -67,15 +69,15 @@ public final class MonitoringEngine {
     public void event(boolean screenTransition) {
         worker.execute(() -> {
             if (!recording && listener == null) return;
-            if (screenTransition) { plannedDelay = -1; reader.pauseEvidence(); }
+            if (screenTransition) { intervalValid = false; plannedDelay = -1; reader.pauseEvidence(); }
             reschedule(true);
         });
     }
     public void setUnit(CurrentCalibration.Unit u) {
-        worker.execute(() -> { reader.setUnit(u); plannedDelay = -1; reschedule(true); });
+        worker.execute(() -> { reader.setUnit(u); intervalValid = false; plannedDelay = -1; reschedule(true); });
     }
     public void resetCalibration() {
-        worker.execute(() -> { reader.reset(); plannedDelay = -1; reschedule(true); });
+        worker.execute(() -> { reader.reset(); intervalValid = false; plannedDelay = -1; reschedule(true); });
     }
     public void history(Consumer<List<String>> callback) {
         worker.execute(() -> {
@@ -96,28 +98,28 @@ public final class MonitoringEngine {
             long age = latest == null ? Long.MAX_VALUE : android.os.SystemClock.elapsedRealtime()-latest.elapsedMs;
             if (age >= 500) sample();
             else pending = worker.schedule(this::sample,500-Math.max(0,age),TimeUnit.MILLISECONDS);
-        } else scheduleNext();
+        } else { intervalValid = false; scheduleNext(); }
     }
     private void sample() {
         pending = null;
-        if (!recording && listener == null) { plannedDelay = -1; reader.pauseEvidence(); return; }
+        if (!recording && listener == null) { intervalValid = false; plannedDelay = -1; reader.pauseEvidence(); return; }
         try {
             BatterySnapshot s = reader.read();
             latest = s;
-            if (recording) store.accept(s,plannedDelay);
+            if (recording) store.accept(s,intervalValid ? plannedDelay : -1);
             if (recording && power != null && !power.isInteractive()) store.checkpoint();
             Consumer<BatterySnapshot> target = listener;
             if (target != null) main.post(() -> target.accept(s));
+            intervalValid = power != null && power.isInteractive();
         } catch (RuntimeException e) {
-            Log.e("IonMonitor","Sample failed",e); plannedDelay = -1;
+            Log.e("IonMonitor","Sample failed",e); intervalValid = false; plannedDelay = -1;
         }
         scheduleNext();
     }
     private void scheduleNext() {
         long next = delay();
-        // Preserve the prior interval when merely switching between awake rates.
-        // A newly scheduled interval is allowed only from a fresh sample.
-        if (next < 0) { plannedDelay = -1; if (reader != null) reader.pauseEvidence(); return; }
+        // A gap invalidated by a lifecycle event stays invalid until a new sample.
+        if (next < 0) { intervalValid = false; plannedDelay = -1; if (reader != null) reader.pauseEvidence(); return; }
         plannedDelay = next;
         pending = worker.schedule(this::sample,next,TimeUnit.MILLISECONDS);
     }
