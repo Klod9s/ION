@@ -36,6 +36,7 @@ final class UsageTimeline {
             if(screenEvents&&!screenKnown){screenKnown=true;interactive=true;}
             if(!screenEvents||interactive)active.computeIfAbsent(pkg,p->new HashSet<>()).add(key);
         }else{
+            // ACTIVITY_STOPPED is a fallback if the corresponding pause was missing.
             Set<String> set=active.get(pkg);
             if(set!=null){set.remove(key);if(set.isEmpty())active.remove(pkg);}
         }
