@@ -1,0 +1,71 @@
+package com.ion.batterymonitor.telemetry;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.SystemClock;
+
+/** No shell, permissions, service or wake lock. Access only from one worker. */
+public final class BatteryReader {
+    private final Context context;
+    private final BatteryManager manager;
+    private final SharedPreferences prefs;
+    private final CurrentCalibration calibration = new CurrentCalibration();
+    private final IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+    public BatteryReader(Context context) {
+        this.context = context.getApplicationContext();
+        manager = this.context.getSystemService(BatteryManager.class);
+        prefs = this.context.getSharedPreferences("calibration", Context.MODE_PRIVATE);
+        if (!Build.FINGERPRINT.equals(prefs.getString("firmware", "")) || prefs.getInt("algorithm", 0) != 1) {
+            prefs.edit().remove("learned").remove("inverted").putString("firmware", Build.FINGERPRINT).putInt("algorithm", 1).apply();
+        }
+        calibration.restore(unit("manual"), unit("learned"), prefs.getBoolean("inverted", false));
+    }
+    private CurrentCalibration.Unit unit(String key) {
+        try { return CurrentCalibration.Unit.valueOf(prefs.getString(key, "AUTO")); }
+        catch (IllegalArgumentException e) { return CurrentCalibration.Unit.AUTO; }
+    }
+    public void setUnit(CurrentCalibration.Unit unit) {
+        calibration.restore(unit, calibration.learned(), calibration.inverted());
+        prefs.edit().putString("manual", unit.name()).apply();
+    }
+    public void pauseEvidence() { calibration.resetEvidence(); }
+    public void reset() {
+        calibration.restore(CurrentCalibration.Unit.AUTO, CurrentCalibration.Unit.AUTO, false);
+        prefs.edit().remove("manual").remove("learned").remove("inverted").apply();
+    }
+    private long property(int id) {
+        if (manager == null) return CurrentCalibration.MISSING;
+        try { int v = manager.getIntProperty(id); return v == Integer.MIN_VALUE ? CurrentCalibration.MISSING : v; }
+        catch (RuntimeException e) { return CurrentCalibration.MISSING; }
+    }
+    public BatterySnapshot read() {
+        Intent b;
+        try { b = context.registerReceiver(null, filter); } catch (RuntimeException e) { b = null; }
+        long raw = property(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+        long q = property(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+        if (q <= 0 || q > 100_000_000) q = CurrentCalibration.MISSING;
+        int state = b == null ? 0 : b.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
+        int plugged = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
+        int flow = state == BatteryManager.BATTERY_STATUS_CHARGING ? 1 : state == BatteryManager.BATTERY_STATUS_DISCHARGING && plugged == 0 ? -1 : 0;
+        String status = state == BatteryManager.BATTERY_STATUS_CHARGING ? "Charging" : state == BatteryManager.BATTERY_STATUS_DISCHARGING ? "Discharging" : state == BatteryManager.BATTERY_STATUS_FULL ? "Full" : state == BatteryManager.BATTERY_STATUS_NOT_CHARGING ? "Not charging" : "Unknown";
+        int level = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        int mv = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
+        int temp = b == null ? Integer.MIN_VALUE : b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+        double percent = level >= 0 && scale > 0 && level <= scale ? 100.0 * level / scale : Double.NaN;
+        double volts = mv >= 1500 && mv <= 15000 ? mv / 1000.0 : Double.NaN;
+        double celsius = temp >= -400 && temp <= 1200 ? temp / 10.0 : Double.NaN;
+        long now = SystemClock.elapsedRealtime();
+        CurrentCalibration.Unit before = calibration.learned(); boolean sign = calibration.inverted();
+        double ma = calibration.observe(raw, q, flow, now);
+        if (before != calibration.learned() || sign != calibration.inverted()) {
+            prefs.edit().putString("learned", calibration.learned().name()).putBoolean("inverted", calibration.inverted()).apply();
+        }
+        String unit = calibration.effective() == CurrentCalibration.Unit.MILLIAMP ? "mA" : "µA";
+        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", unit + " · " + calibration.confidence() + (calibration.inverted() ? " · inverted sign" : ""));
+    }
+}
