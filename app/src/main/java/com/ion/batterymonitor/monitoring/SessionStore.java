@@ -48,15 +48,8 @@ final class SessionStore extends SQLiteOpenHelper {
             id = getWritableDatabase().insertOrThrow("sessions", null, v);
             return;
         }
-        long dt = s.elapsedMs - previous.elapsedMs;
-        double a = previous.milliamps, b = s.milliamps;
-        boolean correctDirection = "Charging".equals(mode) ? a >= 0 && b >= 0 : a <= 0 && b <= 0;
-        if (SamplingPolicy.canIntegrate(dt, plannedDelay, previous.calibration.equals(s.calibration))
-                && correctDirection && Double.isFinite(previous.watts) && Double.isFinite(s.watts)) {
-            covered += dt;
-            mah += (Math.abs(a) + Math.abs(b)) * .5 * dt / 3600000.0;
-            wh += (Math.abs(previous.watts) + Math.abs(s.watts)) * .5 * dt / 3600000.0;
-        }
+        EnergyInterval interval = EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
+        covered += interval.durationMs; mah += interval.mah; wh += interval.wh;
         previous = s; lastWall = System.currentTimeMillis();
         if (s.elapsedMs - lastSaved >= 30000) checkpoint();
     }
