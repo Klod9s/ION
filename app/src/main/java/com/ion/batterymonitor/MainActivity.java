@@ -28,6 +28,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
+    public static final String START_FROM_TILE="com.ion.batterymonitor.START_FROM_TILE";
+    private boolean tileStart;
     private int bg,card,fg,muted,accent,border;
     private boolean active, startAfterPermission, starting;
     private MonitoringEngine engine;
@@ -45,6 +47,7 @@ public final class MainActivity extends Activity {
         boolean dark="dark".equals(theme)||("system".equals(theme)&&(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);
         setTheme(dark?R.style.Theme_ION:R.style.Theme_ION_Light);
         super.onCreate(saved);
+        consumeTileIntent(getIntent());
         bg=dark?0xff141414:0xfff7f7f7;card=dark?0xff1b1b1b:0xffffffff;
         fg=dark?0xffeeeeee:0xff181818;muted=dark?0xffaaaaaa:0xff626262;accent=dark?0xffffbf50:0xff9a5d00;border=dark?0xff303030:0xffdddddd;
         engine=MonitoringEngine.get(this);
@@ -88,6 +91,9 @@ public final class MainActivity extends Activity {
         design.setOnClickListener(v->editDesignCapacity());
         Button refreshHealth=button(getString(R.string.refresh_health));health.addView(refreshHealth);
         refreshHealth.setOnClickListener(v->refreshHealth());
+        LinearLayout alertPanel=panel(getString(R.string.alerts_title));
+        Button alertsButton=button(getString(R.string.alerts_title));alertPanel.addView(alertsButton);
+        alertsButton.setOnClickListener(v->editAlerts());
         LinearLayout hist=panel("Session history");Button refresh=button("Refresh history");hist.addView(refresh);
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);hist.addView(history);
         refresh.setOnClickListener(v->refreshHistory());
@@ -116,8 +122,37 @@ public final class MainActivity extends Activity {
         try{starting=true;recordButton.setEnabled(false);startForegroundService(new Intent(this,BatteryMonitorService.class));recordButton.postDelayed(()->{starting=false;recordButton.setEnabled(true);},2000);}
         catch(RuntimeException e){starting=false;recordButton.setEnabled(true);new AlertDialog.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
-    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}}
+    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}if(tileStart){tileStart=false;if(!engine.isRecording())toggleRecording();}}
     @Override protected void onPause(){active=false;usageGeneration++;healthGeneration++;usageText.setText(R.string.usage_idle);engine.detach(observer);super.onPause();}
+    private void consumeTileIntent(Intent intent) {
+        if(intent!=null&&START_FROM_TILE.equals(intent.getAction())){
+            tileStart=true;intent.setAction(null);
+        }
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);consumeTileIntent(intent);
+        if(active&&tileStart){tileStart=false;if(!engine.isRecording())toggleRecording();}
+    }
+    private void editAlerts(){
+        android.content.SharedPreferences prefs=getSharedPreferences("alerts",MODE_PRIVATE);
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(20),0,dp(20),0);
+        String[] keys={"high","low","hot"};int[] hints={R.string.alert_high_hint,R.string.alert_low_hint,R.string.alert_hot_hint};
+        int[] mins={50,5,35},maxs={100,40,60};EditText[] inputs=new EditText[3];
+        for(int i=0;i<3;i++){
+            EditText e=new EditText(this);e.setInputType(InputType.TYPE_CLASS_NUMBER);e.setHint(hints[i]);
+            e.setText(String.format(Locale.getDefault(),"%d",prefs.getInt(keys[i],0)));fields.addView(e);inputs[i]=e;
+        }
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(R.string.alerts_title).setMessage(R.string.alerts_explain)
+                .setView(fields).setPositiveButton(android.R.string.ok,null).setNegativeButton(android.R.string.cancel,null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            int[] values=new int[3];
+            for(int i=0;i<3;i++){
+                try{values[i]=Integer.parseInt(inputs[i].getText().toString());if(values[i]!=0&&(values[i]<mins[i]||values[i]>maxs[i]))throw new NumberFormatException();}
+                catch(NumberFormatException e){inputs[i].setError(getString(R.string.alert_invalid));return;}
+            }
+            android.content.SharedPreferences.Editor edit=prefs.edit();for(int i=0;i<3;i++)edit.putInt(keys[i],values[i]);edit.apply();dialog.dismiss();
+        }));dialog.show();
+    }
     private void refreshUsageAccess() {
         usageButton.setText(UsageHistory.allowed(this)?R.string.usage_refresh:R.string.usage_grant);
     }
