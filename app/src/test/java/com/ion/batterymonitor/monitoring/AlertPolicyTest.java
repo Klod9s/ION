@@ -24,6 +24,15 @@ public final class AlertPolicyTest {
         assertEquals(AlertPolicy.LOW,p.evaluate(20,44,false,80,20,45));
         assertEquals(AlertPolicy.HOT,p.evaluate(20,45,false,80,20,45));
     }
+    @Test public void changingOneThresholdDoesNotRearmOtherAlerts(){
+        AlertPolicy p=new AlertPolicy();
+        assertEquals(AlertPolicy.HIGH|AlertPolicy.HOT,p.evaluate(80,46,true,80,20,45));
+        p.reset(AlertPolicy.LOW);
+        assertEquals(0,p.evaluate(80,46,true,80,25,45));
+        p.reset(AlertPolicy.HIGH);
+        assertEquals(AlertPolicy.HIGH,p.evaluate(80,46,true,75,25,45));
+        assertEquals(0,p.evaluate(80,46,true,75,25,45));
+    }
     @Test public void disabledAlertsDoNotTrigger(){
         assertEquals(0,new AlertPolicy().evaluate(100,60,true,0,0,0));
     }
