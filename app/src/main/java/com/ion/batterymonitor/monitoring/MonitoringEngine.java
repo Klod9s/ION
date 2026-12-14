@@ -37,6 +37,7 @@ public final class MonitoringEngine {
     private boolean intervalValid, screenBoundary;
     private long lastNotice=-1;
     private volatile long recordingGeneration;
+    private long activeGeneration;
     MonitoringEngine(Application c) {
         context = c; power = c.getSystemService(PowerManager.class);
         worker.setRemoveOnCancelPolicy(true);
@@ -45,7 +46,9 @@ public final class MonitoringEngine {
     private void ensureStore() {
         if (store == null) {
             SessionStore candidate = new SessionStore(context);
-            candidate.recover(); store = candidate;
+            try{candidate.recover();store=candidate;}catch(RuntimeException failure){
+                try{candidate.close();}catch(RuntimeException close){failure.addSuppressed(close);}throw failure;
+            }
         }
     }
     public boolean isRecording() { return recordingVisible; }
@@ -57,17 +60,32 @@ public final class MonitoringEngine {
     }
     public void setRecording(boolean enabled) {
         recordingVisible = enabled;
-        recordingGeneration++;
+        final long generation=++recordingGeneration;
         worker.execute(() -> {
+            activeGeneration=generation;
             if (recording == enabled) return;
             intervalValid = false;
             try {
-                if (enabled) { ensureStore(); alerts.reset(); lastNotice=-1; }
+                if (enabled) { ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=false; }
                 else if (store != null) store.finish("Stopped");
                 recording = enabled;
-            } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); recording = false; recordingVisible = false; main.post(() -> context.stopService(new android.content.Intent(context,BatteryMonitorService.class))); }
+            } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); failRecording(generation); }
             try { android.service.quicksettings.TileService.requestListeningState(context,new android.content.ComponentName(context,MonitorTile.class)); } catch (RuntimeException e) { Log.w("IonMonitor","QS update unavailable",e); }
             reschedule(enabled);
+        });
+    }
+    /** Worker-only cleanup. A stale failure must not stop a newer recording request. */
+    private void failRecording(long generation){
+        recording=false;intervalValid=false;plannedDelay=-1;screenBoundary=false;
+        if(store!=null){
+            SessionStore failed=store;store=null;
+            try{failed.finish("Interrupted");}catch(RuntimeException e){Log.w("IonMonitor","Finish failed",e);}
+            try{failed.close();}catch(RuntimeException e){Log.w("IonMonitor","Close failed",e);}
+        }
+        main.post(()->{
+            if(generation!=recordingGeneration)return;
+            recordingVisible=false;
+            context.stopService(new android.content.Intent(context,BatteryMonitorService.class));
         });
     }
     public void event(boolean screenTransition) {
@@ -158,7 +176,7 @@ public final class MonitoringEngine {
         String level=Double.isFinite(s.percent)?String.format(java.util.Locale.getDefault(),"%.0f%%",s.percent):"—";
         String powerText=Double.isFinite(s.watts)?String.format(java.util.Locale.getDefault(),"%+.2f W",s.watts):"—";
         String message=context.getString(com.ion.batterymonitor.R.string.monitoring_status,level,s.status,powerText);
-        long generation=recordingGeneration;
+        long generation=activeGeneration;
         main.post(()->{
             if(!recordingVisible||generation!=recordingGeneration)return;
             android.app.NotificationManager nm=context.getSystemService(android.app.NotificationManager.class);
@@ -193,10 +211,7 @@ public final class MonitoringEngine {
                     if (power != null && !power.isInteractive()) store.checkpoint();
                 } catch (RuntimeException storageError) {
                     Log.e("IonMonitor","Recording stopped after storage error",storageError);
-                    recording = false; recordingVisible = false;
-                    try { store.finish("Interrupted"); } catch (RuntimeException ignored) { }
-                    store.close(); store = null;
-                    main.post(() -> context.stopService(new android.content.Intent(context,BatteryMonitorService.class)));
+                    failRecording(activeGeneration);
                 }
             }
             Consumer<BatterySnapshot> target = listener;
