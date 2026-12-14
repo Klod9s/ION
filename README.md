@@ -64,3 +64,7 @@ This branch replaces the Minimalist appearance with a dark ONYX-inspired signatu
 ## Experimental ONYX monitor layout
 
 Four persistent tabs (Monitor, Sessions, Health, Settings), a large signed battery-side wattage hero, one 60-second current chart, and numeric live stats. Calibration and usage controls live in Settings; full session details open from compact history rows. The glass drawable adapts ONYX's actual Monitor glass shader construction, with translucent fills, lower-corner glow and gradient strokes cached on bounds changes. All app dialogs retain shared signature styling, with inset surfaces and padded capacity input. This is a visual/UI branch; no changes to telemetry, service or database. Compile/lint and device rendering still require verification.
+
+### I10 analysis, health and settings refinement
+
+Session cards open an internal read-only analysis screen; use Compare with… to pin session A and tap another finished session B. Both screens query stored session data on the existing worker. Comparisons display coverage and missing measurements explicitly; they do not infer charger input efficiency. Health uses the same qualified capacity estimates in a median/range report, with a design-capacity retention hero and up to 20 estimates. Settings uses collapsible groups and information dialogs. Existing schema and sampling policy are unchanged. History and analysis retain the most recent 100 rows limit. New HealthReport unit tests require running the Gradle test task; device UI and lint verification are pending.
