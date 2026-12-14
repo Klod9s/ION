@@ -100,7 +100,11 @@ public final class MainActivity extends Activity {
     private void refreshHistory(){
         engine.history(rows->{if(!active)return;history.removeAllViews();if(rows.isEmpty())history.addView(text("No recorded sessions",14,muted));else for(String row:rows){TextView t=text(row,13,fg);t.setPadding(0,dp(10),0,dp(10));history.addView(t);}});
     }
-    private void updateUnitLabel(){unitButton.setText("Unit: "+(selected==CurrentCalibration.Unit.AUTO?"Automatic":selected==CurrentCalibration.Unit.MICROAMP?"µA":"mA"));}
+    private void updateUnitLabel() {
+        int unit = selected == CurrentCalibration.Unit.AUTO ? R.string.unit_auto
+                : selected == CurrentCalibration.Unit.MICROAMP ? R.string.unit_microamp : R.string.unit_milliamp;
+        unitButton.setText(getString(R.string.unit_label, getString(unit)));
+    }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
     private Button button(String label){Button b=new Button(this);b.setText(label);b.setAllCaps(false);return b;}
@@ -117,6 +121,11 @@ public final class MainActivity extends Activity {
         recordButton.setText(engine.isRecording()?"Stop monitoring":"Start monitoring");if(engine.isRecording()&&starting){starting=false;recordButton.setEnabled(true);}
         current.setText(fmt(s.milliamps,"%+.1f mA"));watts.setText(fmt(s.watts,"%+.2f W"));voltage.setText(fmt(s.volts,"%.3f V"));temp.setText(fmt(s.celsius,"%.1f °C"));
         for(LiveGraph g:graphs)g.add(s);
-        diagnostics.setText("Raw current: "+(CurrentCalibration.valid(s.rawCurrent)?Long.toString(s.rawCurrent):"Unavailable")+"\nCharge counter: "+(s.chargeUah==CurrentCalibration.MISSING?"Unavailable":s.chargeUah+" µAh")+"\n"+s.calibration+"\nNegative = discharging; positive = charging.");
+        String unavailable = getString(R.string.sensor_unavailable);
+        String raw = CurrentCalibration.valid(s.rawCurrent)
+                ? String.format(Locale.getDefault(), "%d", s.rawCurrent) : unavailable;
+        String counter = s.chargeUah == CurrentCalibration.MISSING ? unavailable
+                : getString(R.string.charge_counter_value, s.chargeUah);
+        diagnostics.setText(getString(R.string.battery_diagnostics, raw, counter, s.calibration));
     }
 }
