@@ -38,6 +38,24 @@ public final class MonitoringEngine {
     private long lastNotice=-1;
     private volatile long recordingGeneration;
     private long activeGeneration;
+    private final java.util.concurrent.atomic.AtomicReference<Delivery> latestDelivery=new java.util.concurrent.atomic.AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicBoolean deliveryPending=new java.util.concurrent.atomic.AtomicBoolean();
+    private static final class Delivery {
+        final Consumer<BatterySnapshot> target;final BatterySnapshot sample;
+        Delivery(Consumer<BatterySnapshot> target,BatterySnapshot sample){this.target=target;this.sample=sample;}
+    }
+    private final Runnable deliverLatest=new Runnable(){
+        @Override public void run(){
+            Delivery next=latestDelivery.getAndSet(null);
+            deliveryPending.set(false);
+            if(latestDelivery.get()!=null&&deliveryPending.compareAndSet(false,true))main.post(this);
+            if(next!=null)next.target.accept(next.sample);
+        }
+    };
+    private void publish(Consumer<BatterySnapshot> target,BatterySnapshot sample){
+        latestDelivery.set(new Delivery(target,sample));
+        if(deliveryPending.compareAndSet(false,true))main.post(deliverLatest);
+    }
     MonitoringEngine(Application c) {
         context = c; power = c.getSystemService(PowerManager.class);
         worker.setRemoveOnCancelPolicy(true);
@@ -56,7 +74,7 @@ public final class MonitoringEngine {
         worker.execute(() -> { listener = l; reschedule(true); });
     }
     public void detach(Consumer<BatterySnapshot> l) {
-        worker.execute(() -> { if (listener == l) { listener = null; reschedule(false); } });
+        worker.execute(() -> { if (listener == l) { listener = null; latestDelivery.set(null); reschedule(false); } });
     }
     public void setRecording(boolean enabled) {
         recordingVisible = enabled;
@@ -215,7 +233,7 @@ public final class MonitoringEngine {
                 }
             }
             Consumer<BatterySnapshot> target = listener;
-            if (target != null) main.post(() -> target.accept(s));
+            if (target != null) publish(target,s);
             intervalValid = power != null && power.isInteractive();
         } catch (RuntimeException e) {
             Log.e("IonMonitor","Sample failed",e); intervalValid = false; plannedDelay = -1;
