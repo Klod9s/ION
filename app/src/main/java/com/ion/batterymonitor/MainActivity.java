@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
     private Button unitButton,recordButton;
     private TextView usageText,healthText,cycleText,retentionValue,capacityEstimate,designValue,confidenceValue,rangeValue;
     private LinearLayout capacityHistory,pinBanner;
-    private long pinnedId=-1;
+    private String pinnedUid;
     private List<SessionEntry> displayedSessions=java.util.Collections.emptyList();
     private Button usageButton;
     private int usageGeneration, healthGeneration, designMah;
@@ -202,7 +202,7 @@ public final class MainActivity extends Activity {
         content.addView(pinBanner,new LinearLayout.LayoutParams(-1,-2));
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);
         content.addView(history,new LinearLayout.LayoutParams(-1,-2));
-        if(saved!=null)pinnedId=saved.getLong("pin",-1);
+        if(saved!=null)pinnedUid=saved.getString("pin_uid");
         showTab(saved==null?0:Math.max(0,Math.min(3,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
     }
@@ -245,37 +245,37 @@ public final class MainActivity extends Activity {
         popup.showAsDropDown(anchor,0,0,android.view.Gravity.END);
     }
     private void sessionDetails(SessionEntry entry){
-        if(pinnedId>=0){
-            if(pinnedId==entry.summary.id){clearPin();return;}
+        if(pinnedUid!=null){
+            if(pinnedUid.equals(entry.summary.uid)){clearPin();return;}
             if("Recording".equals(entry.summary.state)){showMessage("Choose a finished session.");return;}
-            long first=pinnedId;clearPin();openAnalysis(first,entry.summary.id);return;
+            String first=pinnedUid;clearPin();openAnalysis(first,entry.summary.uid);return;
         }
-        openAnalysis(entry.summary.id,-1);
+        openAnalysis(entry.summary.uid,null);
     }
-    private void openAnalysis(long first,long second){
+    private void openAnalysis(String first,String second){
         Intent intent=new Intent(this,SessionAnalysisActivity.class).putExtra(SessionAnalysisActivity.FIRST,first);
-        if(second>=0)intent.putExtra(SessionAnalysisActivity.SECOND,second);
+        if(second!=null)intent.putExtra(SessionAnalysisActivity.SECOND,second);
         startActivity(intent);
     }
-    private void clearPin(){pinnedId=-1;renderHistoryCards();}
-    private void pin(long id){pinnedId=id;renderHistoryCards();}
+    private void clearPin(){pinnedUid=null;renderHistoryCards();}
+    private void pin(String id){pinnedUid=id;renderHistoryCards();}
     private void cardMenu(View anchor,SessionEntry entry){
         if("Recording".equals(entry.summary.state)){
-            sessionPopup(anchor,new String[]{"View details"},-1,i->openAnalysis(entry.summary.id,-1));
+            sessionPopup(anchor,new String[]{"View details"},-1,i->openAnalysis(entry.summary.uid,null));
             return;
         }
         sessionPopup(anchor,new String[]{"View details","Compare with…","Delete"},2,i->{
-            if(i==0)openAnalysis(entry.summary.id,-1);
+            if(i==0)openAnalysis(entry.summary.uid,null);
             else if(i==1)compareFrom(entry.summary);
-            else confirmDelete(entry.summary.id);
+            else confirmDelete(entry.summary.uid);
         });
     }
     private void compareFrom(SessionSummary first){
         int count=0;for(SessionEntry entry:displayedSessions)if(!"Recording".equals(entry.summary.state))count++;
         if(count<2){showMessage(getString(R.string.session_not_enough));return;}
-        pin(first.id);
+        pin(first.uid);
     }
-    private void confirmDelete(long id){
+    private void confirmDelete(String id){
         new MinimalStyle.Builder(this).destructive().setMessage(R.string.session_delete_confirm)
                 .setPositiveButton(android.R.string.ok,(e,w)->engine.deleteSession(id,ok->{
                     if(active){showMessage(getString(ok?R.string.session_deleted:R.string.session_delete_failed));refreshHistory();refreshHealth();}
@@ -295,7 +295,7 @@ public final class MainActivity extends Activity {
         if(lastSnapshot!=null)renderValues(lastSnapshot,false);
         if(refresh&&active){if(index==1)refreshHistory();else if(index==2)refreshHealth();else if(index==3)refreshUsageAccess();}
     }
-    @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putLong("pin",pinnedId);super.onSaveInstanceState(state);}
+    @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putString("pin_uid",pinnedUid);super.onSaveInstanceState(state);}
     private LinearLayout metricRow(){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBaselineAligned(false);
@@ -391,7 +391,7 @@ public final class MainActivity extends Activity {
         List<SessionSummary> rows=new ArrayList<>();
         for(SessionEntry entry:displayedSessions)if(!"Recording".equals(entry.summary.state))rows.add(entry.summary);
         if(rows.size()<2){showMessage(getString(R.string.session_not_enough));return;}
-        new MinimalStyle.Builder(this).setTitle(R.string.session_choose_first).setItems(labels(rows),(d,i)->pin(rows.get(i).id))
+        new MinimalStyle.Builder(this).setTitle(R.string.session_choose_first).setItems(labels(rows),(d,i)->pin(rows.get(i).uid))
                 .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void chooseDelete(){
@@ -400,7 +400,7 @@ public final class MainActivity extends Activity {
             List<SessionSummary> rows=finished(all);
             if(rows.isEmpty()){showMessage(getString(R.string.session_delete_failed));return;}
             new MinimalStyle.Builder(this).setTitle(R.string.session_delete).setItems(labels(rows),(d,i)->{
-                long id=rows.get(i).id;
+                String id=rows.get(i).uid;
                 new MinimalStyle.Builder(this).destructive().setMessage(R.string.session_delete_confirm).setPositiveButton(android.R.string.ok,(e,w)->{
                     engine.deleteSession(id,ok->{if(active){showMessage(getString(ok?R.string.session_deleted:R.string.session_delete_failed));refreshHistory();refreshHealth();}});
                 }).setNegativeButton(android.R.string.cancel,null).show();
@@ -524,14 +524,14 @@ public final class MainActivity extends Activity {
         engine.history(rows->{
             if(!active||generation!=historyGeneration)return;
             displayedSessions=rows==null?java.util.Collections.emptyList():rows;
-            if(pinnedId>=0){boolean found=false;for(SessionEntry entry:displayedSessions)if(entry.summary.id==pinnedId&&!"Recording".equals(entry.summary.state))found=true;if(!found)pinnedId=-1;}
+            if(pinnedUid!=null){boolean found=false;for(SessionEntry entry:displayedSessions)if(pinnedUid.equals(entry.summary.uid)&&!"Recording".equals(entry.summary.state))found=true;if(!found)pinnedUid=null;}
             if(rows==null){history.removeAllViews();pinBanner.setVisibility(View.GONE);sessionCount.setText("—");history.addView(text("History unavailable",13,muted));return;}
             renderHistoryCards();
         });
     }
     private void renderHistoryCards(){
             List<SessionEntry> rows=displayedSessions;
-            history.removeAllViews();pinBanner.setVisibility(pinnedId>=0?View.VISIBLE:View.GONE);
+            history.removeAllViews();pinBanner.setVisibility(pinnedUid!=null?View.VISIBLE:View.GONE);
             if(rows.isEmpty()){
                 sessionCount.setText(getString(R.string.session_shown_count,0));
                 TextView empty=text("No saved sessions yet.\nStart monitoring on the Monitor tab.",13,muted);
@@ -557,7 +557,7 @@ public final class MainActivity extends Activity {
         line.setSpan(new android.text.style.ForegroundColorSpan(accent),date.length()+5,line.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView heading=text("",15,fg);heading.setTypeface(null,Typeface.BOLD);heading.setText(line);
         title.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        if(summary.id==pinnedId){
+        if(summary.uid.equals(pinnedUid)){
             TextView badge=text("A",14,palette.onAccent);badge.setGravity(android.view.Gravity.CENTER);badge.setTypeface(null,Typeface.BOLD);
             badge.setBackground(MinimalStyle.solid(this,accent,0,6));title.addView(badge,new LinearLayout.LayoutParams(dp(28),dp(28)));
             card.setBackground(MinimalStyle.solid(this,palette.selection,accent,6));
