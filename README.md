@@ -60,3 +60,7 @@ I10 refinement; I11 device/overhead tests; I12 release. Privileged access and co
 ## Experimental signature theme
 
 This branch replaces the Minimalist appearance with a dark ONYX-inspired signature palette (#EAFF00 accent), gradient cards, static glass-style actions and cached graph glow. All app-owned alert dialogs share a themed builder; validated capacity and alert dialogs retain their custom positive-button handlers. Destructive confirmations use red. System permission dialogs, document pickers, keyboard, notifications and Quick Settings remain system-controlled. No sampler or database changes. Android rendering and lint must be verified on a device.
+
+## Experimental ONYX monitor layout
+
+Four persistent tabs (Monitor, Sessions, Health, Settings), a large signed battery-side wattage hero, one 60-second current chart, and numeric live stats. Calibration and usage controls live in Settings; full session details open from compact history rows. The glass drawable adapts ONYX's actual Monitor glass shader construction, with translucent fills, lower-corner glow and gradient strokes cached on bounds changes. All app dialogs retain shared signature styling, with inset surfaces and padded capacity input. This is a visual/UI branch; no changes to telemetry, service or database. Compile/lint and device rendering still require verification.
