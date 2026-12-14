@@ -15,12 +15,15 @@ public final class LiveGraph extends View {
     private final double[] values=new double[CAPACITY];
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
+    private final Path area=new Path();
+    private android.graphics.LinearGradient fill;
+    private int fillHeight=-1;
     private int head,size,metric;
     private String calibration;
     private final int muted,accent;
     public LiveGraph(Context c) {
         this(c, themeColor(c, android.R.attr.textColorSecondary, 0xff888888),
-                themeColor(c, android.R.attr.colorAccent, 0xffd99a26));
+                themeColor(c, android.R.attr.colorAccent, SignatureStyle.ACCENT));
     }
     private static int themeColor(Context c, int attr, int fallback) {
         android.content.res.TypedArray colors = c.obtainStyledAttributes(new int[]{attr});
@@ -51,16 +54,27 @@ public final class LiveGraph extends View {
         for(int j=0;j<size;j++){int i=(head-size+j+CAPACITY)%CAPACITY;if(times[i]>=start&&Double.isFinite(values[i])){min=Math.min(min,values[i]);max=Math.max(max,values[i]);}}
         if(!Double.isFinite(min))return;
         if(metric==3){min=0;max=100;} else if(max-min<.001){min-=.5;max+=.5;}
-        path.reset();long prev=-1;boolean connected=false;
+        path.reset();area.reset();long prev=-1;boolean connected=false;float lastX=0;
         for(int j=0;j<size;j++){
             int i=(head-size+j+CAPACITY)%CAPACITY;
-            if(times[i]<start||!Double.isFinite(values[i])){connected=false;continue;}
+            if(times[i]<start||!Double.isFinite(values[i])){if(connected){area.lineTo(lastX,bottom);area.close();}connected=false;continue;}
             float x=left+(right-left)*(times[i]-start)/(float)WINDOW;
             float y=bottom-(bottom-top)*(float)((values[i]-min)/(max-min));
-            if(!connected||times[i]-prev>4000||times[i]<=prev)path.moveTo(x,y);else path.lineTo(x,y);
-            connected=true;prev=times[i];
+            if(!connected||times[i]-prev>4000||times[i]<=prev){
+                if(connected){area.lineTo(lastX,bottom);area.close();}
+                path.moveTo(x,y);area.moveTo(x,bottom);area.lineTo(x,y);
+            }else{path.lineTo(x,y);area.lineTo(x,y);}
+            connected=true;prev=times[i];lastX=x;
         }
-        paint.setColor(accent);paint.setAlpha(255);paint.setStrokeWidth(2*density);paint.setStrokeJoin(Paint.Join.ROUND);
+        if(connected){area.lineTo(lastX,bottom);area.close();}
+        if(fillHeight!=getHeight()){
+            fillHeight=getHeight();
+            fill=new android.graphics.LinearGradient(0,top,0,Math.max(top+1,bottom),0x55eaff00,0x00eaff00,android.graphics.Shader.TileMode.CLAMP);
+        }
+        paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);paint.setShader(fill);canvas.drawPath(area,paint);paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);paint.setColor(accent);paint.setAlpha(45);paint.setStrokeWidth(5*density);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+        canvas.drawPath(path,paint);
+        paint.setAlpha(255);paint.setStrokeWidth(2*density);
         canvas.drawPath(path,paint);
     }
 }
