@@ -41,12 +41,11 @@ final class SessionStore extends SQLiteOpenHelper {
         getWritableDatabase().update("sessions", v, "state=?", new String[]{"Recording"});
     }
     private static String mode(BatterySnapshot s) {
-        return "Charging".equals(s.status) || "Discharging".equals(s.status) ? s.status : null;
+        return SessionMode.of(s.status);
     }
     void accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, boolean screenBoundary) {
         String next = mode(s);
         if (id >= 0 && !mode.equals(next)) finish("Completed");
-        if (next == null) return;
         if (id < 0) {
             mode = next; startWall = lastWall = System.currentTimeMillis();
             startElapsed = lastSaved = s.elapsedMs; startLevel = s.percent; startQ=s.chargeUah; previous = s;
@@ -57,7 +56,7 @@ final class SessionStore extends SQLiteOpenHelper {
             id = getWritableDatabase().insertOrThrow("sessions", null, v);
             return;
         }
-        EnergyInterval interval = EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
+        EnergyInterval interval = SessionMode.direction(mode) == 0 ? EnergyInterval.empty() : EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
         covered += interval.durationMs; mah += interval.mah; wh += interval.wh;
         analysis.add(previous,s,uptime,interactive,screenBoundary);
         previous = s; lastWall = System.currentTimeMillis();
@@ -106,11 +105,12 @@ final class SessionStore extends SQLiteOpenHelper {
                 String levels = c.isNull(3)||c.isNull(4) ? "Level unavailable" : String.format(Locale.US,"%.0f%% → %.0f%%",c.getDouble(3),c.getDouble(4));
                 String counter = c.isNull(8)||c.isNull(9) ? "Counter unavailable" : String.format(Locale.US,"Raw counter change: %+.1f mAh",(c.getLong(9)-c.getLong(8))/1000.0);
                 StringBuilder row=new StringBuilder(c.getString(0)+" · "+c.getString(10)+"\n"+DateFormat.getDateTimeInstance().format(new Date(c.getLong(1)))+"\n"+levels+" · "+minutes(duration)+"\n"+String.format(Locale.US,"Sampled: %.2f mAh / %.3f Wh · %.0f%% coverage",c.getDouble(6),c.getDouble(7),duration>0?100.0*coveredMs/duration:0)+"\n"+counter);
+                if(SessionMode.direction(c.getString(0))==0)row.append("\nNet counter change only; directional energy unavailable for this state.");
                 if(coveredMs>0)row.append(String.format(Locale.getDefault(),"\nSampled average: %.2f W / %.1f mA",c.getDouble(7)*3600000.0/coveredMs,c.getDouble(6)*3600000.0/coveredMs));
                 if(duration>0&&!c.isNull(3)&&!c.isNull(4)){
                     double change=c.getDouble(4)-c.getDouble(3), rate=change*3600000.0/duration;
                     row.append(String.format(Locale.getDefault(),"\nLevel change: %+.2f%%/h",rate));
-                    if("Recording".equals(c.getString(10))&&duration>=600000&&Math.abs(change)>=3){
+                    if("Recording".equals(c.getString(10))&&duration>=600000&&Math.abs(change)>=3&&SessionMode.direction(c.getString(0))*change>0){
                         double level=c.getDouble(4), hours=rate>0?(100-level)/rate:level/(-rate);
                         if(hours>0&&hours<=168)row.append(String.format(Locale.getDefault(),"\nAt session-average rate: ~%.1f h to %s (rough estimate)",hours,rate>0?"full":"empty"));
                     }
