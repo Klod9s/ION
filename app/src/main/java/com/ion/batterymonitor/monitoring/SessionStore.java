@@ -103,6 +103,7 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     private static String minutes(long ms){return String.format(Locale.getDefault(),"%.1f min",ms/60000.0);}
     private static String rate(double mah,long ms){return ms>0?String.format(Locale.getDefault(),"%.1f mA over %s",mah*3600000.0/ms,minutes(ms)):"Unavailable";}
+    private static double number(Cursor c,int index){return c.isNull(index)?Double.NaN:c.getDouble(index);}
     List<SessionEntry> history() {
         checkpoint();
         List<SessionEntry> rows = new ArrayList<>();
@@ -135,7 +136,9 @@ final class SessionStore extends SQLiteOpenHelper {
                     if(!c.isNull(21))row.append(String.format(Locale.getDefault(),"\nCapacity estimate: %.0f mAh",c.getDouble(21)));
                 }
                 SessionSummary summary=new SessionSummary(c.getLong(22),c.getString(0),c.getString(10),c.getLong(1),duration,coveredMs,c.getDouble(6),c.getDouble(7));
-                rows.add(new SessionEntry(summary,levels,row.toString()));
+                rows.add(new SessionEntry(summary,levels,row.toString(),number(c,3),number(c,4),
+                        (number(c,9)-number(c,8))/1000.0,number(c,11),number(c,12),number(c,13),number(c,14),
+                        number(c,15),number(c,16),number(c,17),number(c,18),number(c,19),number(c,20),number(c,21)));
             }
         }
         return rows;
