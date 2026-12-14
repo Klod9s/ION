@@ -39,7 +39,6 @@
     <string name="session_deleted">Session deleted.</string>
     <string name="session_delete_failed">Could not delete this session.</string>
     <string name="session_choose_first">Choose first session</string>
-    <string name="session_choose_second">Choose second session</string>
     <string name="session_not_enough">At least two finished sessions are required.</string>
     <string name="session_compare_notice">Compare matching workloads and coverage. Different battery states or conditions are not directly comparable.</string>
     <string name="tile_confirm_title">Start battery monitoring?</string>
@@ -50,4 +49,7 @@
     <string name="monitoring_stop">Stop</string>
     <string name="monitoring_status">%1$s · %2$s · %3$s</string>
     <string name="session_shown_count">%1$d SAVED SHOWN</string>
+    <string name="health_unavailable">Capacity history unavailable.</string>
+    <string name="health_need_charge">Record a charge of at least 20 percentage points over 10 minutes with a consistent charge counter.</string>
+    <string name="health_need_design">%1$s · Set rated design capacity to estimate retention.</string>
 </resources>
