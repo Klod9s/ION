@@ -4,10 +4,10 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.Drawable;
-import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -29,19 +29,22 @@ final class SignatureStyle {
         return new GlassCard(dp(c,16),dp(c,1),ACCENT,false);
     }
     static Drawable action(Context c,boolean primary,boolean danger){
-        if(!primary&&!danger)return new RippleDrawable(ColorStateList.valueOf(0x22ffffff),
-                new GlassCard(dp(c,12),dp(c,1),ACCENT,true),null);
-        int tint=danger?DANGER:ACCENT;
-        GradientDrawable body=surface(c,danger?0xff48232e:primary?0xff41491d:0xff202c39,
-                danger?0xff301b26:primary?0xff292f18:0xff141e2b,
-                primary||danger?(danger?0x99f08787:0x99eaff00):0xff455567,12);
-        return new RippleDrawable(ColorStateList.valueOf(danger?0x30f08787:0x30eaff00),body,null);
+        Drawable body=primary
+                ? new GlassButtonDrawable(dp(c,14),dp(c,1),danger?GlassButtonDrawable.Tint.RED:GlassButtonDrawable.Tint.fromAccent(ACCENT))
+                : new GlassCard(dp(c,14),dp(c,1),ACCENT,true);
+        return new RippleDrawable(ColorStateList.valueOf(0x22ffffff),body,
+                surface(c,Color.WHITE,Color.WHITE,0,14));
     }
     static void button(Button b,boolean primary,boolean danger){
-        b.setAllCaps(false);b.setTextColor(danger?DANGER:primary?ACCENT:FG);
+        b.setAllCaps(primary);
+        b.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
+                new int[]{0xff8995a4,primary?Color.WHITE:danger?DANGER:FG}));
+        b.setTextSize(primary?13:12);
+        b.setTypeface(Typeface.DEFAULT,primary?Typeface.BOLD:Typeface.NORMAL);
+        b.setLetterSpacing(primary?.04f:0f);
         b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setElevation(0);
         b.setBackground(action(b.getContext(),primary,danger));
-        b.setMinHeight(dp(b.getContext(),48));b.setMinimumHeight(dp(b.getContext(),48));
+        b.setMinHeight(dp(b.getContext(),primary?52:48));b.setMinimumHeight(dp(b.getContext(),primary?52:48));
         b.setPadding(dp(b.getContext(),12),dp(b.getContext(),8),dp(b.getContext(),12),dp(b.getContext(),8));
     }
     static void input(EditText e){
@@ -53,14 +56,12 @@ final class SignatureStyle {
     }
     static void decorate(AlertDialog d,boolean destructive){
         Context c=d.getContext();
-        if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(
-                surface(c,0xff202b39,0xff171f2b,0xff374658,16),dp(c,12),dp(c,8),dp(c,12),dp(c,8)));
+        if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(surface(c,DIALOG,DIALOG,0xff374658,16));
         TextView message=d.findViewById(android.R.id.message);
         if(message!=null)message.setTextColor(0xffd2dce8);
         for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){
             Button b=d.getButton(which);if(b==null)continue;
-            b.setAllCaps(false);b.setTextColor(which==AlertDialog.BUTTON_POSITIVE?(destructive?DANGER:ACCENT):MUTED);
-            b.setStateListAnimator(null);b.setElevation(0);
+            b.setTextColor(which==AlertDialog.BUTTON_POSITIVE?(destructive?DANGER:ACCENT):0xff919eaf);
         }
     }
     /** Builder.show routes through one styling path; custom validated dialogs call decorate in onShow. */
