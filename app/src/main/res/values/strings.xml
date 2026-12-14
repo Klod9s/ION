@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="unit_label">Unit: %1$s</string>
+    <string name="unit_auto">Automatic</string>
+    <string name="unit_microamp">µA</string>
+    <string name="unit_milliamp">mA</string>
+    <string name="sensor_unavailable">Unavailable</string>
+    <string name="charge_counter_value">%1$d µAh</string>
+    <string name="battery_diagnostics">Raw current: %1$s\nCharge counter: %2$s\n%3$s\nNegative = discharging; positive = charging.</string>
+</resources>
