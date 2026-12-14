@@ -32,7 +32,7 @@ public final class MainActivity extends Activity {
     public static final String START_FROM_TILE="com.ion.batterymonitor.START_FROM_TILE";
     private boolean tileStart, archiveBusy;
     private static final int EXPORT_CSV=201, BACKUP_JSON=202, RESTORE_JSON=203;
-    private int bg,fg,muted,accent;
+    private int fg,muted,accent;
     private boolean renderedRecording;
     private boolean active, startAfterPermission, starting;
     private MonitoringEngine engine;
@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         setTheme(R.style.Theme_ION);
         super.onCreate(saved);
-        bg=SignatureStyle.BG;fg=SignatureStyle.FG;muted=SignatureStyle.MUTED;accent=SignatureStyle.ACCENT;
+        fg=SignatureStyle.FG;muted=SignatureStyle.MUTED;accent=SignatureStyle.ACCENT;
         engine=MonitoringEngine.get(this);
         try{selected=CurrentCalibration.Unit.valueOf(getSharedPreferences("calibration",MODE_PRIVATE).getString("manual","AUTO"));}catch(IllegalArgumentException ignored){}
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackground(SignatureStyle.page(this));
@@ -244,7 +244,7 @@ public final class MainActivity extends Activity {
                 .setMessage(R.string.design_capacity_message).setView(input)
                 .setPositiveButton(android.R.string.ok,null)
                 .setNegativeButton(android.R.string.cancel,null).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        dialog.setOnShowListener(d->{SignatureStyle.decorate(dialog,false);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String raw=input.getText().toString().trim();
             int value=0;
             try {
