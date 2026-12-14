@@ -22,7 +22,7 @@ final class SessionArchive {
         try(Cursor c=db.rawQuery("SELECT "+SELECT+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
             if(c.getCount()>MAX_ROWS)throw new IOException("Archive limit exceeded");
             while(c.moveToNext()){
-                JSONObject row=new JSONObject();
+                JSONObject row=csv?null:new JSONObject();
                 for(int i=0;i<FIELDS.length;i++){
                     Object value=c.isNull(i)?JSONObject.NULL:i<3?c.getString(i):decimal(FIELDS[i])?Double.valueOf(c.getDouble(i)):(Object)Long.valueOf(c.getLong(i));
                     if(csv){if(i>0)table.append(',');if(value!=JSONObject.NULL)table.append(value);}
