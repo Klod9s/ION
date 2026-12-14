@@ -6,10 +6,10 @@ import java.util.Locale;
 
 public final class SessionSummary {
     public final long id,start,duration,covered;
-    public final String mode,state;
+    public final String mode,state,uid;
     public final double mah,wh;
-    SessionSummary(long id,String mode,String state,long start,long duration,long covered,double mah,double wh){
-        this.id=id;this.mode=mode;this.state=state;this.start=start;this.duration=duration;this.covered=covered;this.mah=mah;this.wh=wh;
+    SessionSummary(long id,String mode,String state,long start,long duration,long covered,double mah,double wh,String uid){
+        this.id=id;this.uid=uid;this.mode=mode;this.state=state;this.start=start;this.duration=duration;this.covered=covered;this.mah=mah;this.wh=wh;
     }
     public String label(){return mode+" · "+state+" · "+DateFormat.getDateTimeInstance().format(new Date(start));}
     public String metrics(){
