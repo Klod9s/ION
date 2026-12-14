@@ -28,7 +28,7 @@ public final class SessionAnalysisActivity extends Activity {
             });
         }
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(8),dp(6),dp(14),dp(6));
-        Button back=new Button(this);back.setText("‹");back.setContentDescription("Back");SignatureStyle.button(back,false,false);
+        Button back=new Button(this);back.setText(R.string.analysis_back_glyph);back.setContentDescription("Back");SignatureStyle.button(back,false,false);
         header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));back.setOnClickListener(v->finish());
         TextView title=text(getIntent().hasExtra(SECOND)?"Session comparison":"Session analysis",20,SignatureStyle.FG,true);
         title.setPadding(dp(12),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);
@@ -96,8 +96,8 @@ public final class SessionAnalysisActivity extends Activity {
         if(Double.isFinite(e.capacity))row(card("CAPACITY ESTIMATE"),"Gauge estimate",fmt(e.capacity,"%.0f mAh"));
         LinearLayout raw=card("MEASUREMENT DETAILS");
         TextView details=text(e.detail,13,SignatureStyle.MUTED,false);details.setVisibility(View.GONE);
-        Button expand=new Button(this);expand.setText("Show full report");SignatureStyle.button(expand,false,false);raw.addView(expand);raw.addView(details);
-        expand.setOnClickListener(v->{boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);expand.setText(open?"Hide full report":"Show full report");});
+        Button expand=new Button(this);expand.setText(R.string.analysis_show_report);SignatureStyle.button(expand,false,false);raw.addView(expand);raw.addView(details);
+        expand.setOnClickListener(v->{boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);expand.setText(open?R.string.analysis_hide_report:R.string.analysis_show_report);});
     }
     private void pair(LinearLayout c,String label,String a,String b){
         c.addView(text(label,12,SignatureStyle.MUTED,false));
