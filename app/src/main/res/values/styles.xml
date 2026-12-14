@@ -1,5 +1,12 @@
-<resources><style name="Theme.ION" parent="android:style/Theme.Material.NoActionBar">
+<resources>
+<style name="Theme.ION" parent="android:style/Theme.Material.NoActionBar">
     <item name="android:fontFamily">sans</item><item name="android:windowBackground">#141414</item>
     <item name="android:colorAccent">#FFBF50</item><item name="android:statusBarColor">#141414</item><item name="android:navigationBarColor">#141414</item>
     <item name="android:windowLightStatusBar">false</item><item name="android:windowLightNavigationBar">false</item>
-</style></resources>
+</style>
+<style name="Theme.ION.Light" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:fontFamily">sans</item><item name="android:windowBackground">#F7F7F7</item>
+    <item name="android:colorAccent">#9A5D00</item><item name="android:statusBarColor">#F7F7F7</item><item name="android:navigationBarColor">#F7F7F7</item>
+    <item name="android:windowLightStatusBar">true</item><item name="android:windowLightNavigationBar">true</item>
+</style>
+</resources>
