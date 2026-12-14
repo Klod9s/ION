@@ -10,6 +10,7 @@ final class BatteryAnalysis {
     long onMs, offMs, onCounterMs, offCounterMs, sleepMs, awakeMs;
     double onMah, offMah, peakWatts = Double.NaN, maxTemp = Double.NaN;
     boolean counterReliable = true;
+    private boolean stablePowerCalibration = true;
     private long lastUptime;
     private boolean lastInteractive;
     BatteryAnalysis(BatterySnapshot first, long uptime, boolean interactive) {
@@ -22,7 +23,7 @@ final class BatteryAnalysis {
     }
     private void observePeak(BatterySnapshot s) {
         boolean direction = "Charging".equals(s.status) ? s.milliamps >= 0 : s.milliamps <= 0;
-        if (direction && Double.isFinite(s.watts))
+        if (stablePowerCalibration && direction && Double.isFinite(s.watts))
             peakWatts = Double.isFinite(peakWatts) ? Math.max(peakWatts, Math.abs(s.watts)) : Math.abs(s.watts);
         if (Double.isFinite(s.celsius))
             maxTemp = Double.isFinite(maxTemp) ? Math.max(maxTemp, s.celsius) : s.celsius;
@@ -50,6 +51,7 @@ final class BatteryAnalysis {
             if (interactive) { onMah += mah; onCounterMs += dt; }
             else { offMah += mah; offCounterMs += dt; }
         }
+        if (!a.calibration.equals(b.calibration)) { stablePowerCalibration=false; peakWatts=Double.NaN; }
         lastUptime = uptime; lastInteractive = interactive; observePeak(b);
     }
     static double capacity(double start, double end, long startQ, long endQ, long duration, boolean reliable) {
