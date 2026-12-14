@@ -92,7 +92,15 @@ final class SessionArchive {
         if(on!=null&&off!=null&&on+off>duration||awake!=null&&sleep!=null&&awake+sleep>duration)throw bad();
         Long onCount=v.getAsLong("on_counter_ms"),offCount=v.getAsLong("off_counter_ms");
         if(onCount!=null&&(on==null||onCount>on)||offCount!=null&&(off==null||offCount>off))throw bad();
-        if(v.getAsDouble("capacity_mah")!=null&&(!"Charging".equals(v.getAsString("mode"))||"Interrupted".equals(v.getAsString("state"))))throw bad();
+        Double capacity=v.getAsDouble("capacity_mah");
+        if(capacity!=null){
+            if(!"Charging".equals(v.getAsString("mode"))||"Interrupted".equals(v.getAsString("state")))throw bad();
+            Double startLevel=v.getAsDouble("start_level"),endLevel=v.getAsDouble("end_level");
+            Long startQ=v.getAsLong("start_q"),endQ=v.getAsLong("end_q");
+            if(startLevel==null||endLevel==null||startQ==null||endQ==null)throw bad();
+            double calculated=BatteryAnalysis.capacity(startLevel,endLevel,startQ,endQ,duration,true);
+            if(!Double.isFinite(calculated)||Math.abs(calculated-capacity)>0.01)throw bad();
+        }
         return v;
     }
 }
