@@ -8,3 +8,5 @@ java -cp "$out" com.ion.batterymonitor.telemetry.CoreChecks
 monitor=app/src/main/java/com/ion/batterymonitor/monitoring
 javac --release 11 -cp "$out" -d "$out" "$monitor/SamplingPolicy.java" "$monitor/EnergyInterval.java" app/src/test/java/com/ion/batterymonitor/monitoring/MonitoringChecks.java
 java -cp "$out" com.ion.batterymonitor.monitoring.MonitoringChecks
+javac --release 11 -cp "$out" -d "$out" "$monitor/BatteryAnalysis.java" "$monitor/UsageTimeline.java" app/src/test/java/com/ion/batterymonitor/monitoring/AnalysisChecks.java
+java -cp "$out" com.ion.batterymonitor.monitoring.AnalysisChecks
