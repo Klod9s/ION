@@ -42,18 +42,33 @@ public final class BatteryMonitorService extends Service {
     };
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         if (intent == null || STOP.equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        // Duplicate start intents must not reset the ongoing notification or session.
+        if(registered)return START_NOT_STICKY;
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery monitoring",NotificationManager.IMPORTANCE_LOW));
-        startForeground(100,notification(this,getString(R.string.monitoring_notification)));
-        MonitoringEngine.get(this).setRecording(true);
+        try {
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery monitoring",NotificationManager.IMPORTANCE_LOW));
+            startForeground(100,notification(this,getString(R.string.monitoring_notification)));
+            if(!canNotify(this)){stopSelf();return START_NOT_STICKY;}
+        }catch(RuntimeException failure){
+            android.util.Log.w("IonMonitor","Foreground start failed",failure);stopSelf();return START_NOT_STICKY;
+        }
         if (!registered) {
             IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
             filter.addAction(Intent.ACTION_SCREEN_ON); filter.addAction(Intent.ACTION_SCREEN_OFF);
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED);
-            else registerReceiver(receiver,filter);
-            registered = true;
+            try{
+                if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED);
+                else registerReceiver(receiver,filter);
+                registered = true;
+                MonitoringEngine.get(this).setRecording(true);
+            }catch(RuntimeException failure){android.util.Log.w("IonMonitor","Receiver registration failed",failure);stopSelf();}
         }
         return START_NOT_STICKY;
+    }
+    public static boolean canNotify(Context c){
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        if(nm==null||!nm.areNotificationsEnabled())return false;
+        NotificationChannel channel=nm.getNotificationChannel(CHANNEL);
+        return channel==null||channel.getImportance()!=NotificationManager.IMPORTANCE_NONE;
     }
     static Notification notification(Context c,String message){
         PendingIntent open=PendingIntent.getActivity(c,1,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -64,7 +79,7 @@ public final class BatteryMonitorService extends Service {
                 .addAction(new Notification.Action.Builder(null,c.getString(R.string.monitoring_stop),stop).build()).build();
     }
     @Override public void onDestroy() {
-        if (registered) { unregisterReceiver(receiver); registered = false; }
+        if (registered) { try{unregisterReceiver(receiver);}catch(IllegalArgumentException e){android.util.Log.w("IonMonitor","Receiver already removed",e);} registered = false; }
         MonitoringEngine.get(this).setRecording(false);
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
