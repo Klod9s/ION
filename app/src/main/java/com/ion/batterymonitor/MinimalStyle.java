@@ -1,0 +1,84 @@
+package com.ion.batterymonitor;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
+import android.util.TypedValue;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+
+/** Flat, contrast-aware UI tokens. No glass shaders, shadows or continuous animation. */
+final class MinimalStyle {
+    static final String PREF="appearance", KEY="theme";
+    static final int SYSTEM=0,LIGHT=1,DARK=2;
+    static final class Palette {
+        final int bg,surface,fg,muted,line,accent,onAccent,selection,danger,ripple;
+        Palette(int bg,int surface,int fg,int muted,int line,int accent,int onAccent,int selection,int danger,int ripple){
+            this.bg=bg;this.surface=surface;this.fg=fg;this.muted=muted;this.line=line;
+            this.accent=accent;this.onAccent=onAccent;this.selection=selection;this.danger=danger;this.ripple=ripple;
+        }
+    }
+    private static final Palette DAY=new Palette(0xfffafafa,0xffffffff,0xff161616,0xff5e5e5e,0xffdedede,0xff202020,0xffffffff,0xffededed,0xffb3261e,0x16000000);
+    private static final Palette NIGHT=new Palette(0xff101010,0xff191919,0xfff4f4f4,0xffa6a6a6,0xff333333,0xffeeeeee,0xff151515,0xff2c2c2c,0xffff9292,0x22ffffff);
+    static int choice(Context c){int value=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getInt(KEY,SYSTEM);return value>=SYSTEM&&value<=DARK?value:SYSTEM;}
+    static boolean requestedLight(Context c){int choice=choice(c);return choice==LIGHT||(choice==SYSTEM&&(c.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)!=Configuration.UI_MODE_NIGHT_YES);}
+    static void apply(Activity a){a.setTheme(requestedLight(a)?R.style.Theme_ION_Light:R.style.Theme_ION);}
+    static Palette palette(Context c){
+        TypedValue value=new TypedValue();
+        return c.getTheme().resolveAttribute(android.R.attr.colorAccent,value,true)&&value.data==DAY.accent?DAY:NIGHT;
+    }
+    static int dp(Context c,int n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
+    static GradientDrawable solid(Context c,int color,int stroke,int radius){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,radius));
+        if(stroke!=0)d.setStroke(dp(c,1),stroke);return d;
+    }
+    static Drawable page(Context c){return solid(c,palette(c).bg,0,0);}
+    static Drawable card(Context c){Palette p=palette(c);return solid(c,p.surface,p.line,6);}
+    static Drawable ripple(Context c,Drawable body,int radius){
+        return new RippleDrawable(ColorStateList.valueOf(palette(c).ripple),body,solid(c,Color.WHITE,0,radius));
+    }
+    static void button(Button b,boolean primary,boolean danger){
+        Context c=b.getContext();Palette p=palette(c);int fill=primary?(danger?p.danger:p.accent):p.surface;
+        int fg=primary?(danger?(p==DAY?Color.WHITE:0xff161616):p.onAccent):danger?p.danger:p.fg;
+        b.setAllCaps(false);b.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{p.muted,fg}));
+        b.setTextSize(13);b.setTypeface(Typeface.DEFAULT,primary?Typeface.BOLD:Typeface.NORMAL);b.setLetterSpacing(0);
+        b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setElevation(0);
+        b.setBackground(ripple(c,solid(c,fill,primary?0:p.line,6),6));
+        b.setMinHeight(dp(c,48));b.setMinimumHeight(dp(c,48));b.setPadding(dp(c,12),dp(c,8),dp(c,12),dp(c,8));
+    }
+    static void settingsAction(Button b,int iconRes,boolean destructive){
+        Context c=b.getContext();Palette p=palette(c);int tint=destructive?p.danger:p.fg;
+        b.setAllCaps(false);b.setTextSize(14);b.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);b.setTextColor(tint);b.setLetterSpacing(0);
+        b.setBackground(ripple(c,null,6));
+        Drawable icon=c.getDrawable(iconRes);
+        if(icon!=null){icon=icon.mutate();icon.setTint(destructive?p.danger:p.muted);icon.setBounds(0,0,dp(c,18),dp(c,18));}
+        b.setCompoundDrawablesRelative(icon,null,null,null);b.setCompoundDrawablePadding(dp(c,10));
+        b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);b.setPadding(dp(c,4),0,dp(c,4),0);
+    }
+    static void input(EditText e){Palette p=palette(e.getContext());e.setTextColor(p.fg);e.setHintTextColor(p.muted);e.setBackgroundTintList(ColorStateList.valueOf(p.accent));}
+    static void decorate(AlertDialog d,boolean destructive){
+        Context c=d.getContext();Palette p=palette(c);
+        if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(solid(c,p.surface,p.line,6));
+        TextView message=d.findViewById(android.R.id.message);if(message!=null)message.setTextColor(p.fg);
+        for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){
+            Button b=d.getButton(which);if(b==null)continue;
+            b.setAllCaps(false);b.setTextColor(which==AlertDialog.BUTTON_POSITIVE?(destructive?p.danger:p.fg):p.muted);
+            b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setElevation(0);b.setBackground(ripple(c,null,6));
+        }
+    }
+    static final class Builder extends AlertDialog.Builder {
+        private boolean destructive;
+        Builder(Context c){super(c,palette(c)==DAY?R.style.Theme_ION_Light_Dialog:R.style.Theme_ION_Dialog);}
+        Builder destructive(){destructive=true;return this;}
+        @Override public AlertDialog show(){AlertDialog d=create();d.setOnShowListener(x->decorate(d,destructive));d.show();return d;}
+    }
+}
