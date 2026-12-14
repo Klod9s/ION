@@ -58,6 +58,19 @@ public final class AnalysisChecks {
         UsageTimeline legacy=new UsageTimeline(0,10000,false);
         legacy.event(1000,1,"a","Main");legacy.event(3000,2,"a","Main");
         check(legacy.totals().get("a")==2000);
+        BatterySnapshot unverified=new BatterySnapshot(1000,0,2000000,50,-2,4,30,"Discharging","test","µA · Android default (unverified)");
+        BatterySnapshot corrected=new BatterySnapshot(2000,0,1999000,50,-2000,4,31,"Discharging","test","mA · Inferred");
+        BatterySnapshot stable=new BatterySnapshot(3000,0,1998000,50,-1500,4,32,"Discharging","test","mA · Manual");
+        BatteryAnalysis correctedAnalysis=new BatteryAnalysis(unverified,1000,true);
+        check(Double.isNaN(correctedAnalysis.peakWatts));
+        correctedAnalysis.add(unverified,corrected,2000,true,false);
+        check(correctedAnalysis.peakWatts==8);
+        correctedAnalysis.add(corrected,stable,3000,true,false);
+        check(correctedAnalysis.peakWatts==8&&correctedAnalysis.maxTemp==32);
+        check(correctedAnalysis.onCounterMs==2000&&correctedAnalysis.onMah==2);
+        BatterySnapshot differentUnit=new BatterySnapshot(4000,0,1997000,50,-500,4,30,"Discharging","test","µA · Manual");
+        correctedAnalysis.add(stable,differentUnit,4000,true,false);
+        check(correctedAnalysis.peakWatts==2);
         System.out.println("Analysis checks passed: "+checks);
     }
     public static void main(String[] args){run();}
