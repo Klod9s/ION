@@ -101,12 +101,12 @@ public final class MonitoringEngine {
             main.post(() -> callback.accept(value));
         });
     }
-    public void health(int designMah, Consumer<String> callback) {
+    public void health(int designMah, Consumer<HealthReport> callback) {
         worker.execute(() -> {
-            String result;
+            HealthReport result;
             try { ensureStore(); result=store.health(designMah); }
-            catch (RuntimeException e) { result="Capacity history unavailable."; }
-            final String value=result;
+            catch (RuntimeException e) { Log.e("IonMonitor","Health unavailable",e);result=null; }
+            final HealthReport value=result;
             main.post(() -> callback.accept(value));
         });
     }
