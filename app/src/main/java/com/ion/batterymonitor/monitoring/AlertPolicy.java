@@ -17,4 +17,5 @@ final class AlertPolicy {
         return next&~before;
     }
     void reset(){latched=0;}
+    void reset(int flags){latched &= ~flags;}
 }
