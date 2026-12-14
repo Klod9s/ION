@@ -39,6 +39,12 @@ public final class MonitoringChecks {
         check(!CalibrationAccounting.sameScaleAndSign("µA · Manual","mA · Manual"));
         check(!CalibrationAccounting.sameScaleAndSign("µA · Inferred","µA · Inferred · inverted sign"));
         check(EnergyInterval.empty()==EnergyInterval.between(a,a,1000,false));
+        check(EnergyInterval.validTotals(0,0,0));
+        check(!EnergyInterval.validTotals(0,1,0));
+        check(EnergyInterval.validTotals(3600000,20000,300));
+        check(!EnergyInterval.validTotals(3600000,20001,300));
+        check(!EnergyInterval.validTotals(3600000,20000,301));
+        check(!EnergyInterval.validTotals(1000,Double.NaN,0));
         System.out.println("Monitoring checks passed: "+checks);
     }
     public static void main(String[] args){run();}
