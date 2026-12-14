@@ -47,6 +47,20 @@ final class SignatureStyle {
         b.setMinHeight(dp(b.getContext(),primary?52:48));b.setMinimumHeight(dp(b.getContext(),primary?52:48));
         b.setPadding(dp(b.getContext(),12),dp(b.getContext(),8),dp(b.getContext(),12),dp(b.getContext(),8));
     }
+    /** Original ONYX Settings action: compact icon, faint accent fill and bold label. */
+    static void settingsAction(Button b,int iconRes,boolean destructive){
+        Context c=b.getContext();int tint=destructive?DANGER:ACCENT;
+        b.setAllCaps(false);b.setTextSize(13);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        b.setTextColor(tint);b.setLetterSpacing(0);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf((tint&0xffffff)|0x28000000),
+                surface(c,(tint&0xffffff)|0x14000000,(tint&0xffffff)|0x14000000,tint,12),
+                surface(c,Color.WHITE,Color.WHITE,0,12)));
+        Drawable icon=c.getDrawable(iconRes);
+        if(icon!=null){icon=icon.mutate();icon.setTint(tint);icon.setBounds(0,0,dp(c,18),dp(c,18));}
+        b.setCompoundDrawablesRelative(icon,null,null,null);b.setCompoundDrawablePadding(dp(c,8));
+        b.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);
+        b.setPadding(dp(c,14),0,dp(c,14),0);
+    }
     static void input(EditText e){
         e.setTextColor(FG);e.setHintTextColor(MUTED);
         e.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
