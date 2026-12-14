@@ -49,4 +49,5 @@
     <string name="monitoring_notification">Battery session monitoring</string>
     <string name="monitoring_stop">Stop</string>
     <string name="monitoring_status">%1$s · %2$s · %3$s</string>
+    <string name="session_shown_count">%1$d SAVED</string>
 </resources>
