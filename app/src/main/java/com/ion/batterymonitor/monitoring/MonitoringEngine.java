@@ -119,10 +119,15 @@ public final class MonitoringEngine {
     public void resetCalibration() {
         worker.execute(() -> { reader.reset(); intervalValid = false; plannedDelay = -1; reschedule(true); });
     }
-    public void history(Consumer<List<SessionEntry>> callback) {
+    public void history(Consumer<List<SessionEntry>> callback) {readHistory(null,null,callback);}
+    public void analysis(String first,String second,Consumer<List<SessionEntry>> callback){
+        if(first==null){main.post(()->callback.accept(Collections.emptyList()));return;}
+        readHistory(first,second,callback);
+    }
+    private void readHistory(String first,String second,Consumer<List<SessionEntry>> callback) {
         worker.execute(() -> {
             List<SessionEntry> rows;
-            try { ensureStore(); rows = store.history(); }
+            try { ensureStore(); rows = first==null?store.history():store.history(first,second); }
             catch (RuntimeException e) { Log.e("IonMonitor","History error",e); rows = null; }
             final List<SessionEntry> result = rows;
             main.post(() -> callback.accept(result));
@@ -155,7 +160,7 @@ public final class MonitoringEngine {
             main.post(()->callback.accept(result));
         });
     }
-    public void deleteSession(long id,Consumer<Boolean> callback){
+    public void deleteSession(String id,Consumer<Boolean> callback){
         worker.execute(()->{
             boolean deleted=false;
             try{ensureStore();deleted=store.deleteSession(id);}catch(RuntimeException e){Log.e("IonMonitor","Delete failed",e);}
