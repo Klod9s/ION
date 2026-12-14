@@ -118,7 +118,7 @@ final class SessionStore extends SQLiteOpenHelper {
                 long duration = c.getLong(2), coveredMs=c.getLong(5);
                 String levels = c.isNull(3)||c.isNull(4) ? "Level unavailable" : String.format(Locale.US,"%.0f%% → %.0f%%",c.getDouble(3),c.getDouble(4));
                 String counter = c.isNull(8)||c.isNull(9) ? "Counter unavailable" : String.format(Locale.US,"Raw counter change: %+.1f mAh",(c.getLong(9)-c.getLong(8))/1000.0);
-                StringBuilder row=new StringBuilder(c.getString(0)+" · "+c.getString(10)+"\n"+DateFormat.getDateTimeInstance().format(new Date(c.getLong(1)))+"\n"+levels+" · "+minutes(duration)+"\n"+String.format(Locale.US,"Sampled: %.2f mAh / %.3f Wh · %.0f%% coverage",c.getDouble(6),c.getDouble(7),duration>0?100.0*coveredMs/duration:0)+"\n"+counter);
+                StringBuilder row=new StringBuilder(c.getString(0)+" · "+c.getString(10)+"\n"+DateFormat.getDateTimeInstance().format(new Date(c.getLong(1)))+"\n"+levels+" · "+minutes(duration)+"\n"+(coveredMs>0?String.format(Locale.US,"Sampled: %.2f mAh / %.3f Wh · %.0f%% coverage",c.getDouble(6),c.getDouble(7),duration>0?100.0*coveredMs/duration:0):"Sampled energy unavailable · 0% coverage")+"\n"+counter);
                 if(SessionMode.direction(c.getString(0))==0)row.append("\nNet counter change only; directional energy unavailable for this state.");
                 if(coveredMs>0)row.append(String.format(Locale.getDefault(),"\nSampled average: %.2f W / %.1f mA",c.getDouble(7)*3600000.0/coveredMs,c.getDouble(6)*3600000.0/coveredMs));
                 if(duration>0&&!c.isNull(3)&&!c.isNull(4)){
