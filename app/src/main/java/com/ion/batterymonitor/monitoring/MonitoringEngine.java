@@ -1,5 +1,6 @@
 package com.ion.batterymonitor.monitoring;
 
+import android.app.Application;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,15 +18,13 @@ import java.util.function.Consumer;
 
 /** One process-wide worker, one reader, one pending periodic sample. No wake locks. */
 public final class MonitoringEngine {
-    private static MonitoringEngine instance;
-    public static synchronized MonitoringEngine get(Context c) {
-        if (instance == null) instance = new MonitoringEngine(c.getApplicationContext());
-        return instance;
+    public static MonitoringEngine get(Context c) {
+        return ((IonApplication) c.getApplicationContext()).monitoringEngine();
     }
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final PowerManager power;
-    private final Context context;
+    private final Application context;
     private BatteryReader reader;
     private SessionStore store;
     private ScheduledFuture<?> pending;
@@ -35,7 +34,7 @@ public final class MonitoringEngine {
     private volatile boolean recordingVisible;
     private long plannedDelay = -1;
     private boolean intervalValid;
-    private MonitoringEngine(Context c) {
+    MonitoringEngine(Application c) {
         context = c; power = c.getSystemService(PowerManager.class);
         worker.setRemoveOnCancelPolicy(true);
         worker.execute(() -> reader = new BatteryReader(context));
