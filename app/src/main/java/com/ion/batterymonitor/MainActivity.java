@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
     private final ScrollView[] pages=new ScrollView[4];
     private final Button[] tabs=new Button[4];
     private int selectedTab;
-    private TextView pageTitle, counterValue, calibrationValue;
+    private TextView pageTitle, counterValue, calibrationValue, calibrationDetail;
     private BatterySnapshot lastSnapshot;
     private CurrentCalibration.Unit selected=CurrentCalibration.Unit.AUTO;
     private final Consumer<BatterySnapshot> observer=s->{if(active)render(s);};
@@ -110,9 +110,17 @@ public final class MainActivity extends Activity {
         current=text("—",28,fg);chart.addView(current);
         currentGraph=new LiveGraph(this,muted,accent);currentGraph.metric(0);
         chart.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(108)));
-        LinearLayout stats=panel("Live stats");
-        voltage=statRow(stats,"Voltage");temp=statRow(stats,"Temperature");
-        counterValue=statRow(stats,"Charge counter");calibrationValue=statRow(stats,"Current calibration");
+        LinearLayout electrical=metricRow();
+        voltage=glassTile(electrical,R.drawable.ic_metric_battery,"VOLTAGE",false);
+        temp=glassTile(electrical,R.drawable.ic_metric_temp,"TEMPERATURE",true);
+        LinearLayout battery=metricRow();
+        counterValue=glassTile(battery,R.drawable.ic_action_capacity,"CHARGE COUNTER",false);
+        calibrationValue=glassTile(battery,R.drawable.ic_action_tune,"CALIBRATION",true);
+        LinearLayout calibrationCard=(LinearLayout)calibrationValue.getParent();
+        calibrationDetail=text("—",12,muted);
+        calibrationCard.addView(calibrationDetail);
+        calibrationCard.setOnClickListener(v->showTab(3,true));
+        calibrationCard.setFocusable(true);
         content=body(3);
         LinearLayout diag=panel("Calibration");diagnostics=text("Waiting for readings…",13,muted);diag.addView(diagnostics);
         unitButton=button("");SignatureStyle.settingsAction(unitButton,R.drawable.ic_action_tune,false);diag.addView(unitButton);updateUnitLabel();
@@ -200,15 +208,37 @@ public final class MainActivity extends Activity {
         if(refresh&&active){if(index==1)refreshHistory();else if(index==2)refreshHealth();else if(index==3)refreshUsageAccess();}
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);super.onSaveInstanceState(state);}
-    private TextView statRow(LinearLayout parent,String label){
-        LinearLayout row=new LinearLayout(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(0,dp(10),0,dp(10));
-        row.addView(text(label,13,muted),new LinearLayout.LayoutParams(0,-2,1));
-        TextView value=text("—",15,fg);value.setGravity(android.view.Gravity.END);
-        row.addView(value,new LinearLayout.LayoutParams(0,-2,1));
-        View divider=new View(this);divider.setBackgroundColor(0x33465c72);
-        parent.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));parent.addView(row);
-        return value;
+    private LinearLayout metricRow(){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setBaselineAligned(false);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
+        content.addView(row,lp);return row;
+    }
+    /** Original ONYX monitor tile proportions and typography, without extra live charts. */
+    private TextView glassTile(LinearLayout row,int iconRes,String label,boolean last){
+        LinearLayout tile=new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(14),dp(11),dp(14),dp(12));
+        tile.setBackground(SignatureStyle.card(this));
+        tile.setMinimumHeight(dp(86));
+        LinearLayout header=new LinearLayout(this);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);header.setMinimumHeight(dp(20));
+        android.widget.ImageView icon=new android.widget.ImageView(this);
+        icon.setImageResource(iconRes);icon.setColorFilter(muted);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(14),dp(14));ip.setMarginEnd(dp(6));
+        header.addView(icon,ip);
+        TextView labelView=text(label,10,muted);labelView.setTypeface(null,Typeface.BOLD);
+        labelView.setLetterSpacing(.02f);
+        header.addView(labelView,new LinearLayout.LayoutParams(0,-2,1));
+        tile.addView(header);
+        TextView value=text("—",24,fg);value.setTypeface(null,Typeface.BOLD);
+        value.setPadding(0,dp(4),0,0);
+        // Wrap on narrow screens / large accessibility fonts rather than truncate a reading.
+        tile.addView(value,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
+        if(!last)lp.setMarginEnd(dp(8));
+        row.addView(tile,lp);return value;
     }
     private void toggleRecording(){
         if(starting)return;
@@ -394,7 +424,10 @@ public final class MainActivity extends Activity {
         String raw=CurrentCalibration.valid(s.rawCurrent)?String.format(Locale.getDefault(),"%d",s.rawCurrent):unavailable;
         String counter=s.chargeUah==CurrentCalibration.MISSING?unavailable:getString(R.string.charge_counter_value,s.chargeUah);
         if(selectedTab==3){diagnostics.setText(getString(R.string.battery_diagnostics,raw,counter,s.calibration));return;}
-        counterValue.setText(counter);calibrationValue.setText(s.calibration);
+        counterValue.setText(s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
+        int separator=s.calibration.indexOf(" · ");
+        calibrationValue.setText(separator<0?s.calibration:s.calibration.substring(0,separator));
+        calibrationDetail.setText(separator<0?"":s.calibration.substring(separator+3));
         percent.setText(fmt(s.percent,"%.0f%%"));state.setText(s.status);
         boolean recording=engine.isRecording();
         if(recording!=renderedRecording){renderedRecording=recording;recordButton.setText(recording?"Stop monitoring":"Start monitoring");SignatureStyle.button(recordButton,true,recording);}
