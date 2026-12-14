@@ -11,6 +11,13 @@ final class EnergyInterval {
         this.durationMs=durationMs; this.mah=mah; this.wh=wh;
     }
     static EnergyInterval empty() { return EMPTY; }
+    /** The reader caps current at 20 A and voltage at 15 V. Allow rounding in accumulated totals. */
+    static boolean validTotals(long covered,double mah,double wh){
+        if(covered<0||!Double.isFinite(mah)||!Double.isFinite(wh)||mah<0||wh<0)return false;
+        if(covered==0)return mah==0&&wh==0;
+        double hours=covered/3600000.0;
+        return mah<=20000*hours*(1+1e-9)&&wh<=300*hours*(1+1e-9);
+    }
     static EnergyInterval between(BatterySnapshot a,BatterySnapshot b,long delay,boolean charging) {
         long dt=b.elapsedMs-a.elapsedMs;
         boolean direction=charging?a.milliamps>=0&&b.milliamps>=0:a.milliamps<=0&&b.milliamps<=0;
