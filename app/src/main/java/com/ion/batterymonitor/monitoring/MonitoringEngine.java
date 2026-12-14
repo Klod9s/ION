@@ -81,16 +81,20 @@ public final class MonitoringEngine {
         final long generation=++recordingGeneration;
         worker.execute(() -> {
             activeGeneration=generation;
-            if (recording == enabled) return;
+            if (recording == enabled) {refreshTile();return;}
             intervalValid = false;
             try {
                 if (enabled) { ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=false; }
                 else if (store != null) store.finish("Stopped");
                 recording = enabled;
             } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); failRecording(generation); }
-            try { android.service.quicksettings.TileService.requestListeningState(context,new android.content.ComponentName(context,MonitorTile.class)); } catch (RuntimeException e) { Log.w("IonMonitor","QS update unavailable",e); }
+            refreshTile();
             reschedule(enabled);
         });
+    }
+    private void refreshTile(){
+        try{android.service.quicksettings.TileService.requestListeningState(context,new android.content.ComponentName(context,MonitorTile.class));}
+        catch(RuntimeException e){Log.w("IonMonitor","QS update unavailable",e);}
     }
     /** Worker-only cleanup. A stale failure must not stop a newer recording request. */
     private void failRecording(long generation){
@@ -103,6 +107,7 @@ public final class MonitoringEngine {
         main.post(()->{
             if(generation!=recordingGeneration)return;
             recordingVisible=false;
+            refreshTile();
             context.stopService(new android.content.Intent(context,BatteryMonitorService.class));
         });
     }
@@ -207,8 +212,8 @@ public final class MonitoringEngine {
             catch(RuntimeException e){Log.w("IonMonitor","Notification update failed",e);}
         });
     }
-    private long delay() {
-        return SamplingPolicy.delay(listener != null, recording, power != null && power.isInteractive(), latest != null && "Charging".equals(latest.status));
+    private long delay(boolean interactive) {
+        return SamplingPolicy.delay(listener != null, recording, interactive, latest != null && "Charging".equals(latest.status));
     }
     private void reschedule(boolean readNow) {
         if (pending != null) { pending.cancel(false); pending = null; }
@@ -222,16 +227,17 @@ public final class MonitoringEngine {
     private void sample() {
         pending = null;
         if (!recording && listener == null) { intervalValid = false; plannedDelay = -1; reader.pauseEvidence(); return; }
+        boolean interactive=power!=null&&power.isInteractive();
         try {
             BatterySnapshot s = reader.read();
             latest = s;
             if (recording) {
                 try {
                     store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
-                            power != null && power.isInteractive(),screenBoundary);
+                            interactive,screenBoundary);
                     screenBoundary = false;
                     try { alerts.observe(s); updateNotification(s); } catch (RuntimeException e) { Log.w("IonMonitor","Notification unavailable",e); }
-                    if (power != null && !power.isInteractive()) store.checkpoint();
+                    if (!interactive) store.checkpoint();
                 } catch (RuntimeException storageError) {
                     Log.e("IonMonitor","Recording stopped after storage error",storageError);
                     failRecording(activeGeneration);
@@ -239,14 +245,15 @@ public final class MonitoringEngine {
             }
             Consumer<BatterySnapshot> target = listener;
             if (target != null) publish(target,s);
-            intervalValid = power != null && power.isInteractive();
+            intervalValid = interactive;
         } catch (RuntimeException e) {
             Log.e("IonMonitor","Sample failed",e); intervalValid = false; plannedDelay = -1;
         }
-        scheduleNext();
+        scheduleNext(interactive);
     }
-    private void scheduleNext() {
-        long next = delay();
+    private void scheduleNext(){scheduleNext(power!=null&&power.isInteractive());}
+    private void scheduleNext(boolean interactive) {
+        long next = delay(interactive);
         // A gap invalidated by a lifecycle event stays invalid until a new sample.
         if (next < 0) { intervalValid = false; plannedDelay = -1; if (reader != null) reader.pauseEvidence(); return; }
         plannedDelay = next;
