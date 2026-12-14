@@ -23,16 +23,18 @@ final class SignatureStyle {
         d.setCornerRadius(dp(c,radius)); if(stroke!=0)d.setStroke(dp(c,1),stroke);return d;
     }
     static Drawable page(Context c){
-        return surface(c,0xff111a20,0xff04080e,0,0);
+        return surface(c,0xff070c14,0xff04080e,0,0);
     }
     static Drawable card(Context c){
-        return surface(c,0xff162030,0xff0f1622,0x66eaff00,14);
+        return new GlassCard(dp(c,16),dp(c,1),ACCENT,false);
     }
     static Drawable action(Context c,boolean primary,boolean danger){
+        if(!primary&&!danger)return new RippleDrawable(ColorStateList.valueOf(0x22ffffff),
+                new GlassCard(dp(c,12),dp(c,1),ACCENT,true),null);
         int tint=danger?DANGER:ACCENT;
         GradientDrawable body=surface(c,danger?0xff48232e:primary?0xff41491d:0xff202c39,
                 danger?0xff301b26:primary?0xff292f18:0xff141e2b,
-                primary||danger?tint:0xff455567,12);
+                primary||danger?(danger?0x99f08787:0x99eaff00):0xff455567,12);
         return new RippleDrawable(ColorStateList.valueOf(danger?0x30f08787:0x30eaff00),body,null);
     }
     static void button(Button b,boolean primary,boolean danger){
@@ -51,7 +53,8 @@ final class SignatureStyle {
     }
     static void decorate(AlertDialog d,boolean destructive){
         Context c=d.getContext();
-        if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(surface(c,DIALOG,DIALOG,0xff374658,16));
+        if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(
+                surface(c,0xff202b39,0xff171f2b,0xff374658,16),dp(c,12),dp(c,8),dp(c,12),dp(c,8)));
         TextView message=d.findViewById(android.R.id.message);
         if(message!=null)message.setTextColor(0xffd2dce8);
         for(int which:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){
