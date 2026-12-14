@@ -35,6 +35,8 @@ public final class MonitoringEngine {
     private volatile boolean recordingVisible;
     private long plannedDelay = -1;
     private boolean intervalValid, screenBoundary;
+    private long lastNotice=-1;
+    private volatile long recordingGeneration;
     MonitoringEngine(Application c) {
         context = c; power = c.getSystemService(PowerManager.class);
         worker.setRemoveOnCancelPolicy(true);
@@ -55,11 +57,12 @@ public final class MonitoringEngine {
     }
     public void setRecording(boolean enabled) {
         recordingVisible = enabled;
+        recordingGeneration++;
         worker.execute(() -> {
             if (recording == enabled) return;
             intervalValid = false;
             try {
-                if (enabled) { ensureStore(); alerts.reset(); }
+                if (enabled) { ensureStore(); alerts.reset(); lastNotice=-1; }
                 else if (store != null) store.finish("Stopped");
                 recording = enabled;
             } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); recording = false; recordingVisible = false; main.post(() -> context.stopService(new android.content.Intent(context,BatteryMonitorService.class))); }
@@ -149,6 +152,20 @@ public final class MonitoringEngine {
             final String result=message;main.post(()->callback.accept(result));
         });
     }
+    private void updateNotification(BatterySnapshot s) {
+        if(lastNotice>=0&&s.elapsedMs-lastNotice<30000)return;
+        lastNotice=s.elapsedMs;
+        String level=Double.isFinite(s.percent)?String.format(java.util.Locale.getDefault(),"%.0f%%",s.percent):"—";
+        String powerText=Double.isFinite(s.watts)?String.format(java.util.Locale.getDefault(),"%+.2f W",s.watts):"—";
+        String message=context.getString(com.ion.batterymonitor.R.string.monitoring_status,level,s.status,powerText);
+        long generation=recordingGeneration;
+        main.post(()->{
+            if(!recordingVisible||generation!=recordingGeneration)return;
+            android.app.NotificationManager nm=context.getSystemService(android.app.NotificationManager.class);
+            if(nm!=null)try{nm.notify(100,BatteryMonitorService.notification(context,message));}
+            catch(RuntimeException e){Log.w("IonMonitor","Notification update failed",e);}
+        });
+    }
     private long delay() {
         return SamplingPolicy.delay(listener != null, recording, power != null && power.isInteractive(), latest != null && "Charging".equals(latest.status));
     }
@@ -172,7 +189,7 @@ public final class MonitoringEngine {
                     store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
                             power != null && power.isInteractive(),screenBoundary);
                     screenBoundary = false;
-                    try { alerts.observe(s); } catch (RuntimeException e) { Log.w("IonMonitor","Alert unavailable",e); }
+                    try { alerts.observe(s); updateNotification(s); } catch (RuntimeException e) { Log.w("IonMonitor","Notification unavailable",e); }
                     if (power != null && !power.isInteractive()) store.checkpoint();
                 } catch (RuntimeException storageError) {
                     Log.e("IonMonitor","Recording stopped after storage error",storageError);
