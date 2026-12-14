@@ -55,7 +55,8 @@ public final class MainActivity extends Activity {
     private final Button[] tabs=new Button[4];
     private int selectedTab;
     private TextView pageTitle, counterValue, calibrationValue, calibrationDetail;
-    private BatterySnapshot lastSnapshot;
+    private BatterySnapshot lastSnapshot, renderedSnapshot;
+    private int renderedTab=-1;
     private CurrentCalibration.Unit selected=CurrentCalibration.Unit.AUTO;
     private final Consumer<BatterySnapshot> observer=s->{if(active)render(s);};
     @Override public void onCreate(Bundle saved) {
@@ -343,6 +344,9 @@ public final class MainActivity extends Activity {
         }
     }
     private void startMonitoring(){
+        if(!BatteryMonitorService.canNotify(this)){
+            new MinimalStyle.Builder(this).setMessage("Enable ION notifications and the Battery monitoring channel before starting.").setPositiveButton(android.R.string.ok,null).show();return;
+        }
         try{starting=true;recordButton.setEnabled(false);startForegroundService(new Intent(this,BatteryMonitorService.class));recordButton.postDelayed(()->{starting=false;recordButton.setEnabled(true);},2000);}
         catch(RuntimeException e){starting=false;recordButton.setEnabled(true);new MinimalStyle.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
@@ -586,23 +590,46 @@ public final class MainActivity extends Activity {
     }
     private static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.US,f,v):"Unavailable";}
     private void render(BatterySnapshot s){lastSnapshot=s;renderValues(s,true);}
+    private static void changedText(TextView view,String value){
+        if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);
+    }
+    private static boolean same(double a,double b){return Double.doubleToLongBits(a)==Double.doubleToLongBits(b);}
     private void renderValues(BatterySnapshot s,boolean addSample){
         if(addSample)currentGraph.add(s);
-        if(selectedTab==2){cycleText.setText(s.cycleCount>=0?fmt(s.cycleCount,"%.0f"):"—");cycleText.setContentDescription(s.cycleCount>=0?getString(R.string.cycle_count,s.cycleCount):getString(R.string.cycle_unavailable));return;}
+        BatterySnapshot old=renderedTab==selectedTab&&addSample?renderedSnapshot:null;
+        renderedTab=selectedTab;renderedSnapshot=s;
+        if(selectedTab==2){
+            if(old==null||old.cycleCount!=s.cycleCount){
+                changedText(cycleText,s.cycleCount>=0?fmt(s.cycleCount,"%.0f"):"—");
+                cycleText.setContentDescription(s.cycleCount>=0?getString(R.string.cycle_count,s.cycleCount):getString(R.string.cycle_unavailable));
+            }
+            return;
+        }
         if(selectedTab==1)return;
-        String unavailable=getString(R.string.sensor_unavailable);
-        String raw=CurrentCalibration.valid(s.rawCurrent)?String.format(Locale.getDefault(),"%d",s.rawCurrent):unavailable;
-        String counter=s.chargeUah==CurrentCalibration.MISSING?unavailable:getString(R.string.charge_counter_value,s.chargeUah);
-        if(selectedTab==3){if(diagnostics.isShown())diagnostics.setText(getString(R.string.battery_diagnostics,raw,counter,s.calibration));return;}
-        counterValue.setText(s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
-        int separator=s.calibration.indexOf(" · ");
-        calibrationValue.setText(separator<0?s.calibration:s.calibration.substring(0,separator));
-        calibrationDetail.setText(separator<0?"":s.calibration.substring(separator+3));
-        percent.setText(fmt(s.percent,"%.0f%%"));state.setText(s.status);
+        if(selectedTab==3){
+            if(diagnostics.isShown()){
+                String unavailable=getString(R.string.sensor_unavailable);
+                String raw=CurrentCalibration.valid(s.rawCurrent)?Long.toString(s.rawCurrent):unavailable;
+                String counter=s.chargeUah==CurrentCalibration.MISSING?unavailable:getString(R.string.charge_counter_value,s.chargeUah);
+                changedText(diagnostics,getString(R.string.battery_diagnostics,raw,counter,s.calibration));
+            }
+            return;
+        }
+        if(old==null||old.chargeUah!=s.chargeUah)changedText(counterValue,s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
+        if(old==null||!old.calibration.equals(s.calibration)){
+            int separator=s.calibration.indexOf(" · ");
+            changedText(calibrationValue,separator<0?s.calibration:s.calibration.substring(0,separator));
+            changedText(calibrationDetail,separator<0?"":s.calibration.substring(separator+3));
+        }
+        if(old==null||!same(old.percent,s.percent))changedText(percent,fmt(s.percent,"%.0f%%"));
+        if(old==null||!old.status.equals(s.status))changedText(state,s.status);
         boolean recording=engine.isRecording();
         if(recording!=renderedRecording){renderedRecording=recording;recordButton.setText(recording?"Stop monitoring":"Start monitoring");MinimalStyle.button(recordButton,true,recording);}
         if(recording&&starting){starting=false;recordButton.setEnabled(true);}
-        current.setText(fmt(s.milliamps,"%+.1f mA"));watts.setText(fmt(s.watts,"%+.2f W"));voltage.setText(fmt(s.volts,"%.3f V"));temp.setText(fmt(s.celsius,"%.1f °C"));
+        if(old==null||!same(old.milliamps,s.milliamps))changedText(current,fmt(s.milliamps,"%+.1f mA"));
+        if(old==null||!same(old.watts,s.watts))changedText(watts,fmt(s.watts,"%+.2f W"));
+        if(old==null||!same(old.volts,s.volts))changedText(voltage,fmt(s.volts,"%.3f V"));
+        if(old==null||!same(old.celsius,s.celsius))changedText(temp,fmt(s.celsius,"%.1f °C"));
 
     }
 }
