@@ -109,10 +109,11 @@ final class SessionStore extends SQLiteOpenHelper {
     private static String minutes(long ms){return String.format(Locale.getDefault(),"%.1f min",ms/60000.0);}
     private static String rate(double mah,long ms){return ms>0?String.format(Locale.getDefault(),"%.1f mA over %s",mah*3600000.0/ms,minutes(ms)):"Unavailable";}
     private static double number(Cursor c,int index){return c.isNull(index)?Double.NaN:c.getDouble(index);}
-    List<SessionEntry> history() {
+    List<SessionEntry> history() {return history(null,null);}
+    List<SessionEntry> history(String first,String second) {
         checkpoint();
         List<SessionEntry> rows = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah,_id FROM sessions ORDER BY _id DESC LIMIT 100",null)) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah,_id,uid FROM sessions"+(first==null?" ORDER BY _id DESC LIMIT 100":" WHERE uid IN (?,?)"),first==null?null:new String[]{first,second==null?first:second})) {
             while(c.moveToNext()) {
                 long duration = c.getLong(2), coveredMs=c.getLong(5);
                 String levels = c.isNull(3)||c.isNull(4) ? "Level unavailable" : String.format(Locale.US,"%.0f%% → %.0f%%",c.getDouble(3),c.getDouble(4));
@@ -140,7 +141,7 @@ final class SessionStore extends SQLiteOpenHelper {
                     if(!c.isNull(20))row.append(String.format(Locale.getDefault()," · max %.1f °C",c.getDouble(20)));
                     if(!c.isNull(21))row.append(String.format(Locale.getDefault(),"\nCapacity estimate: %.0f mAh",c.getDouble(21)));
                 }
-                SessionSummary summary=new SessionSummary(c.getLong(22),c.getString(0),c.getString(10),c.getLong(1),duration,coveredMs,c.getDouble(6),c.getDouble(7));
+                SessionSummary summary=new SessionSummary(c.getLong(22),c.getString(0),c.getString(10),c.getLong(1),duration,coveredMs,c.getDouble(6),c.getDouble(7),c.getString(23));
                 rows.add(new SessionEntry(summary,levels,row.toString(),number(c,3),number(c,4),
                         (number(c,9)-number(c,8))/1000.0,number(c,11),number(c,12),number(c,13),number(c,14),
                         number(c,15),number(c,16),number(c,17),number(c,18),number(c,19),number(c,20),number(c,21)));
@@ -151,13 +152,13 @@ final class SessionStore extends SQLiteOpenHelper {
     List<SessionSummary> summaries() {
         checkpoint();
         List<SessionSummary> result=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT _id,mode,state,start_wall,duration_ms,covered_ms,mah,wh FROM sessions ORDER BY _id DESC LIMIT 100",null)){
-            while(c.moveToNext())result.add(new SessionSummary(c.getLong(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4),c.getLong(5),c.getDouble(6),c.getDouble(7)));
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT _id,mode,state,start_wall,duration_ms,covered_ms,mah,wh,uid FROM sessions ORDER BY _id DESC LIMIT 100",null)){
+            while(c.moveToNext())result.add(new SessionSummary(c.getLong(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4),c.getLong(5),c.getDouble(6),c.getDouble(7),c.getString(8)));
         }
         return result;
     }
-    boolean deleteSession(long rowId) {
-        return getWritableDatabase().delete("sessions","_id=? AND state<>?",new String[]{Long.toString(rowId),"Recording"})==1;
+    boolean deleteSession(String uid) {
+        return getWritableDatabase().delete("sessions","uid=? AND state<>?",new String[]{uid,"Recording"})==1;
     }
     void exportTo(java.io.OutputStream output,boolean csv) throws java.io.IOException,org.json.JSONException {
         checkpoint(); SessionArchive.write(getReadableDatabase(),output,csv);
