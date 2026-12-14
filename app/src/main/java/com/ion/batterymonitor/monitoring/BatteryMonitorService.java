@@ -19,7 +19,7 @@ public final class BatteryMonitorService extends Service {
     public static final String STOP = "com.ion.batterymonitor.STOP";
     private static final String CHANNEL = "ion_monitor";
     private boolean registered;
-    private int lastStatus = -1, lastLevel = -1, lastPlug = -1;
+    private int lastStatus = -1, lastLevel = -1, lastPlug = -1, lastTemp = Integer.MIN_VALUE;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             String action = i.getAction();
@@ -28,7 +28,13 @@ public final class BatteryMonitorService extends Service {
                 int status = i.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
                 int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
                 int plug = i.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1);
-                if (status == lastStatus && level == lastLevel && plug == lastPlug) return;
+                int temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);
+                // Only threshold crossings, not every temperature fluctuation, wake the worker.
+                int hot=getSharedPreferences("alerts",MODE_PRIVATE).getInt("hot",0);
+                boolean tempCross=hot>0 && (temp>=hot*10)!=(lastTemp>=hot*10);
+                boolean cooled=hot>0 && (temp<=(hot-2)*10)!=(lastTemp<=(hot-2)*10);
+                lastTemp=temp;
+                if (status == lastStatus && level == lastLevel && plug == lastPlug && !tempCross && !cooled) return;
                 lastStatus = status; lastLevel = level; lastPlug = plug;
             }
             MonitoringEngine.get(c).event(screen);
