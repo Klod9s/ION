@@ -14,7 +14,7 @@
         <item name="android:alertDialogTheme">@style/Theme.ION.Dialog</item>
         <item name="android:popupMenuStyle">@style/ION.Popup</item>
     </style>
-    <style name="Theme.ION.Dialog" parent="android:style/Theme.Material.Dialog.Alert">
+    <style name="Theme.ION.Dialog" parent="android:style/Theme.DeviceDefault.Dialog.Alert">
         <item name="android:colorAccent">#EAFF00</item>
         <item name="android:colorControlActivated">#EAFF00</item>
         <item name="android:colorControlNormal">#9BAEC2</item>
