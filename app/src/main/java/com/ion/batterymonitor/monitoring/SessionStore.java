@@ -107,10 +107,17 @@ final class SessionStore extends SQLiteOpenHelper {
                 String counter = c.isNull(8)||c.isNull(9) ? "Counter unavailable" : String.format(Locale.US,"Raw counter change: %+.1f mAh",(c.getLong(9)-c.getLong(8))/1000.0);
                 StringBuilder row=new StringBuilder(c.getString(0)+" · "+c.getString(10)+"\n"+DateFormat.getDateTimeInstance().format(new Date(c.getLong(1)))+"\n"+levels+" · "+minutes(duration)+"\n"+String.format(Locale.US,"Sampled: %.2f mAh / %.3f Wh · %.0f%% coverage",c.getDouble(6),c.getDouble(7),duration>0?100.0*coveredMs/duration:0)+"\n"+counter);
                 if(coveredMs>0)row.append(String.format(Locale.getDefault(),"\nSampled average: %.2f W / %.1f mA",c.getDouble(7)*3600000.0/coveredMs,c.getDouble(6)*3600000.0/coveredMs));
-                if(duration>0&&!c.isNull(3)&&!c.isNull(4))row.append(String.format(Locale.getDefault(),"\nLevel change: %+.2f%%/h",(c.getDouble(4)-c.getDouble(3))*3600000.0/duration));
+                if(duration>0&&!c.isNull(3)&&!c.isNull(4)){
+                    double change=c.getDouble(4)-c.getDouble(3), rate=change*3600000.0/duration;
+                    row.append(String.format(Locale.getDefault(),"\nLevel change: %+.2f%%/h",rate));
+                    if("Recording".equals(c.getString(10))&&duration>=600000&&Math.abs(change)>=3){
+                        double level=c.getDouble(4), hours=rate>0?(100-level)/rate:level/(-rate);
+                        if(hours>0&&hours<=168)row.append(String.format(Locale.getDefault(),"\nAt session-average rate: ~%.1f h to %s (rough estimate)",hours,rate>0?"full":"empty"));
+                    }
+                }
                 if(!c.isNull(11)){
                     long on=c.getLong(11),off=c.getLong(12),sleep=c.getLong(13),awake=c.getLong(14);
-                    row.append("\nScreen on: ").append(minutes(on)).append(" · off: ").append(minutes(off));
+                    row.append("\nObserved screen on: ").append(minutes(on)).append(" · off: ").append(minutes(off));
                     row.append("\nScreen transition/unknown: ").append(minutes(Math.max(0,duration-on-off)));
                     row.append("\nDeep sleep: ").append(minutes(sleep)).append(" · awake: ").append(minutes(awake));
                     if(sleep+awake>0)row.append(String.format(Locale.getDefault()," (%.0f%% sleep)",100.0*sleep/(sleep+awake)));
