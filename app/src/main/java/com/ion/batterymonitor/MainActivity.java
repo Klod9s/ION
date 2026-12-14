@@ -115,30 +115,30 @@ public final class MainActivity extends Activity {
         counterValue=statRow(stats,"Charge counter");calibrationValue=statRow(stats,"Current calibration");
         content=body(3);
         LinearLayout diag=panel("Calibration");diagnostics=text("Waiting for readings…",13,muted);diag.addView(diagnostics);
-        unitButton=button("");diag.addView(unitButton);updateUnitLabel();
+        unitButton=button("");SignatureStyle.settingsAction(unitButton,R.drawable.ic_action_tune,false);diag.addView(unitButton);updateUnitLabel();
         unitButton.setOnClickListener(v->{
             CurrentCalibration.Unit[] units=CurrentCalibration.Unit.values();
             new SignatureStyle.Builder(this).setTitle("Current unit").setSingleChoiceItems(new String[]{"Automatic","Microamps (µA)","Milliamps (mA)"},selected.ordinal(),(d,i)->{selected=units[i];engine.setUnit(selected);updateUnitLabel();d.dismiss();}).setNegativeButton("Cancel",null).show();
         });
-        Button reset=button("Reset calibration");diag.addView(reset);reset.setOnClickListener(v->new SignatureStyle.Builder(this).destructive().setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset",(d,w)->{selected=CurrentCalibration.Unit.AUTO;engine.resetCalibration();updateUnitLabel();}).setNegativeButton("Cancel",null).show());
+        Button reset=button("Reset calibration");SignatureStyle.settingsAction(reset,R.drawable.ic_action_refresh,true);diag.addView(reset);reset.setOnClickListener(v->new SignatureStyle.Builder(this).destructive().setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset",(d,w)->{selected=CurrentCalibration.Unit.AUTO;engine.resetCalibration();updateUnitLabel();}).setNegativeButton("Cancel",null).show());
         LinearLayout apps=panel("App activity");
         usageText=text(getString(R.string.usage_idle),13,muted);apps.addView(usageText);
-        usageButton=button(getString(R.string.usage_settings));apps.addView(usageButton);
+        usageButton=button(getString(R.string.usage_settings));SignatureStyle.settingsAction(usageButton,R.drawable.nav_monitor,false);apps.addView(usageButton);
         usageButton.setOnClickListener(v->readUsage());
-        Button access=button(getString(R.string.usage_settings));apps.addView(access);
+        Button access=button(getString(R.string.usage_settings));SignatureStyle.settingsAction(access,R.drawable.nav_settings,false);apps.addView(access);
         access.setOnClickListener(v->openUsageSettings());
         content=body(2);
         LinearLayout health=panel("Battery health");
         cycleText=text(getString(R.string.cycle_unavailable),14,muted);health.addView(cycleText);
         healthText=text(getString(R.string.analysis_loading),14,fg);health.addView(healthText);
         designMah=getSharedPreferences("ui",MODE_PRIVATE).getInt("design_mah",0);
-        Button design=button(getString(R.string.design_capacity));health.addView(design);
+        Button design=button(getString(R.string.design_capacity));SignatureStyle.settingsAction(design,R.drawable.ic_action_capacity,false);health.addView(design);
         design.setOnClickListener(v->editDesignCapacity());
-        Button refreshHealth=button(getString(R.string.refresh_health));health.addView(refreshHealth);
+        Button refreshHealth=button(getString(R.string.refresh_health));SignatureStyle.settingsAction(refreshHealth,R.drawable.ic_action_refresh,false);health.addView(refreshHealth);
         refreshHealth.setOnClickListener(v->refreshHealth());
         content=body(3);
         LinearLayout alertPanel=panel(getString(R.string.alerts_title));
-        Button alertsButton=button(getString(R.string.alerts_title));alertPanel.addView(alertsButton);
+        Button alertsButton=button(getString(R.string.alerts_title));SignatureStyle.settingsAction(alertsButton,R.drawable.ic_action_bell,false);alertPanel.addView(alertsButton);
         alertsButton.setOnClickListener(v->editAlerts());
         content=body(1);
         LinearLayout hist=panel("Session history");
@@ -147,19 +147,36 @@ public final class MainActivity extends Activity {
         compactAction(actions,refresh);compactAction(actions,compare);hist.addView(actions);
         compare.setOnClickListener(v->chooseComparison());refresh.setOnClickListener(v->refreshHistory());
         Button manage=button("Manage sessions");hist.addView(manage);
-        manage.setOnClickListener(v->new SignatureStyle.Builder(this).setTitle("Manage sessions")
-                .setItems(new String[]{getString(R.string.archive_export),getString(R.string.archive_backup),
-                        getString(R.string.archive_restore),getString(R.string.session_delete)},(d,i)->{
-                    if(i==0)pickArchive(EXPORT_CSV);
-                    else if(i==1)pickArchive(BACKUP_JSON);
-                    else if(i==2)new SignatureStyle.Builder(this).setMessage(R.string.archive_restore_confirm)
-                            .setPositiveButton(android.R.string.ok,(e,w)->pickArchive(RESTORE_JSON))
-                            .setNegativeButton(android.R.string.cancel,null).show();
-                    else chooseDelete();
-                }).setNegativeButton(android.R.string.cancel,null).show());
+        manage.setOnClickListener(this::showSessionMenu);
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);hist.addView(history);
         showTab(saved==null?0:Math.max(0,Math.min(3,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
+    }
+    private void showSessionMenu(View anchor){
+        LinearLayout menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setPadding(dp(6),dp(6),dp(6),dp(6));
+        menu.setBackground(SignatureStyle.surface(this,0xff232c3b,0xff232c3b,0xff2f3b4e,12));
+        android.widget.PopupWindow popup=new android.widget.PopupWindow(menu,dp(220),-2,true);
+        popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        popup.setElevation(dp(8));popup.setOutsideTouchable(true);
+        int[] labels={R.string.archive_export,R.string.archive_backup,R.string.archive_restore,R.string.session_delete};
+        for(int i=0;i<labels.length;i++){
+            final int index=i;TextView row=text(getString(labels[i]),14,i==3?0xfff0687a:fg);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setMinHeight(dp(44));row.setPadding(dp(12),0,dp(12),0);
+            row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),
+                    null,SignatureStyle.surface(this,0xffffffff,0xffffffff,0,6)));
+            row.setFocusable(true);row.setOnClickListener(v->{
+                popup.dismiss();
+                if(index==0)pickArchive(EXPORT_CSV);
+                else if(index==1)pickArchive(BACKUP_JSON);
+                else if(index==2)new SignatureStyle.Builder(this).setMessage(R.string.archive_restore_confirm)
+                        .setPositiveButton(android.R.string.ok,(e,w)->pickArchive(RESTORE_JSON))
+                        .setNegativeButton(android.R.string.cancel,null).show();
+                else chooseDelete();
+            });
+            menu.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        }
+        popup.showAsDropDown(anchor,0,0,android.view.Gravity.END);
     }
     private void compactAction(LinearLayout parent,Button button){
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
@@ -288,7 +305,7 @@ public final class MainActivity extends Activity {
     }
     private void editAlerts(){
         android.content.SharedPreferences prefs=getSharedPreferences("alerts",MODE_PRIVATE);
-        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(20),0,dp(20),0);
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(20),dp(8),dp(20),dp(8));
         String[] keys={"high","low","hot"};int[] hints={R.string.alert_high_hint,R.string.alert_low_hint,R.string.alert_hot_hint};
         int[] mins={50,5,35},maxs={100,40,60};EditText[] inputs=new EditText[3];
         for(int i=0;i<3;i++){
@@ -330,7 +347,7 @@ public final class MainActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setHint(R.string.design_capacity_hint);
         if(designMah>0)input.setText(String.format(Locale.getDefault(),"%d",designMah));
-        LinearLayout field=new LinearLayout(this);field.setOrientation(LinearLayout.VERTICAL);field.setPadding(dp(20),0,dp(20),0);field.addView(input);
+        LinearLayout field=new LinearLayout(this);field.setOrientation(LinearLayout.VERTICAL);field.setPadding(dp(20),dp(8),dp(20),dp(8));field.addView(input);
         AlertDialog dialog=new SignatureStyle.Builder(this).setTitle(R.string.design_capacity)
                 .setMessage(R.string.design_capacity_message).setView(field)
                 .setPositiveButton(android.R.string.ok,null)
