@@ -64,6 +64,11 @@ final class SessionStore extends SQLiteOpenHelper {
             return;
         }
         EnergyInterval interval = SessionMode.direction(mode) == 0 ? EnergyInterval.empty() : EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
+        // A correction may mean earlier integrated power used the wrong scale/sign.
+        // Keep duration and counter analysis, but discard the questionable sampled totals.
+        if (!CalibrationAccounting.sameScaleAndSign(previous.calibration,s.calibration)) {
+            covered=0;mah=wh=0;
+        }
         covered += interval.durationMs; mah += interval.mah; wh += interval.wh;
         analysis.add(previous,s,uptime,interactive,screenBoundary);
         previous = s; lastWall = System.currentTimeMillis();
