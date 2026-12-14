@@ -30,7 +30,7 @@ final class SignatureStyle {
     }
     static Drawable action(Context c,boolean primary,boolean danger){
         Drawable body=primary
-                ? new GlassButtonDrawable(dp(c,14),dp(c,1),danger?GlassButtonDrawable.Tint.RED:GlassButtonDrawable.Tint.fromAccent(ACCENT))
+                ? new GlassButtonDrawable(dp(c,14),dp(c,1),danger?GlassButtonDrawable.RED:GlassButtonDrawable.fromAccent(ACCENT))
                 : new GlassCard(dp(c,14),dp(c,1),ACCENT,true);
         return new RippleDrawable(ColorStateList.valueOf(0x22ffffff),body,
                 surface(c,Color.WHITE,Color.WHITE,0,14));
