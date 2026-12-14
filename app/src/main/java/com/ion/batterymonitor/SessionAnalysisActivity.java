@@ -16,10 +16,13 @@ public final class SessionAnalysisActivity extends Activity {
     static final String FIRST="first", SECOND="second";
     private LinearLayout body;
     private int generation;
-    private int dp(int n){return SignatureStyle.dp(this,n);}
+    private MinimalStyle.Palette palette;
+    private int dp(int n){return MinimalStyle.dp(this,n);}
     @Override public void onCreate(Bundle saved){
+        MinimalStyle.apply(this);
         super.onCreate(saved);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackground(SignatureStyle.page(this));
+        palette=MinimalStyle.palette(this);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackground(MinimalStyle.page(this));
         if(Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -28,24 +31,24 @@ public final class SessionAnalysisActivity extends Activity {
             });
         }
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(8),dp(6),dp(14),dp(6));
-        Button back=new Button(this);back.setText(R.string.analysis_back_glyph);back.setContentDescription("Back");SignatureStyle.button(back,false,false);
+        Button back=new Button(this);back.setText(R.string.analysis_back_glyph);back.setContentDescription("Back");MinimalStyle.button(back,false,false);
         header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));back.setOnClickListener(v->finish());
-        TextView title=text(getIntent().hasExtra(SECOND)?"Session comparison":"Session analysis",20,SignatureStyle.FG,true);
+        TextView title=text(getIntent().hasExtra(SECOND)?"Session comparison":"Session analysis",20,palette.fg,true);
         title.setPadding(dp(12),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);
         ScrollView scroll=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(14),dp(4),dp(14),dp(18));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        setContentView(root);root.requestApplyInsets();
+        setContentView(root);MinimalStyle.systemBars(this);root.requestApplyInsets();
     }
     @Override protected void onResume(){
         super.onResume();int ticket=++generation;
-        body.removeAllViews();body.addView(text("Loading…",14,SignatureStyle.MUTED,false));
+        body.removeAllViews();body.addView(text("Loading…",14,palette.muted,false));
         long first=getIntent().getLongExtra(FIRST,-1),second=getIntent().getLongExtra(SECOND,-1);
         MonitoringEngine.get(this).history(entries->{
             if(ticket!=generation||isFinishing()||isDestroyed())return;
             SessionEntry a=null,b=null;
             if(entries!=null)for(SessionEntry e:entries){if(e.summary.id==first)a=e;if(e.summary.id==second)b=e;}
             body.removeAllViews();
-            if(a==null||(second>=0&&b==null)){body.addView(text("Session unavailable. Return to history and refresh.",14,SignatureStyle.MUTED,false));return;}
+            if(a==null||(second>=0&&b==null)){body.addView(text("Session unavailable. Return to history and refresh.",14,palette.muted,false));return;}
             if(b==null)single(a);else compare(a,b);
         });
     }
@@ -56,13 +59,13 @@ public final class SessionAnalysisActivity extends Activity {
     }
     private LinearLayout card(String label){
         LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);c.setPadding(dp(14),dp(12),dp(14),dp(12));
-        c.setBackground(SignatureStyle.card(this));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);body.addView(c,p);
-        c.addView(text(label,12,SignatureStyle.ACCENT,true));return c;
+        c.setBackground(MinimalStyle.card(this));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);body.addView(c,p);
+        c.addView(text(label,12,palette.accent,true));return c;
     }
     private void row(LinearLayout c,String label,String value){
         LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(0,dp(8),0,dp(6));
-        r.addView(text(label,13,SignatureStyle.MUTED,false),new LinearLayout.LayoutParams(0,-2,1));
-        TextView t=text(value,15,SignatureStyle.FG,true);t.setGravity(Gravity.END);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));c.addView(r);
+        r.addView(text(label,13,palette.muted,false),new LinearLayout.LayoutParams(0,-2,1));
+        TextView t=text(value,15,palette.fg,true);t.setGravity(Gravity.END);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));c.addView(r);
     }
     static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.getDefault(),f,v):"—";}
     private static String minutes(double v){return fmt(v/60000,"%.1f min");}
@@ -72,7 +75,7 @@ public final class SessionAnalysisActivity extends Activity {
     private static String rate(double mah,double ms){return fmt(ratio(mah*3600000,ms),"%.1f mA");}
     private void single(SessionEntry e){
         LinearLayout hero=card(e.summary.mode.toUpperCase(Locale.ROOT));
-        hero.addView(text(e.levels,32,SignatureStyle.FG,true));hero.addView(text(e.summary.label(),12,SignatureStyle.MUTED,false));
+        hero.addView(text(e.levels,32,palette.fg,true));hero.addView(text(e.summary.label(),12,palette.muted,false));
         row(hero,"Duration",minutes(e.summary.duration));row(hero,"Sample coverage",coverage(e));
         LinearLayout energy=card("BATTERY-SIDE ENERGY");
         row(energy,"Average power",fmt(avg(e),"%.2f W"));
@@ -95,15 +98,15 @@ public final class SessionAnalysisActivity extends Activity {
             bar.setMax(100);bar.setProgress((int)Math.round(Math.max(0,Math.min(1,share))*100));sleep.addView(bar);}
         if(Double.isFinite(e.capacity))row(card("CAPACITY ESTIMATE"),"Gauge estimate",fmt(e.capacity,"%.0f mAh"));
         LinearLayout raw=card("MEASUREMENT DETAILS");
-        TextView details=text(e.detail,13,SignatureStyle.MUTED,false);details.setVisibility(View.GONE);
-        Button expand=new Button(this);expand.setText(R.string.analysis_show_report);SignatureStyle.button(expand,false,false);raw.addView(expand);raw.addView(details);
+        TextView details=text(e.detail,13,palette.muted,false);details.setVisibility(View.GONE);
+        Button expand=new Button(this);expand.setText(R.string.analysis_show_report);MinimalStyle.button(expand,false,false);raw.addView(expand);raw.addView(details);
         expand.setOnClickListener(v->{boolean open=details.getVisibility()!=View.VISIBLE;details.setVisibility(open?View.VISIBLE:View.GONE);expand.setText(open?R.string.analysis_hide_report:R.string.analysis_show_report);});
     }
     private void pair(LinearLayout c,String label,String a,String b){
-        c.addView(text(label,12,SignatureStyle.MUTED,false));
+        c.addView(text(label,12,palette.muted,false));
         LinearLayout values=new LinearLayout(this);values.setPadding(0,dp(3),0,dp(10));
-        values.addView(text(a,16,SignatureStyle.FG,true),new LinearLayout.LayoutParams(0,-2,1));
-        values.addView(text(b,16,SignatureStyle.FG,true),new LinearLayout.LayoutParams(0,-2,1));c.addView(values);
+        values.addView(text(a,16,palette.fg,true),new LinearLayout.LayoutParams(0,-2,1));
+        values.addView(text(b,16,palette.fg,true),new LinearLayout.LayoutParams(0,-2,1));c.addView(values);
     }
     private void compare(SessionEntry a,SessionEntry b){
         LinearLayout identities=card("A / B");
@@ -122,7 +125,7 @@ public final class SessionAnalysisActivity extends Activity {
         pair(metrics,"Peak watts",fmt(a.peakW,"%.2f W"),fmt(b.peakW,"%.2f W"));
         pair(metrics,"Max temperature",fmt(a.maxTemp,"%.1f °C"),fmt(b.maxTemp,"%.1f °C"));
         LinearLayout note=card("INTERPRETATION");
-        note.addView(text(getString(R.string.session_compare_notice),13,SignatureStyle.MUTED,false));
-        if(!a.summary.mode.equals(b.summary.mode))note.addView(text("Different battery states; do not interpret this as an efficiency improvement.",13,SignatureStyle.MUTED,false));
+        note.addView(text(getString(R.string.session_compare_notice),13,palette.muted,false));
+        if(!a.summary.mode.equals(b.summary.mode))note.addView(text("Different battery states; do not interpret this as an efficiency improvement.",13,palette.muted,false));
     }
 }
