@@ -84,7 +84,8 @@ final class SessionArchive {
             }
         }
         long duration=v.getAsLong("duration_ms"),covered=v.getAsLong("covered_ms");
-        if(covered>duration)throw bad();
+        if(covered>duration||!EnergyInterval.validTotals(covered,v.getAsDouble("mah"),v.getAsDouble("wh")))throw bad();
+        Double peak=v.getAsDouble("peak_w");if(peak!=null&&peak>300*(1+1e-9))throw bad();
         for(String k:new String[]{"on_ms","off_ms","awake_ms","sleep_ms","on_counter_ms","off_counter_ms"}){
             Long t=v.getAsLong(k);if(t!=null&&t>duration)throw bad();
         }
