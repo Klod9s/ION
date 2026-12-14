@@ -68,3 +68,7 @@ Four persistent tabs (Monitor, Sessions, Health, Settings), a large signed batte
 ### I10 analysis, health and settings refinement
 
 Session cards open an internal read-only analysis screen; use Compare with… to pin session A and tap another finished session B. Both screens query stored session data on the existing worker. Comparisons display coverage and missing measurements explicitly; they do not infer charger input efficiency. Health uses the same qualified capacity estimates in a median/range report, with a design-capacity retention hero and up to 20 estimates. Settings uses collapsible groups and information dialogs. Existing schema and sampling policy are unchanged. History and analysis retain the most recent 100 rows limit. New HealthReport unit tests require running the Gradle test task; device UI and lint verification are pending.
+
+## Minimal theme experiment
+
+This branch preserves the latest four-tab layout, structured session analysis, pinned comparison, health reports, and monitoring behavior from `experimental/onyx-monitor-layout`. The Signature branch remains separate. Settings → Appearance offers Follow system (default), Minimal light, and Minimal dark. Both palettes use flat monochrome surfaces, compact 6dp corners, contrast-aware icons and dialogs, and one non-glowing current graph. Theme changes recreate only the activity; the process-wide monitoring service and stored sessions remain independent. Android build, lint, and visual verification are pending.
