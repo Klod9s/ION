@@ -33,7 +33,6 @@
     <string name="archive_backup">Back up sessions</string>
     <string name="archive_restore">Restore sessions</string>
     <string name="archive_restore_confirm">Restore finished sessions from an ION backup? Existing sessions with the same identifier are kept. Stop monitoring before restoring.</string>
-    <string name="archive_running">Working with the selected file…</string>
     <string name="session_compare">Compare sessions</string>
     <string name="session_delete">Delete session</string>
     <string name="session_delete_confirm">Permanently delete this finished session?</string>
