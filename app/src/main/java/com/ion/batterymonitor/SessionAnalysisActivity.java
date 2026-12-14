@@ -42,13 +42,13 @@ public final class SessionAnalysisActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();int ticket=++generation;
         body.removeAllViews();body.addView(text("Loading…",14,palette.muted,false));
-        long first=getIntent().getLongExtra(FIRST,-1),second=getIntent().getLongExtra(SECOND,-1);
-        MonitoringEngine.get(this).history(entries->{
+        String first=getIntent().getStringExtra(FIRST),second=getIntent().getStringExtra(SECOND);
+        MonitoringEngine.get(this).analysis(first,second,entries->{
             if(ticket!=generation||isFinishing()||isDestroyed())return;
             SessionEntry a=null,b=null;
-            if(entries!=null)for(SessionEntry e:entries){if(e.summary.id==first)a=e;if(e.summary.id==second)b=e;}
+            if(entries!=null)for(SessionEntry e:entries){if(e.summary.uid.equals(first))a=e;if(e.summary.uid.equals(second))b=e;}
             body.removeAllViews();
-            if(a==null||(second>=0&&b==null)){body.addView(text("Session unavailable. Return to history and refresh.",14,palette.muted,false));return;}
+            if(a==null||(second!=null&&b==null)){body.addView(text("Session unavailable. Return to history and refresh.",14,palette.muted,false));return;}
             if(b==null)single(a);else compare(a,b);
         });
     }
