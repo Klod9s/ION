@@ -21,6 +21,7 @@ import android.widget.TextView;
 import com.ion.batterymonitor.monitoring.BatteryMonitorService;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
 import com.ion.batterymonitor.monitoring.SessionSummary;
+import com.ion.batterymonitor.monitoring.SessionEntry;
 import java.util.ArrayList;
 import java.util.List;
 import com.ion.batterymonitor.telemetry.BatterySnapshot;
@@ -37,6 +38,8 @@ public final class MainActivity extends Activity {
     private boolean active, startAfterPermission, starting;
     private MonitoringEngine engine;
     private LinearLayout content,history;
+    private TextView sessionCount;
+    private int historyGeneration;
     private TextView percent,state,current,watts,voltage,temp,diagnostics;
     private Button unitButton,recordButton;
     private TextView usageText,healthText,cycleText;
@@ -149,47 +152,101 @@ public final class MainActivity extends Activity {
         Button alertsButton=button(getString(R.string.alerts_title));SignatureStyle.settingsAction(alertsButton,R.drawable.ic_action_bell,false);alertPanel.addView(alertsButton);
         alertsButton.setOnClickListener(v->editAlerts());
         content=body(1);
-        LinearLayout hist=panel("Session history");
-        LinearLayout actions=new LinearLayout(this);
-        Button refresh=button("Refresh"),compare=button(getString(R.string.session_compare));
-        compactAction(actions,refresh);compactAction(actions,compare);hist.addView(actions);
-        compare.setOnClickListener(v->chooseComparison());refresh.setOnClickListener(v->refreshHistory());
-        Button manage=button("Manage sessions");hist.addView(manage);
-        manage.setOnClickListener(this::showSessionMenu);
-        history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);hist.addView(history);
+        LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView heading=text("SESSIONS",13,fg);heading.setTypeface(null,Typeface.BOLD);heading.setLetterSpacing(.06f);
+        toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        sessionCount=text("—",10,muted);sessionCount.setTypeface(null,Typeface.BOLD);
+        sessionCount.setPadding(dp(10),dp(7),dp(10),dp(7));
+        sessionCount.setBackground(SignatureStyle.surface(this,0xff19212d,0xff19212d,0xff2b3441,50));
+        toolbar.addView(sessionCount);
+        toolbar.addView(sessionIcon(R.drawable.ic_action_refresh,"Refresh sessions",v->refreshHistory()),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        toolbar.addView(sessionIcon(R.drawable.ic_session_more,"Session management",this::showSessionMenu),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        content.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
+        history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);
+        content.addView(history,new LinearLayout.LayoutParams(-1,-2));
         showTab(saved==null?0:Math.max(0,Math.min(3,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
     }
+    private android.widget.ImageButton sessionIcon(int res,String description,View.OnClickListener listener){
+        android.widget.ImageButton button=new android.widget.ImageButton(this);
+        button.setImageResource(res);button.setColorFilter(muted);
+        button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        button.setPadding(dp(11),dp(11),dp(11),dp(11));
+        button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),
+                null,SignatureStyle.surface(this,0xffffffff,0xffffffff,0,12)));
+        button.setContentDescription(description);button.setTooltipText(description);button.setOnClickListener(listener);
+        return button;
+    }
     private void showSessionMenu(View anchor){
+        String[] labels={getString(R.string.session_compare),getString(R.string.archive_export),
+                getString(R.string.archive_backup),getString(R.string.archive_restore),getString(R.string.session_delete)};
+        sessionPopup(anchor,labels,4,index->{
+            if(index==0)chooseComparison();
+            else if(index==1)pickArchive(EXPORT_CSV);
+            else if(index==2)pickArchive(BACKUP_JSON);
+            else if(index==3)new SignatureStyle.Builder(this).setMessage(R.string.archive_restore_confirm)
+                    .setPositiveButton(android.R.string.ok,(e,w)->pickArchive(RESTORE_JSON))
+                    .setNegativeButton(android.R.string.cancel,null).show();
+            else chooseDelete();
+        });
+    }
+    private void sessionPopup(View anchor,String[] labels,int destructiveIndex,java.util.function.IntConsumer action){
         LinearLayout menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);
         menu.setPadding(dp(6),dp(6),dp(6),dp(6));
         menu.setBackground(SignatureStyle.surface(this,0xff232c3b,0xff232c3b,0xff2f3b4e,12));
         android.widget.PopupWindow popup=new android.widget.PopupWindow(menu,dp(220),-2,true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setElevation(dp(8));popup.setOutsideTouchable(true);
-        int[] labels={R.string.archive_export,R.string.archive_backup,R.string.archive_restore,R.string.session_delete};
         for(int i=0;i<labels.length;i++){
-            final int index=i;TextView row=text(getString(labels[i]),14,i==3?0xfff0687a:fg);
+            final int index=i;TextView row=text(labels[i],14,i==destructiveIndex?0xfff0687a:fg);
             row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setMinHeight(dp(44));row.setPadding(dp(12),0,dp(12),0);
             row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22ffffff),
                     null,SignatureStyle.surface(this,0xffffffff,0xffffffff,0,6)));
-            row.setFocusable(true);row.setOnClickListener(v->{
-                popup.dismiss();
-                if(index==0)pickArchive(EXPORT_CSV);
-                else if(index==1)pickArchive(BACKUP_JSON);
-                else if(index==2)new SignatureStyle.Builder(this).setMessage(R.string.archive_restore_confirm)
-                        .setPositiveButton(android.R.string.ok,(e,w)->pickArchive(RESTORE_JSON))
-                        .setNegativeButton(android.R.string.cancel,null).show();
-                else chooseDelete();
-            });
+            row.setFocusable(true);row.setOnClickListener(v->{popup.dismiss();action.accept(index);});
             menu.addView(row,new LinearLayout.LayoutParams(-1,-2));
         }
         popup.showAsDropDown(anchor,0,0,android.view.Gravity.END);
     }
-    private void compactAction(LinearLayout parent,Button button){
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
-        lp.topMargin=dp(6);if(parent.getChildCount()>0)lp.setMarginStart(dp(8));
-        parent.addView(button,lp);
+    private void sessionDetails(SessionEntry entry){
+        new SignatureStyle.Builder(this).setTitle("Session details").setMessage(entry.detail)
+                .setPositiveButton(android.R.string.ok,null).show();
+    }
+    private void cardMenu(View anchor,SessionEntry entry){
+        if("Recording".equals(entry.summary.state)){
+            sessionPopup(anchor,new String[]{"View details"},-1,i->sessionDetails(entry));
+            return;
+        }
+        sessionPopup(anchor,new String[]{"View details","Compare with…","Delete"},2,i->{
+            if(i==0)sessionDetails(entry);
+            else if(i==1)compareFrom(entry.summary);
+            else confirmDelete(entry.summary.id);
+        });
+    }
+    private void compareFrom(SessionSummary first){
+        engine.summaries(all->{
+            if(!active||selectedTab!=1)return;
+            List<SessionSummary> rows=finished(all);
+            boolean exists=false;
+            for(SessionSummary row:rows)if(row.id==first.id){exists=true;break;}
+            if(!exists){refreshHistory();return;}
+            rows.removeIf(row->row.id==first.id);
+            if(rows.isEmpty()){showMessage(getString(R.string.session_not_enough));return;}
+            new SignatureStyle.Builder(this).setTitle(R.string.session_choose_second).setItems(labels(rows),(d,i)->{
+                SessionSummary second=rows.get(i);
+                showComparison(first,second);
+            }).setNegativeButton(android.R.string.cancel,null).show();
+        });
+    }
+    private void showComparison(SessionSummary first,SessionSummary second){
+        String comparison=first.label()+"\n"+first.metrics()+"\n\n"+second.label()+"\n"+second.metrics()+"\n\n"+getString(R.string.session_compare_notice);
+        new SignatureStyle.Builder(this).setTitle(R.string.session_compare).setMessage(comparison)
+                .setPositiveButton(android.R.string.ok,null).show();
+    }
+    private void confirmDelete(long id){
+        new SignatureStyle.Builder(this).destructive().setMessage(R.string.session_delete_confirm)
+                .setPositiveButton(android.R.string.ok,(e,w)->engine.deleteSession(id,ok->{
+                    if(active){showMessage(getString(ok?R.string.session_deleted:R.string.session_delete_failed));refreshHistory();refreshHealth();}
+                })).setNegativeButton(android.R.string.cancel,null).show();
     }
     private LinearLayout body(int i){return (LinearLayout)pages[i].getChildAt(0);}
     private void showTab(int index,boolean refresh){
@@ -260,7 +317,7 @@ public final class MainActivity extends Activity {
         catch(RuntimeException e){starting=false;recordButton.setEnabled(true);new SignatureStyle.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
     @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);if(selectedTab==1)refreshHistory();else if(selectedTab==2)refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}}
-    @Override protected void onPause(){active=false;usageGeneration++;healthGeneration++;usageText.setText(R.string.usage_idle);engine.detach(observer);super.onPause();}
+    @Override protected void onPause(){active=false;usageGeneration++;healthGeneration++;historyGeneration++;usageText.setText(R.string.usage_idle);engine.detach(observer);super.onPause();}
     private void confirmTileStart(){
         new SignatureStyle.Builder(this).setTitle(R.string.tile_confirm_title).setMessage(R.string.tile_confirm_message)
                 .setPositiveButton(R.string.tile_start,(d,w)->{if(!engine.isRecording())toggleRecording();})
@@ -399,7 +456,50 @@ public final class MainActivity extends Activity {
         engine.health(designMah,result->{if(active&&generation==healthGeneration)healthText.setText(result);});
     }
     private void refreshHistory(){
-        engine.history(rows->{if(!active)return;history.removeAllViews();if(rows.isEmpty())history.addView(text("No recorded sessions",14,muted));else for(String row:rows){String[] lines=row.split("\\n",4);String summary=String.join("\n",java.util.Arrays.copyOf(lines,Math.min(3,lines.length)));TextView t=text(summary,14,fg);t.setPadding(dp(12),dp(12),dp(12),dp(12));t.setBackground(SignatureStyle.action(this,false,false));t.setOnClickListener(v->new SignatureStyle.Builder(this).setTitle("Session details").setMessage(row).setPositiveButton(android.R.string.ok,null).show());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);history.addView(t,lp);}});
+        int generation=++historyGeneration;
+        engine.history(rows->{
+            if(!active||generation!=historyGeneration)return;
+            history.removeAllViews();
+            if(rows==null||rows.isEmpty()){
+                sessionCount.setText(rows==null?"—":getString(R.string.session_shown_count,0));
+                TextView empty=text(rows==null?"History unavailable":"No saved sessions yet.\nStart monitoring on the Monitor tab.",13,muted);
+                empty.setPadding(dp(16),dp(18),dp(16),dp(18));
+                empty.setBackground(SignatureStyle.card(this));
+                history.addView(empty,new LinearLayout.LayoutParams(-1,-2));return;
+            }
+            int saved=0;
+            for(SessionEntry entry:rows)if(!"Recording".equals(entry.summary.state))saved++;
+            sessionCount.setText(getString(R.string.session_shown_count,saved));
+            for(SessionEntry entry:rows)addSessionCard(entry);
+        });
+    }
+    private void addSessionCard(SessionEntry entry){
+        SessionSummary summary=entry.summary;
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x20ffffff),
+                SignatureStyle.surface(this,0xff162030,0xff0f1622,0x50eaff00,14),
+                SignatureStyle.surface(this,0xffffffff,0xffffffff,0,14)));
+        card.setPadding(dp(14),dp(8),dp(10),dp(12));
+        LinearLayout title=new LinearLayout(this);title.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        java.util.Date when=new java.util.Date(summary.start);
+        String date=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(when);
+        String time=java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(when);
+        android.text.SpannableString line=new android.text.SpannableString(date+"  ·  "+time);
+        line.setSpan(new android.text.style.ForegroundColorSpan(accent),date.length()+5,line.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView heading=text("",15,fg);heading.setTypeface(null,Typeface.BOLD);heading.setText(line);
+        title.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        title.addView(sessionIcon(R.drawable.ic_session_more,"Session options",v->cardMenu(v,entry)),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        card.addView(title);
+        TextView mode=text(summary.mode+" · "+summary.state,12,"Recording".equals(summary.state)?accent:muted);
+        mode.setTypeface(null,Typeface.BOLD);card.addView(mode);
+        TextView stats=text(entry.levels+String.format(Locale.getDefault(),"  ·  %.1f min",summary.duration/60000.0),13,fg);
+        stats.setPadding(0,dp(5),0,0);card.addView(stats);
+        String measured=summary.covered>0?String.format(Locale.getDefault(),"%.1f mAh  ·  %.2f W avg  ·  %.0f%% coverage",
+                summary.mah,summary.wh*3600000.0/summary.covered,summary.duration>0?100.0*summary.covered/summary.duration:0):"Sampled energy unavailable";
+        TextView detail=text(measured,11,muted);detail.setPadding(0,dp(5),0,0);card.addView(detail);
+        card.setOnClickListener(v->sessionDetails(entry));card.setFocusable(true);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
+        history.addView(card,lp);
     }
     private void updateUnitLabel() {
         int unit = selected == CurrentCalibration.Unit.AUTO ? R.string.unit_auto
