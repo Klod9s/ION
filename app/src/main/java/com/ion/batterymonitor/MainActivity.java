@@ -25,7 +25,7 @@ import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
     private int bg,card,fg,muted,accent,border;
-    private boolean active;
+    private boolean active, startAfterPermission, starting;
     private MonitoringEngine engine;
     private LinearLayout content,history;
     private TextView percent,state,current,watts,voltage,temp,diagnostics;
@@ -77,6 +77,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Minimalist theme").setSingleChoiceItems(new String[]{"System","Light","Dark"},choice,(d,i)->{getSharedPreferences("ui",MODE_PRIVATE).edit().putString("theme",keys[i]).apply();d.dismiss();recreate();}).setNegativeButton("Cancel",null).show();
     }
     private void toggleRecording(){
+        if(starting)return;
         if(engine.isRecording()){stopService(new Intent(this,BatteryMonitorService.class));return;}
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},100);return;
@@ -85,16 +86,16 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
-        if(request==100&&active){
-            if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)startMonitoring();
+        if(request==100&&!isFinishing()){
+            if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED){if(active)startMonitoring();else startAfterPermission=true;}
             else new AlertDialog.Builder(this).setMessage("Notification access is required by ION to keep monitoring visible. Enable notifications and try again.").setPositiveButton("OK",null).show();
         }
     }
     private void startMonitoring(){
-        try{startForegroundService(new Intent(this,BatteryMonitorService.class));}
-        catch(RuntimeException e){new AlertDialog.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
+        try{starting=true;recordButton.setEnabled(false);startForegroundService(new Intent(this,BatteryMonitorService.class));recordButton.postDelayed(()->{starting=false;recordButton.setEnabled(true);},2000);}
+        catch(RuntimeException e){starting=false;recordButton.setEnabled(true);new AlertDialog.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
-    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();}
+    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();if(startAfterPermission){startAfterPermission=false;startMonitoring();}}
     @Override protected void onPause(){active=false;engine.detach(observer);super.onPause();}
     private void refreshHistory(){
         engine.history(rows->{if(!active)return;history.removeAllViews();if(rows.isEmpty())history.addView(text("No recorded sessions",14,muted));else for(String row:rows){TextView t=text(row,13,fg);t.setPadding(0,dp(10),0,dp(10));history.addView(t);}});
@@ -113,7 +114,7 @@ public final class MainActivity extends Activity {
     private static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.US,f,v):"Unavailable";}
     private void render(BatterySnapshot s){
         percent.setText(fmt(s.percent,"%.0f%%"));state.setText(s.status);
-        recordButton.setText(engine.isRecording()?"Stop monitoring":"Start monitoring");
+        recordButton.setText(engine.isRecording()?"Stop monitoring":"Start monitoring");if(engine.isRecording()&&starting){starting=false;recordButton.setEnabled(true);}
         current.setText(fmt(s.milliamps,"%+.1f mA"));watts.setText(fmt(s.watts,"%+.2f W"));voltage.setText(fmt(s.volts,"%.3f V"));temp.setText(fmt(s.celsius,"%.1f °C"));
         for(LiveGraph g:graphs)g.add(s);
         diagnostics.setText("Raw current: "+(CurrentCalibration.valid(s.rawCurrent)?Long.toString(s.rawCurrent):"Unavailable")+"\nCharge counter: "+(s.chargeUah==CurrentCalibration.MISSING?"Unavailable":s.chargeUah+" µAh")+"\n"+s.calibration+"\nNegative = discharging; positive = charging.");
