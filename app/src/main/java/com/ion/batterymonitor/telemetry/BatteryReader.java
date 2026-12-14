@@ -66,6 +66,8 @@ public final class BatteryReader {
             prefs.edit().putString("learned", calibration.learned().name()).putBoolean("inverted", calibration.inverted()).apply();
         }
         String unit = calibration.effective() == CurrentCalibration.Unit.MILLIAMP ? "mA" : "µA";
-        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", unit + " · " + calibration.confidence() + (calibration.inverted() ? " · inverted sign" : ""));
+        int cycles = b != null && Build.VERSION.SDK_INT >= 34
+                ? b.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT,-1) : -1;
+        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", unit + " · " + calibration.confidence() + (calibration.inverted() ? " · inverted sign" : ""),cycles);
     }
 }
