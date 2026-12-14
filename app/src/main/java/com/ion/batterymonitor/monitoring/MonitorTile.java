@@ -30,6 +30,11 @@ public final class MonitorTile extends TileService {
         if(Build.VERSION.SDK_INT>=34)startActivityAndCollapse(PendingIntent.getActivity(this,4,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
         else openLegacy(intent);
     }
+    // The PendingIntent overload was added in API 34. Older Android versions
+    // require the Intent overload; never invoke it on Android 14 or newer.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     @SuppressWarnings("deprecation")
-    private void openLegacy(Intent intent){startActivityAndCollapse(intent);}
+    private void openLegacy(Intent intent){
+        if(Build.VERSION.SDK_INT<34) startActivityAndCollapse(intent);
+    }
 }
