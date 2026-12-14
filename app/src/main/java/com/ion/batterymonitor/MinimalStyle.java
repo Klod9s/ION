@@ -32,6 +32,20 @@ final class MinimalStyle {
     static int choice(Context c){int value=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getInt(KEY,SYSTEM);return value>=SYSTEM&&value<=DARK?value:SYSTEM;}
     static boolean requestedLight(Context c){int choice=choice(c);return choice==LIGHT||(choice==SYSTEM&&(c.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)!=Configuration.UI_MODE_NIGHT_YES);}
     static void apply(Activity a){a.setTheme(requestedLight(a)?R.style.Theme_ION_Light:R.style.Theme_ION);}
+    static void systemBars(Activity a){
+        Palette p=palette(a);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController controller=a.getWindow().getInsetsController();
+            if(controller!=null){
+                int mask=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(p==DAY?mask:0,mask);
+            }
+        }else{
+            View decor=a.getWindow().getDecorView();
+            int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility((decor.getSystemUiVisibility()&~mask)|(p==DAY?mask:0));
+        }
+    }
     static Palette palette(Context c){
         TypedValue value=new TypedValue();
         return c.getTheme().resolveAttribute(android.R.attr.colorAccent,value,true)&&value.data==DAY.accent?DAY:NIGHT;
