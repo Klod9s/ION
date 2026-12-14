@@ -52,4 +52,7 @@
     <string name="health_unavailable">Capacity history unavailable.</string>
     <string name="health_need_charge">Record a charge of at least 20 percentage points over 10 minutes with a consistent charge counter.</string>
     <string name="health_need_design">%1$s · Set rated design capacity to estimate retention.</string>
+    <string name="analysis_show_report">Show full report</string>
+    <string name="analysis_hide_report">Hide full report</string>
+    <string name="analysis_back_glyph" translatable="false">‹</string>
 </resources>
