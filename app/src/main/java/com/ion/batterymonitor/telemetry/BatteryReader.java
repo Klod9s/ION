@@ -14,6 +14,9 @@ public final class BatteryReader {
     private final BatteryManager manager;
     private final SharedPreferences prefs;
     private final CurrentCalibration calibration = new CurrentCalibration();
+    private String calibrationLabel;
+    private CurrentCalibration.Unit labelUnit,labelManual,labelLearned;
+    private boolean labelInverted;
     private final IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
     public BatteryReader(Context context) {
         this.context = context.getApplicationContext();
@@ -65,9 +68,14 @@ public final class BatteryReader {
         if (before != calibration.learned() || sign != calibration.inverted()) {
             prefs.edit().putString("learned", calibration.learned().name()).putBoolean("inverted", calibration.inverted()).apply();
         }
-        String unit = calibration.effective() == CurrentCalibration.Unit.MILLIAMP ? "mA" : "µA";
+        CurrentCalibration.Unit effective=calibration.effective(),manual=calibration.manual(),learned=calibration.learned();
+        boolean inverted=calibration.inverted();
+        if(calibrationLabel==null||effective!=labelUnit||manual!=labelManual||learned!=labelLearned||inverted!=labelInverted){
+            calibrationLabel=(effective==CurrentCalibration.Unit.MILLIAMP?"mA":"µA")+" · "+calibration.confidence()+(inverted?" · inverted sign":"");
+            labelUnit=effective;labelManual=manual;labelLearned=learned;labelInverted=inverted;
+        }
         int cycles = b != null && Build.VERSION.SDK_INT >= 34
                 ? b.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT,-1) : -1;
-        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", unit + " · " + calibration.confidence() + (calibration.inverted() ? " · inverted sign" : ""),cycles);
+        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", calibrationLabel,cycles);
     }
 }
