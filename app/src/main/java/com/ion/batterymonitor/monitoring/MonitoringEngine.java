@@ -83,12 +83,12 @@ public final class MonitoringEngine {
     public void resetCalibration() {
         worker.execute(() -> { reader.reset(); intervalValid = false; plannedDelay = -1; reschedule(true); });
     }
-    public void history(Consumer<List<String>> callback) {
+    public void history(Consumer<List<SessionEntry>> callback) {
         worker.execute(() -> {
-            List<String> rows;
+            List<SessionEntry> rows;
             try { ensureStore(); rows = store.history(); }
-            catch (RuntimeException e) { Log.e("IonMonitor","History error",e); rows = Collections.singletonList("History unavailable"); }
-            final List<String> result = rows;
+            catch (RuntimeException e) { Log.e("IonMonitor","History error",e); rows = null; }
+            final List<SessionEntry> result = rows;
             main.post(() -> callback.accept(result));
         });
     }
