@@ -249,11 +249,11 @@ public final class MainActivity extends Activity {
     private void pin(long id){pinnedId=id;renderHistoryCards();}
     private void cardMenu(View anchor,SessionEntry entry){
         if("Recording".equals(entry.summary.state)){
-            sessionPopup(anchor,new String[]{"View details"},-1,i->sessionDetails(entry));
+            sessionPopup(anchor,new String[]{"View details"},-1,i->openAnalysis(entry.summary.id,-1));
             return;
         }
         sessionPopup(anchor,new String[]{"View details","Compare with…","Delete"},2,i->{
-            if(i==0)sessionDetails(entry);
+            if(i==0)openAnalysis(entry.summary.id,-1);
             else if(i==1)compareFrom(entry.summary);
             else confirmDelete(entry.summary.id);
         });
@@ -474,8 +474,8 @@ public final class MainActivity extends Activity {
         capacityEstimate.setText(report==null?"—":fmt(report.median,"%.0f mAh"));
         confidenceValue.setText(report==null?"—":fmt(report.count,"%.0f"));
         rangeValue.setText(report==null||report.count==0?"—":String.format(Locale.getDefault(),"%.0f–%.0f mAh",report.min,report.max));
-        healthText.setText(report==null?"Capacity history unavailable":report.count==0?
-                "Record a charge of at least 20 percentage points over 10 minutes.":report.confidence);
+        healthText.setText(report==null?getString(R.string.health_unavailable):report.count==0?
+                getString(R.string.health_need_charge):report.designMah<=0?getString(R.string.health_need_design,report.confidence):report.confidence);
         while(capacityHistory.getChildCount()>1)capacityHistory.removeViewAt(capacityHistory.getChildCount()-1);
         if(report==null||report.count==0){capacityHistory.addView(text("No qualified estimates yet.",13,muted));return;}
         for(int i=0;i<report.count;i++){
@@ -493,12 +493,12 @@ public final class MainActivity extends Activity {
         head.addView(image,new LinearLayout.LayoutParams(dp(18),dp(18)));
         TextView label=text(title,14,accent);label.setTypeface(null,Typeface.BOLD);label.setPadding(dp(8),0,0,0);
         head.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        Button help=button("i");help.setContentDescription(title+" information");head.addView(help,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        help.setOnClickListener(v->new SignatureStyle.Builder(this).setTitle(title).setMessage(info).setPositiveButton(android.R.string.ok,null).show());
-        Button toggle=button("⌄");toggle.setContentDescription("Expand or collapse "+title);head.addView(toggle,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        android.widget.ImageButton help=sessionIcon(R.drawable.ic_setting_info,title+" information",v->new SignatureStyle.Builder(this).setTitle(title).setMessage(info).setPositiveButton(android.R.string.ok,null).show());head.addView(help,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        android.widget.ImageButton toggle=sessionIcon(R.drawable.ic_setting_chevron,"Expand or collapse "+title,v->{});head.addView(toggle,new LinearLayout.LayoutParams(dp(44),dp(44)));
         outer.addView(head);
         LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);outer.addView(group);group.setVisibility(View.GONE);
-        toggle.setOnClickListener(v->{boolean open=group.getVisibility()!=View.VISIBLE;group.setVisibility(open?View.VISIBLE:View.GONE);toggle.setText(open?"⌃":"⌄");});
+        toggle.setOnClickListener(v->{boolean open=group.getVisibility()!=View.VISIBLE;group.setVisibility(open?View.VISIBLE:View.GONE);toggle.setRotation(open?180f:0f);toggle.setSelected(open);});
+        if("Calibration".equals(title))toggle.performClick();
         label.setOnClickListener(v->toggle.performClick());return group;
     }
     private void styleSettingRow(Button button,int icon,boolean destructive){
@@ -521,8 +521,8 @@ public final class MainActivity extends Activity {
             List<SessionEntry> rows=displayedSessions;
             history.removeAllViews();pinBanner.setVisibility(pinnedId>=0?View.VISIBLE:View.GONE);
             if(rows.isEmpty()){
-                sessionCount.setText(rows==null?"—":getString(R.string.session_shown_count,0));
-                TextView empty=text(rows==null?"History unavailable":"No saved sessions yet.\nStart monitoring on the Monitor tab.",13,muted);
+                sessionCount.setText(getString(R.string.session_shown_count,0));
+                TextView empty=text("No saved sessions yet.\nStart monitoring on the Monitor tab.",13,muted);
                 empty.setPadding(dp(16),dp(18),dp(16),dp(18));
                 empty.setBackground(SignatureStyle.card(this));
                 history.addView(empty,new LinearLayout.LayoutParams(-1,-2));return;
@@ -582,12 +582,12 @@ public final class MainActivity extends Activity {
     private void render(BatterySnapshot s){lastSnapshot=s;renderValues(s,true);}
     private void renderValues(BatterySnapshot s,boolean addSample){
         if(addSample)currentGraph.add(s);
-        if(selectedTab==2){cycleText.setText(s.cycleCount>=0?fmt(s.cycleCount,"%.0f"):"—");return;}
+        if(selectedTab==2){cycleText.setText(s.cycleCount>=0?fmt(s.cycleCount,"%.0f"):"—");cycleText.setContentDescription(s.cycleCount>=0?getString(R.string.cycle_count,s.cycleCount):getString(R.string.cycle_unavailable));return;}
         if(selectedTab==1)return;
         String unavailable=getString(R.string.sensor_unavailable);
         String raw=CurrentCalibration.valid(s.rawCurrent)?String.format(Locale.getDefault(),"%d",s.rawCurrent):unavailable;
         String counter=s.chargeUah==CurrentCalibration.MISSING?unavailable:getString(R.string.charge_counter_value,s.chargeUah);
-        if(selectedTab==3){diagnostics.setText(getString(R.string.battery_diagnostics,raw,counter,s.calibration));return;}
+        if(selectedTab==3){if(diagnostics.isShown())diagnostics.setText(getString(R.string.battery_diagnostics,raw,counter,s.calibration));return;}
         counterValue.setText(s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
         int separator=s.calibration.indexOf(" · ");
         calibrationValue.setText(separator<0?s.calibration:s.calibration.substring(0,separator));
