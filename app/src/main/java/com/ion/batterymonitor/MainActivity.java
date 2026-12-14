@@ -10,6 +10,10 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.text.InputType;
+import android.widget.EditText;
+import com.ion.batterymonitor.monitoring.UsageHistory;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
@@ -30,6 +34,9 @@ public final class MainActivity extends Activity {
     private LinearLayout content,history;
     private TextView percent,state,current,watts,voltage,temp,diagnostics;
     private Button unitButton,recordButton;
+    private TextView usageText,healthText,cycleText;
+    private Button usageButton;
+    private int usageGeneration, healthGeneration, designMah;
     private final LiveGraph[] graphs=new LiveGraph[4];
     private CurrentCalibration.Unit selected=CurrentCalibration.Unit.AUTO;
     private final Consumer<BatterySnapshot> observer=s->{if(active)render(s);};
@@ -67,6 +74,20 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Current unit").setSingleChoiceItems(new String[]{"Automatic","Microamps (µA)","Milliamps (mA)"},selected.ordinal(),(d,i)->{selected=units[i];engine.setUnit(selected);updateUnitLabel();d.dismiss();}).setNegativeButton("Cancel",null).show();
         });
         Button reset=button("Reset calibration");diag.addView(reset);reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset",(d,w)->{selected=CurrentCalibration.Unit.AUTO;engine.resetCalibration();updateUnitLabel();}).setNegativeButton("Cancel",null).show());
+        LinearLayout apps=panel("App activity");
+        usageText=text(getString(R.string.usage_idle),13,muted);apps.addView(usageText);
+        usageButton=button(getString(R.string.usage_settings));apps.addView(usageButton);
+        usageButton.setOnClickListener(v->readUsage());
+        Button access=button(getString(R.string.usage_settings));apps.addView(access);
+        access.setOnClickListener(v->openUsageSettings());
+        LinearLayout health=panel("Battery health");
+        cycleText=text(getString(R.string.cycle_unavailable),14,muted);health.addView(cycleText);
+        healthText=text(getString(R.string.analysis_loading),14,fg);health.addView(healthText);
+        designMah=getSharedPreferences("ui",MODE_PRIVATE).getInt("design_mah",0);
+        Button design=button(getString(R.string.design_capacity));health.addView(design);
+        design.setOnClickListener(v->editDesignCapacity());
+        Button refreshHealth=button(getString(R.string.refresh_health));health.addView(refreshHealth);
+        refreshHealth.setOnClickListener(v->refreshHealth());
         LinearLayout hist=panel("Session history");Button refresh=button("Refresh history");hist.addView(refresh);
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);hist.addView(history);
         refresh.setOnClickListener(v->refreshHistory());
@@ -95,8 +116,52 @@ public final class MainActivity extends Activity {
         try{starting=true;recordButton.setEnabled(false);startForegroundService(new Intent(this,BatteryMonitorService.class));recordButton.postDelayed(()->{starting=false;recordButton.setEnabled(true);},2000);}
         catch(RuntimeException e){starting=false;recordButton.setEnabled(true);new AlertDialog.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
-    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();if(startAfterPermission){startAfterPermission=false;startMonitoring();}}
-    @Override protected void onPause(){active=false;engine.detach(observer);super.onPause();}
+    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}}
+    @Override protected void onPause(){active=false;usageGeneration++;healthGeneration++;usageText.setText(R.string.usage_idle);engine.detach(observer);super.onPause();}
+    private void refreshUsageAccess() {
+        usageButton.setText(UsageHistory.allowed(this)?R.string.usage_refresh:R.string.usage_grant);
+    }
+    private void openUsageSettings() {
+        try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+        catch (RuntimeException e) { usageText.setText(R.string.usage_unavailable); }
+    }
+    private void readUsage() {
+        if (!UsageHistory.allowed(this)) { openUsageSettings(); return; }
+        int generation=++usageGeneration;
+        usageText.setText(R.string.analysis_loading);
+        engine.usageHistory(result->{
+            if(active&&generation==usageGeneration){
+                if(UsageHistory.allowed(this))usageText.setText(result);
+                else usageText.setText(R.string.usage_idle);
+                refreshUsageAccess();
+            }
+        });
+    }
+    private void editDesignCapacity() {
+        EditText input=new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setHint(R.string.design_capacity_hint);
+        if(designMah>0)input.setText(String.format(Locale.getDefault(),"%d",designMah));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(R.string.design_capacity)
+                .setMessage(R.string.design_capacity_message).setView(input)
+                .setPositiveButton(android.R.string.ok,null)
+                .setNegativeButton(android.R.string.cancel,null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String raw=input.getText().toString().trim();
+            int value=0;
+            try {
+                if(!raw.isEmpty())value=Integer.parseInt(raw);
+                if(!raw.isEmpty()&&(value<500||value>30000))throw new NumberFormatException();
+            } catch(NumberFormatException e){input.setError(getString(R.string.design_capacity_invalid));return;}
+            designMah=value;getSharedPreferences("ui",MODE_PRIVATE).edit().putInt("design_mah",value).apply();
+            dialog.dismiss();refreshHealth();
+        }));
+        dialog.show();
+    }
+    private void refreshHealth(){
+        int generation=++healthGeneration;
+        engine.health(designMah,result->{if(active&&generation==healthGeneration)healthText.setText(result);});
+    }
     private void refreshHistory(){
         engine.history(rows->{if(!active)return;history.removeAllViews();if(rows.isEmpty())history.addView(text("No recorded sessions",14,muted));else for(String row:rows){TextView t=text(row,13,fg);t.setPadding(0,dp(10),0,dp(10));history.addView(t);}});
     }
@@ -118,6 +183,7 @@ public final class MainActivity extends Activity {
     private static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.US,f,v):"Unavailable";}
     private void render(BatterySnapshot s){
         percent.setText(fmt(s.percent,"%.0f%%"));state.setText(s.status);
+        cycleText.setText(s.cycleCount>=0?getString(R.string.cycle_count,s.cycleCount):getString(R.string.cycle_unavailable));
         recordButton.setText(engine.isRecording()?"Stop monitoring":"Start monitoring");if(engine.isRecording()&&starting){starting=false;recordButton.setEnabled(true);}
         current.setText(fmt(s.milliamps,"%+.1f mA"));watts.setText(fmt(s.watts,"%+.2f W"));voltage.setText(fmt(s.volts,"%.3f V"));temp.setText(fmt(s.celsius,"%.1f °C"));
         for(LiveGraph g:graphs)g.add(s);
