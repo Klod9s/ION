@@ -15,7 +15,7 @@ import java.util.Date;
 
 /** All operations are owned by MonitoringEngine's worker. */
 final class SessionStore extends SQLiteOpenHelper {
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
     private double startLevel, mah, wh;
     private BatterySnapshot previous;
@@ -24,7 +24,7 @@ final class SessionStore extends SQLiteOpenHelper {
     SessionStore(Context c) { super(c, "ion_sessions.db", null, VERSION); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
-        addAnalysisColumns(db);
+        addAnalysisColumns(db); addIdentity(db);
     }
     private static void addAnalysisColumns(SQLiteDatabase db) {
         for(String column:new String[]{"on_ms INTEGER","off_ms INTEGER","sleep_ms INTEGER","awake_ms INTEGER",
@@ -33,8 +33,14 @@ final class SessionStore extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE sessions ADD COLUMN "+column);
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if(oldVersion==1 && newVersion==2){addAnalysisColumns(db);return;}
-        throw new IllegalStateException("No migration from " + oldVersion);
+        if(oldVersion==1){addAnalysisColumns(db);oldVersion=2;}
+        if(oldVersion==2){addIdentity(db);oldVersion=3;}
+        if(oldVersion!=newVersion)throw new IllegalStateException("No migration from " + oldVersion);
+    }
+    private static void addIdentity(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE sessions ADD COLUMN uid TEXT");
+        db.execSQL("UPDATE sessions SET uid=lower(hex(randomblob(16))) WHERE uid IS NULL");
+        db.execSQL("CREATE UNIQUE INDEX session_uid ON sessions(uid)");
     }
     void recover() {
         ContentValues v = new ContentValues(); v.put("state", "Interrupted"); v.putNull("capacity_mah");
@@ -52,6 +58,7 @@ final class SessionStore extends SQLiteOpenHelper {
             covered = 0; mah = wh = 0; analysis=new BatteryAnalysis(s,uptime,interactive);
             ContentValues v = values(s, "Recording");
             v.put("mode", mode); v.put("start_wall", startWall);
+            v.put("uid",java.util.UUID.randomUUID().toString().replace("-",""));
             putFinite(v,"start_level",startLevel); putCounter(v,"start_q",startQ);
             id = getWritableDatabase().insertOrThrow("sessions", null, v);
             return;
@@ -131,6 +138,23 @@ final class SessionStore extends SQLiteOpenHelper {
             }
         }
         return rows;
+    }
+    List<SessionSummary> summaries() {
+        checkpoint();
+        List<SessionSummary> result=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT _id,mode,state,start_wall,duration_ms,covered_ms,mah,wh FROM sessions ORDER BY _id DESC LIMIT 100",null)){
+            while(c.moveToNext())result.add(new SessionSummary(c.getLong(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4),c.getLong(5),c.getDouble(6),c.getDouble(7)));
+        }
+        return result;
+    }
+    boolean deleteSession(long rowId) {
+        return getWritableDatabase().delete("sessions","_id=? AND state<>?",new String[]{Long.toString(rowId),"Recording"})==1;
+    }
+    void exportTo(java.io.OutputStream output,boolean csv) throws java.io.IOException,org.json.JSONException {
+        checkpoint(); SessionArchive.write(getReadableDatabase(),output,csv);
+    }
+    int restoreFrom(java.io.InputStream input) throws java.io.IOException,org.json.JSONException {
+        return SessionArchive.restore(getWritableDatabase(),input);
     }
     String health(int designMah) {
         double[] estimates=new double[20];int n=0;
