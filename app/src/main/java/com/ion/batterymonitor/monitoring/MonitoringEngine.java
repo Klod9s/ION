@@ -63,7 +63,7 @@ public final class MonitoringEngine {
                 else if (store != null) store.finish("Stopped");
                 recording = enabled;
             } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); recording = false; recordingVisible = false; main.post(() -> context.stopService(new android.content.Intent(context,BatteryMonitorService.class))); }
-            android.service.quicksettings.TileService.requestListeningState(context,new android.content.ComponentName(context,MonitorTile.class));
+            try { android.service.quicksettings.TileService.requestListeningState(context,new android.content.ComponentName(context,MonitorTile.class)); } catch (RuntimeException e) { Log.w("IonMonitor","QS update unavailable",e); }
             reschedule(enabled);
         });
     }
@@ -105,6 +105,48 @@ public final class MonitoringEngine {
             catch (RuntimeException e) { result="Capacity history unavailable."; }
             final String value=result;
             main.post(() -> callback.accept(value));
+        });
+    }
+    public void summaries(Consumer<List<SessionSummary>> callback) {
+        worker.execute(() -> {
+            List<SessionSummary> rows;
+            try { ensureStore(); rows=store.summaries(); }
+            catch(RuntimeException e){ Log.e("IonMonitor","Summaries unavailable",e); rows=Collections.emptyList(); }
+            final List<SessionSummary> result=rows;
+            main.post(()->callback.accept(result));
+        });
+    }
+    public void deleteSession(long id,Consumer<Boolean> callback){
+        worker.execute(()->{
+            boolean deleted=false;
+            try{ensureStore();deleted=store.deleteSession(id);}catch(RuntimeException e){Log.e("IonMonitor","Delete failed",e);}
+            final boolean result=deleted;main.post(()->callback.accept(result));
+        });
+    }
+    public void archive(android.net.Uri uri,boolean restore,boolean csv,Consumer<String> callback){
+        worker.execute(()->{
+            String message;
+            try{
+                ensureStore();
+                if(restore){
+                    if(recording)throw new IllegalStateException("Stop monitoring before restoring.");
+                    try(java.io.InputStream in=context.getContentResolver().openInputStream(uri)){
+                        if(in==null)throw new java.io.IOException("Input unavailable");
+                        int count=store.restoreFrom(in);
+                        message="Imported sessions: "+count;
+                    }
+                }else{
+                    try(java.io.OutputStream out=context.getContentResolver().openOutputStream(uri,"wt")){
+                        if(out==null)throw new java.io.IOException("Output unavailable");
+                        store.exportTo(out,csv);
+                        message="Export completed. Only finished sessions are included.";
+                    }
+                }
+            }catch(java.io.IOException|org.json.JSONException|RuntimeException e){
+                Log.w("IonMonitor","Archive operation failed",e);
+                message="Archive operation failed. Check file format, size, access and monitoring state.";
+            }
+            final String result=message;main.post(()->callback.accept(result));
         });
     }
     private long delay() {
