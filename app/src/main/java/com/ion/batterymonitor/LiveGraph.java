@@ -8,7 +8,7 @@ import android.view.View;
 import com.ion.batterymonitor.telemetry.BatterySnapshot;
 
 /** Fixed ring, actual elapsed time on x axis, no interpolation across missing intervals. */
-final class LiveGraph extends View {
+public final class LiveGraph extends View {
     private static final int CAPACITY=64;
     private static final long WINDOW=60000;
     private final long[] times=new long[CAPACITY];
@@ -18,6 +18,15 @@ final class LiveGraph extends View {
     private int head,size,metric;
     private String calibration;
     private final int muted,accent;
+    public LiveGraph(Context c) {
+        this(c, themeColor(c, android.R.attr.textColorSecondary, 0xff888888),
+                themeColor(c, android.R.attr.colorAccent, 0xffd99a26));
+    }
+    private static int themeColor(Context c, int attr, int fallback) {
+        android.content.res.TypedArray colors = c.obtainStyledAttributes(new int[]{attr});
+        try { return colors.getColor(0, fallback); }
+        finally { colors.recycle(); }
+    }
     LiveGraph(Context c,int muted,int accent) {
         super(c); this.muted=muted; this.accent=accent;
         setContentDescription("Live graph, last 60 seconds");
