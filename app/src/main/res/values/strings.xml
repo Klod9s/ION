@@ -55,4 +55,9 @@
     <string name="analysis_show_report">Show full report</string>
     <string name="analysis_hide_report">Hide full report</string>
     <string name="analysis_back_glyph" translatable="false">‹</string>
+    <string name="theme_title">Appearance</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Minimal light</string>
+    <string name="theme_dark">Minimal dark</string>
+    <string name="theme_current">Theme: %1$s</string>
 </resources>
