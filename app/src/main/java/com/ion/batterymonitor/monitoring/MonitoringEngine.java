@@ -26,6 +26,7 @@ public final class MonitoringEngine {
     private final PowerManager power;
     private final Application context;
     private BatteryReader reader;
+    private BatteryAlerts alerts;
     private SessionStore store;
     private ScheduledFuture<?> pending;
     private Consumer<BatterySnapshot> listener;
@@ -37,7 +38,7 @@ public final class MonitoringEngine {
     MonitoringEngine(Application c) {
         context = c; power = c.getSystemService(PowerManager.class);
         worker.setRemoveOnCancelPolicy(true);
-        worker.execute(() -> reader = new BatteryReader(context));
+        worker.execute(() -> { reader = new BatteryReader(context); alerts = new BatteryAlerts(context); });
     }
     private void ensureStore() {
         if (store == null) {
@@ -58,10 +59,11 @@ public final class MonitoringEngine {
             if (recording == enabled) return;
             intervalValid = false;
             try {
-                if (enabled) ensureStore();
+                if (enabled) { ensureStore(); alerts.reset(); }
                 else if (store != null) store.finish("Stopped");
                 recording = enabled;
             } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); recording = false; recordingVisible = false; main.post(() -> context.stopService(new android.content.Intent(context,BatteryMonitorService.class))); }
+            android.service.quicksettings.TileService.requestListeningState(context,new android.content.ComponentName(context,MonitorTile.class));
             reschedule(enabled);
         });
     }
@@ -128,6 +130,7 @@ public final class MonitoringEngine {
                     store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
                             power != null && power.isInteractive(),screenBoundary);
                     screenBoundary = false;
+                    try { alerts.observe(s); } catch (RuntimeException e) { Log.w("IonMonitor","Alert unavailable",e); }
                     if (power != null && !power.isInteractive()) store.checkpoint();
                 } catch (RuntimeException storageError) {
                     Log.e("IonMonitor","Recording stopped after storage error",storageError);
