@@ -47,4 +47,7 @@
     <string name="tile_confirm_message">ION will record battery sessions in the background with a visible notification.</string>
     <string name="tile_start">Start</string>
     <string name="archive_picker_failed">File picker unavailable.</string>
+    <string name="monitoring_notification">Battery session monitoring</string>
+    <string name="monitoring_stop">Stop</string>
+    <string name="monitoring_status">%1$s · %2$s · %3$s</string>
 </resources>
