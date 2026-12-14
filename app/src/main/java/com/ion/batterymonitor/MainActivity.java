@@ -1,101 +1,121 @@
 package com.ion.batterymonitor;
 
+import android.Manifest;
 import android.app.Activity;
-import android.os.Bundle;
-import android.graphics.Color;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import com.ion.batterymonitor.telemetry.BatteryReader;
+import com.ion.batterymonitor.monitoring.BatteryMonitorService;
+import com.ion.batterymonitor.monitoring.MonitoringEngine;
 import com.ion.batterymonitor.telemetry.BatterySnapshot;
 import com.ion.batterymonitor.telemetry.CurrentCalibration;
 import java.util.Locale;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
-    private static final int BG = 0xff141414, CARD = 0xff202020, AMBER = 0xffffbf50, MUTED = 0xffaaaaaa;
-    private ScheduledThreadPoolExecutor worker;
-    private BatteryReader reader;
-    private int generation;
-    private TextView percent, state, current, watts, voltage, temp, diagnostics;
-    private Button unitButton;
-    private CurrentCalibration.Unit selected = CurrentCalibration.Unit.AUTO;
-    private LinearLayout content;
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        worker = new ScheduledThreadPoolExecutor(1);
-        worker.setRemoveOnCancelPolicy(true);
-        selected = getSavedUnit();
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(BG);
-        content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(content);
-        content.setPadding(dp(20),dp(20),dp(20),dp(20));
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (android.os.Build.VERSION.SDK_INT >= 35) {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                content.setPadding(dp(20)+bars.left,dp(20)+bars.top,dp(20)+bars.right,dp(20)+bars.bottom);
-            }
+    private int bg,card,fg,muted,accent,border;
+    private boolean active;
+    private MonitoringEngine engine;
+    private LinearLayout content,history;
+    private TextView percent,state,current,watts,voltage,temp,diagnostics;
+    private Button unitButton,recordButton;
+    private final LiveGraph[] graphs=new LiveGraph[4];
+    private CurrentCalibration.Unit selected=CurrentCalibration.Unit.AUTO;
+    private final Consumer<BatterySnapshot> observer=s->{if(active)render(s);};
+    @Override public void onCreate(Bundle saved) {
+        String theme=getSharedPreferences("ui",MODE_PRIVATE).getString("theme","system");
+        boolean dark="dark".equals(theme)||("system".equals(theme)&&(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES);
+        setTheme(dark?R.style.Theme_ION:R.style.Theme_ION_Light);
+        super.onCreate(saved);
+        bg=dark?0xff141414:0xfff7f7f7;card=dark?0xff1b1b1b:0xffffffff;
+        fg=dark?0xffeeeeee:0xff181818;muted=dark?0xffaaaaaa:0xff626262;accent=dark?0xffffbf50:0xff9a5d00;border=dark?0xff303030:0xffdddddd;
+        engine=MonitoringEngine.get(this);
+        try{selected=CurrentCalibration.Unit.valueOf(getSharedPreferences("calibration",MODE_PRIVATE).getString("manual","AUTO"));}catch(IllegalArgumentException ignored){}
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(bg);
+        content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(16),dp(16),dp(16));scroll.addView(content);
+        scroll.setOnApplyWindowInsetsListener((v,insets)->{
+            if(Build.VERSION.SDK_INT>=35){android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());content.setPadding(dp(16)+bars.left,dp(16)+bars.top,dp(16)+bars.right,dp(16)+bars.bottom);}
             return insets;
         });
-        setContentView(scroll);
-        // Older Android already fits content inside the system bars; API 35+ enforces edge-to-edge.
-        if (android.os.Build.VERSION.SDK_INT >= 35) scroll.requestApplyInsets();
-        TextView title = text("ION", 28, AMBER); title.setTypeface(null, Typeface.BOLD); content.addView(title);
-        content.addView(text("Battery monitor · Standard", 14, MUTED));
-        LinearLayout hero = card(); percent = text("—", 48, Color.WHITE); hero.addView(percent);
-        this.state = text("Reading battery…",16,MUTED); hero.addView(this.state);
-        current = metric("Current"); watts = metric("Battery-side power"); voltage = metric("Voltage"); temp = metric("Temperature");
-        LinearLayout details = card(); details.addView(text("Diagnostics",18,Color.WHITE)); diagnostics = text("Waiting for readings…",14,MUTED); details.addView(diagnostics);
-        unitButton = new Button(this); unitButton.setAllCaps(false); updateUnitLabel(); details.addView(unitButton);
-        unitButton.setOnClickListener(v -> {
-            CurrentCalibration.Unit[] choices = {CurrentCalibration.Unit.AUTO, CurrentCalibration.Unit.MICROAMP, CurrentCalibration.Unit.MILLIAMP};
-            new android.app.AlertDialog.Builder(this).setTitle("Current unit")
-                .setSingleChoiceItems(new String[]{"Automatic", "Microamps (µA)", "Milliamps (mA)"}, selected.ordinal(), (dialog, index) -> {
-                    selected = choices[index]; updateUnitLabel();
-                    worker.execute(() -> reader.setUnit(choices[index])); dialog.dismiss();
-                }).setNegativeButton("Cancel", null).show();
+        setContentView(scroll);if(Build.VERSION.SDK_INT>=35)scroll.requestApplyInsets();
+        LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView title=text("ION",26,fg);title.setTypeface(null,Typeface.BOLD);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1));Button settings=button("Theme");header.addView(settings);content.addView(header);
+        settings.setOnClickListener(v->chooseTheme(theme));
+        content.addView(text("Battery monitor",14,muted));
+        LinearLayout hero=panel("Battery");percent=text("—",44,accent);hero.addView(percent);state=text("Reading…",14,muted);hero.addView(state);
+        recordButton=button("Start monitoring");hero.addView(recordButton);recordButton.setOnClickListener(v->toggleRecording());
+        content.addView(text("Live readings · last 60 seconds",14,muted));
+        current=metric("Current",0);watts=metric("Battery-side power",1);temp=metric("Temperature",2);
+        LinearLayout level=panel("Battery level");addGraph(level,3);
+        LinearLayout detail=panel("Voltage");voltage=text("—",24,fg);detail.addView(voltage);
+        LinearLayout diag=panel("Calibration");diagnostics=text("Waiting for readings…",13,muted);diag.addView(diagnostics);
+        unitButton=button("");diag.addView(unitButton);updateUnitLabel();
+        unitButton.setOnClickListener(v->{
+            CurrentCalibration.Unit[] units=CurrentCalibration.Unit.values();
+            new AlertDialog.Builder(this).setTitle("Current unit").setSingleChoiceItems(new String[]{"Automatic","Microamps (µA)","Milliamps (mA)"},selected.ordinal(),(d,i)->{selected=units[i];engine.setUnit(selected);updateUnitLabel();d.dismiss();}).setNegativeButton("Cancel",null).show();
         });
-        Button reset = new Button(this); reset.setText("Reset calibration"); reset.setAllCaps(false); details.addView(reset);
-        reset.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset", (d,w) -> {
-            selected = CurrentCalibration.Unit.AUTO; updateUnitLabel(); worker.execute(() -> reader.reset());
-        }).setNegativeButton("Cancel", null).show());
-        content.addView(text("Development reader · samples once per second only while visible. No background recording yet.", 13, MUTED));
-        worker.execute(() -> reader = new BatteryReader(getApplicationContext()));
+        Button reset=button("Reset calibration");diag.addView(reset);reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset",(d,w)->{selected=CurrentCalibration.Unit.AUTO;engine.resetCalibration();updateUnitLabel();}).setNegativeButton("Cancel",null).show());
+        LinearLayout hist=panel("Session history");Button refresh=button("Refresh history");hist.addView(refresh);
+        history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);hist.addView(history);
+        refresh.setOnClickListener(v->refreshHistory());
     }
-    private CurrentCalibration.Unit getSavedUnit() {
-        try { return CurrentCalibration.Unit.valueOf(getSharedPreferences("calibration", MODE_PRIVATE).getString("manual", "AUTO")); }
-        catch (IllegalArgumentException e) { return CurrentCalibration.Unit.AUTO; }
+    private void chooseTheme(String currentTheme){
+        String[] keys={"system","light","dark"};
+        int choice="light".equals(currentTheme)?1:"dark".equals(currentTheme)?2:0;
+        new AlertDialog.Builder(this).setTitle("Minimalist theme").setSingleChoiceItems(new String[]{"System","Light","Dark"},choice,(d,i)->{getSharedPreferences("ui",MODE_PRIVATE).edit().putString("theme",keys[i]).apply();d.dismiss();recreate();}).setNegativeButton("Cancel",null).show();
     }
-    private void updateUnitLabel() { unitButton.setText("Unit: " + (selected == CurrentCalibration.Unit.AUTO ? "Automatic" : selected == CurrentCalibration.Unit.MICROAMP ? "µA" : "mA")); }
-    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
-    private TextView text(String s, int size, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
-    private LinearLayout card() {
-        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(dp(16),dp(14),dp(16),dp(14));
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(CARD); bg.setCornerRadius(dp(14)); l.setBackground(bg);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(12); content.addView(l,p); return l;
+    private void toggleRecording(){
+        if(engine.isRecording()){stopService(new Intent(this,BatteryMonitorService.class));return;}
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},100);return;
+        }
+        startMonitoring();
     }
-    private TextView metric(String name) { LinearLayout l=card(); l.addView(text(name,14,MUTED)); TextView v=text("—",26,Color.WHITE); l.addView(v); return v; }
-    private java.util.concurrent.ScheduledFuture<?> sampling;
-    @Override protected void onResume() {
-        super.onResume(); final int token = ++generation;
-        sampling = worker.scheduleWithFixedDelay(() -> {
-            try { BatterySnapshot s = reader.read(); runOnUiThread(() -> { if (token == generation) render(s); }); }
-            catch (RuntimeException e) { runOnUiThread(() -> { if (token == generation) showError(); }); }
-        },0,1,TimeUnit.SECONDS);
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==100&&active){
+            if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)startMonitoring();
+            else new AlertDialog.Builder(this).setMessage("Notification access is required by ION to keep monitoring visible. Enable notifications and try again.").setPositiveButton("OK",null).show();
+        }
     }
-    @Override protected void onPause() { ++generation; if (sampling != null) { sampling.cancel(false); sampling = null; } worker.execute(() -> { if (reader != null) reader.pauseEvidence(); }); super.onPause(); }
-    @Override protected void onDestroy() { worker.shutdown(); super.onDestroy(); }
-    private static String fmt(double n, String format) { return Double.isFinite(n) ? String.format(Locale.US,format,n) : "Unavailable"; }
-    private void render(BatterySnapshot s) {
-        percent.setText(fmt(s.percent,"%.0f%%")); state.setText(s.status);
-        current.setText(fmt(s.milliamps,"%+.1f mA")); watts.setText(fmt(s.watts,"%+.2f W")); voltage.setText(fmt(s.volts,"%.3f V")); temp.setText(fmt(s.celsius,"%.1f °C"));
-        diagnostics.setText("Source: " + s.source + "\nRaw current: " + (CurrentCalibration.valid(s.rawCurrent) ? Long.toString(s.rawCurrent) : "Unavailable") + "\nCharge counter: " + (s.chargeUah == CurrentCalibration.MISSING ? "Unavailable" : s.chargeUah + " µAh") + "\nCalibration: " + s.calibration + "\nNegative = discharging; positive = charging.");
+    private void startMonitoring(){
+        try{startForegroundService(new Intent(this,BatteryMonitorService.class));}
+        catch(RuntimeException e){new AlertDialog.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
-    private void showError() { percent.setText("—"); state.setText("Battery reading unavailable"); current.setText("—"); watts.setText("—"); voltage.setText("—"); temp.setText("—"); diagnostics.setText("Unable to read battery data. Retrying while visible."); }
+    @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);refreshHistory();}
+    @Override protected void onPause(){active=false;engine.detach(observer);super.onPause();}
+    private void refreshHistory(){
+        engine.history(rows->{if(!active)return;history.removeAllViews();if(rows.isEmpty())history.addView(text("No recorded sessions",14,muted));else for(String row:rows){TextView t=text(row,13,fg);t.setPadding(0,dp(10),0,dp(10));history.addView(t);}});
+    }
+    private void updateUnitLabel(){unitButton.setText("Unit: "+(selected==CurrentCalibration.Unit.AUTO?"Automatic":selected==CurrentCalibration.Unit.MICROAMP?"µA":"mA"));}
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
+    private Button button(String label){Button b=new Button(this);b.setText(label);b.setAllCaps(false);return b;}
+    private LinearLayout panel(String label){
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(12),dp(10),dp(12),dp(10));
+        GradientDrawable d=new GradientDrawable();d.setColor(card);d.setCornerRadius(dp(5));d.setStroke(dp(1),border);l.setBackground(d);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);content.addView(l,lp);l.addView(text(label,14,muted));return l;
+    }
+    private TextView metric(String name,int index){LinearLayout l=panel(name);TextView t=text("—",24,fg);l.addView(t);addGraph(l,index);return t;}
+    private void addGraph(LinearLayout l,int index){LiveGraph g=new LiveGraph(this,muted,accent);g.metric(index);graphs[index]=g;l.addView(g,new LinearLayout.LayoutParams(-1,dp(64)));}
+    private static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.US,f,v):"Unavailable";}
+    private void render(BatterySnapshot s){
+        percent.setText(fmt(s.percent,"%.0f%%"));state.setText(s.status);
+        recordButton.setText(engine.isRecording()?"Stop monitoring":"Start monitoring");
+        current.setText(fmt(s.milliamps,"%+.1f mA"));watts.setText(fmt(s.watts,"%+.2f W"));voltage.setText(fmt(s.volts,"%.3f V"));temp.setText(fmt(s.celsius,"%.1f °C"));
+        for(LiveGraph g:graphs)g.add(s);
+        diagnostics.setText("Raw current: "+(CurrentCalibration.valid(s.rawCurrent)?Long.toString(s.rawCurrent):"Unavailable")+"\nCharge counter: "+(s.chargeUah==CurrentCalibration.MISSING?"Unavailable":s.chargeUah+" µAh")+"\n"+s.calibration+"\nNegative = discharging; positive = charging.");
+    }
 }
