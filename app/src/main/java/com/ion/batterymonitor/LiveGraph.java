@@ -40,7 +40,7 @@ public final class LiveGraph extends View {
         if(metric<=1&&!s.calibration.equals(calibration)){head=0;size=0;calibration=s.calibration;}
         times[head]=s.elapsedMs;
         values[head]=metric==0?s.milliamps:metric==1?s.watts:metric==2?s.celsius:s.percent;
-        head=(head+1)%CAPACITY; size=Math.min(CAPACITY,size+1); invalidate();
+        head=(head+1)%CAPACITY; size=Math.min(CAPACITY,size+1); if(isShown())invalidate();
     }
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
@@ -69,7 +69,7 @@ public final class LiveGraph extends View {
         if(connected){area.lineTo(lastX,bottom);area.close();}
         if(fillHeight!=getHeight()){
             fillHeight=getHeight();
-            fill=new android.graphics.LinearGradient(0,top,0,Math.max(top+1,bottom),0x55eaff00,0x00eaff00,android.graphics.Shader.TileMode.CLAMP);
+            fill=new android.graphics.LinearGradient(0,top,0,Math.max(top+1,bottom),0x38eaff00,0x00eaff00,android.graphics.Shader.TileMode.CLAMP);
         }
         paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);paint.setShader(fill);canvas.drawPath(area,paint);paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);paint.setColor(accent);paint.setAlpha(45);paint.setStrokeWidth(5*density);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
