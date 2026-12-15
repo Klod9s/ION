@@ -36,6 +36,17 @@ public final class UsageHistory {
             start=Math.max(session.start,end-86400000L);
             window=start==session.start ? "This session" : "Last 24 hours of session";
         }
+        return readWindow(c,start,end,window,windows,session==null?null:session.uid);
+    }
+    static AppUsage readSystemWindow(Context c,long start,long end){
+        long now=System.currentTimeMillis();
+        if(start<=0||end<=start||end>now||end-start>86400000L)return AppUsage.unavailable("System window exceeds usage history range");
+        return readWindow(c,start,end,"System window",null,null);
+    }
+    private static AppUsage readWindow(Context c,long start,long end,String window,DrainWindows windows,String uid){
+        if(!allowed(c))return AppUsage.unavailable("Usage Access required");
+        UsageStatsManager service=c.getSystemService(UsageStatsManager.class);
+        if(service==null)return AppUsage.unavailable("App events unavailable");
         // Seed already-running activities and services, clipping all totals at start.
         long from=Math.max(0,start-3600000L);
         UsageEvents events;
@@ -53,7 +64,7 @@ public final class UsageHistory {
         if (events==null) return AppUsage.unavailable("App events unavailable");
         UsageEvents.Event e=new UsageEvents.Event();
         UsageTimeline timeline=new UsageTimeline(start,end,Build.VERSION.SDK_INT>=28,
-                windows==null ? null : windows.new Cursor(session==null ? null : session.uid));
+                windows==null ? null : windows.new Cursor(uid));
         int count=0;
         while(events.hasNextEvent() && count<20000) {
             if(!events.getNextEvent(e)) break;
