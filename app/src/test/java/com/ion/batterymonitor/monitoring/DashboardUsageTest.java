@@ -70,6 +70,20 @@ public final class DashboardUsageTest {
         assertEquals(120000,frozen.duration(TOTAL));
     }
 
+    @Test public void partialCoverageAndDirectionTotalsRemainAvailable(){
+        DashboardUsage first=new DashboardUsage("Discharging");
+        first.add(60000,60000,0,60000,-1,30);
+        first.add(60000,60000,0,60000,-1,Double.NaN);
+        assertTrue(Double.isNaN(first.mah(TOTAL)));
+        assertEquals(30,first.observedMah(TOTAL),0);
+        assertEquals(50,first.counterCoverage(TOTAL),0);
+        DashboardUsage next=new DashboardUsage("Charging");next.carryFrom(first);
+        next.add(60000,60000,0,60000,2,50);
+        DashboardUsage frozen=new DashboardUsage(next);
+        assertEquals(30,frozen.usedMah(),0);assertEquals(50,frozen.gainedMah(),0);
+        assertEquals(80,frozen.observedMah(TOTAL),0);
+        assertEquals(200.0/3,frozen.counterCoverage(TOTAL),.001);
+    }
     private static BatterySnapshot sample(long t,long q,double level){
         return new BatterySnapshot(t,-100000,q,level,-100,4,30,"Discharging","test","µA");
     }
