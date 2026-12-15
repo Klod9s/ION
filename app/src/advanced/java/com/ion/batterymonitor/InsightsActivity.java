@@ -2,6 +2,7 @@ package com.ion.batterymonitor;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -40,6 +41,8 @@ public final class InsightsActivity extends Activity {
     private EditText port;
     private Source source = Source.SHIZUKU;
     private Thread worker;
+    private PairingSession pairing;
+    private static final String LAN="android.permission.ACCESS_LOCAL_NETWORK";
     private BatteryReport baseline;
     private String baselineTime;
     private int generation;
@@ -85,6 +88,10 @@ public final class InsightsActivity extends Activity {
 
     private void showControls() {
         while (controls.getChildCount() > 1) controls.removeViewAt(1);
+        if(Build.VERSION.SDK_INT>=30 && pairing!=null){
+            controls.addView(button("Cancel pairing",false,v->{if(pairing!=null)pairing.finish("Pairing cancelled.");}));
+            return;
+        }
         controls.addView(button(source.label + "  ▾", false, v ->
                 new MinimalStyle.Builder(this).setTitle("Read using")
                         .setSingleChoiceItems(new String[]{"Shizuku","Wireless ADB","Root"},source.ordinal(),(d,i)->{
@@ -101,14 +108,9 @@ public final class InsightsActivity extends Activity {
                 controls.addView(text("Wireless ADB requires Android 11 or later.", 14, false));
                 return;
             }
-            controls.addView(text("In split screen, open Developer options → Wireless debugging. "
-                    + "Pair once with the code dialog. Then use the port on the main Wireless debugging screen to read.", 13, false));
-            controls.addView(button("Developer options",false,v->{
-                try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
-                catch (RuntimeException e) { message("Open Developer options in Settings."); }
-            }));
-            controls.addView(button("Pair this phone",false,v->pairDialog()));
-            port = input("Connection port", 5, false);
+            controls.addView(button("Pair this phone",false,v->beginPairing()));
+            controls.addView(button("Manual pairing",false,v->pairDialog()));
+            port = input("Connection port (auto)", 5, false);
             controls.addView(port);
         } else {
             controls.addView(text(source == Source.ROOT
@@ -123,6 +125,32 @@ public final class InsightsActivity extends Activity {
                             .setNegativeButton(android.R.string.cancel,null)
                             .setPositiveButton("Forget",(d,w)->forget()).show()));
         }
+    }
+
+    private void beginPairing(){
+        if(Build.VERSION.SDK_INT<30||pairing!=null||source!=Source.WIRELESS||worker!=null)return;
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},41);return;
+        }
+        if(Build.VERSION.SDK_INT>=37 && checkSelfPermission(LAN)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{LAN},42);return;
+        }
+        pairing=new PairingSession(this,note->{
+            pairing=null;
+            if(!isFinishing()&&!isDestroyed()){showControls();message(note);}
+        });
+        showControls();
+        message("Choose Wireless debugging → Pair device with pairing code. Reply to ION’s notification.");
+        pairing.start();
+        if(pairing!=null)try{startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));}
+        catch(RuntimeException missing){message("Open Wireless debugging in Developer options.");}
+    }
+
+    @Override public void onRequestPermissionsResult(int request,String[] names,int[] grants){
+        super.onRequestPermissionsResult(request,names,grants);
+        if(request!=41&&request!=42)return;
+        if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)beginPairing();
+        else message("Use manual pairing in split screen.");
     }
 
     private void forget() {
@@ -150,7 +178,7 @@ public final class InsightsActivity extends Activity {
         EditText pairPort = input("Pairing port",5,false), code = input("Six-digit pairing code",6,true);
         fields.addView(pairPort);
         fields.addView(code);
-        new MinimalStyle.Builder(this).setTitle("Pair this phone").setView(fields)
+        new MinimalStyle.Builder(this).setTitle("Manual pairing").setMessage("Keep Android’s pairing dialog open in split screen.").setView(fields)
                 .setNegativeButton(android.R.string.cancel,null)
                 .setPositiveButton("Pair",(d,w)->{
                     int number = WirelessProbe.port(pairPort.getText().toString());
@@ -170,7 +198,7 @@ public final class InsightsActivity extends Activity {
     private void snapshot() {
         Source selected = source;
         int number = selected == Source.WIRELESS ? WirelessProbe.port(port.getText().toString()) : -1;
-        if (selected == Source.WIRELESS && number < 0) {
+        if (selected == Source.WIRELESS && number < 0 && port.length()!=0) {
             message("Enter the connection port from Wireless debugging.");
             return;
         }
@@ -183,7 +211,12 @@ public final class InsightsActivity extends Activity {
                     String data;
                     switch (selected) {
                         case SHIZUKU: data = ShizukuAccess.read(context.getPackageName()); break;
-                        case WIRELESS: data = WirelessProbe.readLocal(context, number); break;
+                        case WIRELESS:
+                            int connection=number>0?number:WirelessAdbDiscovery.readCurrentPort();
+                            if(connection<0)connection=WirelessAdbDiscovery.findPort(context,
+                                    Thread.currentThread()::isInterrupted,ignored->{},candidate->candidate>1024);
+                            data=WirelessProbe.readLocal(context,connection);
+                            break;
                         case ROOT: data = ProbeCommand.read(true); break;
                         default: throw new IllegalStateException();
                     }
@@ -228,6 +261,7 @@ public final class InsightsActivity extends Activity {
 
     @Override protected void onDestroy() {
         cancel();
+        if(Build.VERSION.SDK_INT>=30&&pairing!=null)pairing.finish("Pairing cancelled.");
         super.onDestroy();
     }
 
@@ -294,7 +328,7 @@ public final class InsightsActivity extends Activity {
     private void ranked(LinearLayout box, BatteryReport report, Map<String,Double> values, boolean uid, boolean counts) {
         if (values.isEmpty()) box.addView(text("No entries available",14,false));
         for (String key:BatteryReport.ranked(values))
-            row(box,uid ? report.label(key) : key,format(values.get(key),counts ? "%.0f" : "%.2f mAh"));
+            row(box,uid ? report.label(key) : key,format(values.get(key),counts ? "%.0f" : "%.2f mAh"),uid);
     }
 
     private String minutes(double ms) { return ReadingFormat.time(ms); }
@@ -336,10 +370,13 @@ public final class InsightsActivity extends Activity {
         parent.addView(box,params);
         return box;
     }
-    private void row(LinearLayout box,String label,String value) {
+    private void row(LinearLayout box,String label,String value) {row(box,label,value,false);}
+    private void row(LinearLayout box,String label,String value,boolean app) {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.addView(text(label,13,false),new LinearLayout.LayoutParams(0,-2,1));
+        TextView name=text(label,13,false);
+        if(app){AppIcons.add(line,label,name);line.setMinimumHeight(dp(44));}
+        line.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         TextView metric = text(value,14,true);
         metric.setGravity(Gravity.END);
         line.addView(metric,new LinearLayout.LayoutParams(0,-2,0.72f));

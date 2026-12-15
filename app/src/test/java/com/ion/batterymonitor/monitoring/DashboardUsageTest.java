@@ -1,0 +1,59 @@
+package com.ion.batterymonitor.monitoring;
+
+import com.ion.batterymonitor.telemetry.BatterySnapshot;
+import org.junit.Test;
+import static org.junit.Assert.*;
+import static com.ion.batterymonitor.monitoring.DashboardUsage.*;
+
+public final class DashboardUsageTest {
+    @Test public void splitPreservesTotalsAndBoundsSleepToOffTime(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        d.add(600000,120000,480000,240000,-5,100);
+        assertEquals(30,d.rate(),.001);
+        assertEquals(75,d.sleepShare(),.001);
+        assertEquals(120000,d.duration(AWAKE));
+        assertEquals(360000,d.duration(SLEEP));
+        assertEquals(20,d.mah(ON),.001);
+        assertEquals(d.mah(TOTAL),d.mah(ON)+d.mah(OFF),.001);
+        assertEquals(d.mah(OFF),d.mah(AWAKE)+d.mah(SLEEP),.001);
+        assertEquals(3,d.points(SLEEP),.001);
+    }
+
+    @Test public void unknownAndPartialIntervalsAreNotReportedAsZero(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        d.add(10000,0,0,0,-1,3);
+        assertTrue(Double.isNaN(d.sleepShare()));
+        assertTrue(Double.isNaN(d.mah(OFF)));
+        assertTrue(Double.isNaN(d.rate()));
+        d.add(50000,0,50000,-1,Double.NaN,Double.NaN);
+        assertTrue(Double.isNaN(d.mah(TOTAL)));
+        assertTrue(Double.isNaN(d.points(TOTAL)));
+        assertTrue(Double.isNaN(d.sleepShare()));
+    }
+
+    @Test public void chargingSnapshotIsIndependent(){
+        DashboardUsage d=new DashboardUsage("Charging");
+        d.add(120000,120000,0,120000,1,30);
+        DashboardUsage snapshot=new DashboardUsage(d);
+        d.add(120000,0,120000,0,2,60);
+        assertEquals(30,snapshot.rate(),0);
+        assertEquals(45,d.rate(),0);
+        assertEquals(100,d.sleepShare(),0);
+        assertEquals(30,snapshot.mah(TOTAL),0);
+    }
+
+    @Test public void wakeEstimateNeverChangesMeasuredScreenCounters(){
+        BatterySnapshot a=sample(1000,4000000,80),b=sample(3601500,3900000,78);
+        BatteryAnalysis analysis=new BatteryAnalysis(a,1000,false);
+        analysis.add(a,b,2500,true,3601000L);
+        DashboardUsage d=analysis.dashboard;
+        assertEquals(3600000,d.duration(OFF));
+        assertEquals(3599000,d.duration(SLEEP));
+        assertEquals(100,d.mah(TOTAL),.001);
+        assertEquals(0,analysis.offCounterMs+analysis.onCounterMs);
+    }
+
+    private static BatterySnapshot sample(long t,long q,double level){
+        return new BatterySnapshot(t,-100000,q,level,-100,4,30,"Discharging","test","µA");
+    }
+}

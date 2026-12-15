@@ -1,7 +1,7 @@
 # ION Advanced dependencies
 
 Only the optional Advanced build uses these libraries. The on-device pairing client,
-identity storage and socket deadlines adapt [ONYX 16a3240](https://github.com/Klod9s/ONYX/tree/16a32406c98f439f7855dafa580121ab79ce90c3).
+notification reply, local discovery, identity storage and socket deadlines adapt [ONYX 16a3240](https://github.com/Klod9s/ONYX/tree/16a32406c98f439f7855dafa580121ab79ce90c3).
 ION uses a separate key alias, device name and package, and a single local request per read.
 IonPairingConnection retains the Apache-2.0 attribution from the modified libadb client.
 Additional license texts are in [third-party](third-party/).

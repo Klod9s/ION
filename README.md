@@ -19,18 +19,20 @@ java -jar gradle\wrapper\gradle-wrapper.jar -PionAdvanced=true testDebugUnitTest
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Both commands use the same output paths. Install the desired APK before switching builds. The release APK is unsigned. Standard excludes the elevated source set, Shizuku provider, ADB libraries and Internet permission. Advanced uses a restricted JitPack repository for libadb and SPAKE2. See [dependency notices](THIRD_PARTY_NOTICES.md).
+Both commands use the same output paths. When switching from Advanced to Standard, run `clean` before `assembleDebug` to avoid unused space in the incremental debug APK. Install the desired APK before switching builds. The release APK is unsigned. Standard excludes the elevated source set, Shizuku provider, ADB libraries and Internet permission. Advanced uses a restricted JitPack repository for libadb and SPAKE2. See [dependency notices](THIRD_PARTY_NOTICES.md).
 
 ## Standard monitoring
 
-- **Monitor** leads with battery level, status and battery-side power. Positive readings appear without a leading plus. Negative values keep their minus sign on screen, in notifications and in reports. The graph shows the last minute of current. The live rows show voltage, temperature, charge counter and calibration. Turn the switch **On** to record with a visible notification. **Off** ends recording and keeps the live dashboard available. When a charging or discharging session spans at least 10 minutes and three percentage points in the expected direction, a rough time to full or empty appears under the level. Changes in load or charging speed affect this estimate.
+- **Monitor** leads with battery level, status and battery-side power. Positive readings appear without a leading plus. Negative values keep their minus sign on screen, in notifications and in reports. The graph shows the last minute of current. The live rows show average usage or charge per hour, voltage in mV, temperature and the charge counter. Turn the switch **On** to record with a visible notification. **Off** ends recording and keeps the live dashboard available. When a charging or discharging session spans at least 10 minutes and three percentage points in the expected direction, a rough time to full or empty appears under the level. Changes in load or charging speed affect this estimate.
 - **Sessions** contains history, comparisons, export, restore and a discharge summary. Tap a session to see battery level, duration and activity. **Full report** opens the additional readings on demand. Optional Usage Access enables app reports.
 - **Health** estimates capacity from qualified charging sessions and a user-entered design capacity. Tap the **Design capacity** tile to set or edit the value. It can take several sessions to build evidence.
-- **Settings** contains theme, calibration, optional usage access and threshold alerts. Screen transitions now split elapsed time at an observed broadcast. Multiple or unobserved transitions remain unassigned. Mixed counter deltas are excluded. There is no timer during screen-off, reboot autostart or wake lock. Android can delay broadcasts and alerts.
+- **Settings** groups color mode, current unit, app activity and alerts in one card. Choose System default, Light or Dark. Current calibration stays automatic unless you override the unit. Screen transitions now split elapsed time at an observed broadcast. Multiple or unobserved transitions remain unassigned. Mixed counter deltas are excluded. There is no timer during screen-off, reboot autostart or wake lock. Android can delay broadcasts and alerts.
 
 The database stays at version 3. There is no persistent per-sample charging curve. Device testing is still required for notification delivery, sensor accuracy, session continuity and overhead.
 
 ## Battery usage
+
+While recording, Monitor shows this session’s level change, charge in mAh, screen-on and screen-off totals, and the fraction of screen-off time spent in deep sleep. The hourly average appears after one minute. A tilde marks an estimate. For intervals spanning multiple states, ION divides the measured change by time in each state. Uptime and elapsed time estimate the awake and asleep portions of screen-off time. Actual energy use can differ substantially between these states. Missing counter coverage leaves mAh blank. This live breakdown never changes saved measurements or health estimates.
 
 Open **Monitor → Battery usage** or **Sessions → ⋮ → Discharge summary**. While recording, the Monitor card shows the current session's screen-on, screen-off and deep-sleep minutes. The detail page uses a snapshot. Tap the refresh icon for new data. Info icons explain each section.
 
@@ -41,7 +43,7 @@ Open **Monitor → Battery usage** or **Sessions → ⋮ → Discharge summary**
 
 ### App activity
 
-With optional Usage Access, open **Apps · last 24 h** for this phone's total screen time, even outside ION recordings. Open a session's **App activity** for its time window, or **Settings → App activity** for the last hour. Android can delay or omit events. The query includes up to one hour of earlier events to identify activities already running. Only time within the requested window counts. Session queries cover up to the last 24 hours and always use this phone's events, even for imported sessions. A 20,000-event cap protects the monitoring worker. Android 15 and newer filter the event types at the source when supported.
+App lists load icons for visible packages on demand. Hidden, shared or removed apps retain a generic icon. With optional Usage Access, open **Apps · last 24 h** for this phone's total screen time, even outside ION recordings. Open a session's **App activity** for its time window, or **Settings → App activity** for the last hour. Android can delay or omit events. The query includes up to one hour of earlier events to identify activities already running. Only time within the requested window counts. Session queries cover up to the last 24 hours and always use this phone's events, even for imported sessions. A 20,000-event cap protects the monitoring worker. Android 15 and newer filter the event types at the source when supported.
 
 | View | What it measures |
 | --- | --- |
@@ -56,7 +58,7 @@ Drain uses the existing charge counter. A memory-only ring holds up to 2,048 rec
 1. Record an unplugged session. Use one app for a few minutes, switch apps, then lock the phone while playing music. Unlock, wait for updated Android events and compare the session totals with the app rows. Confirm the music service can appear under **Screen off** on supported devices.
 2. Compare the phone's last 24 hours with the recorded 24-hour discharge summary. The former includes charging and time when ION was stopped. Revoke Usage Access and verify the regular monitor still works.
 3. Check a long idle interval, a quick lock/unlock, split screen, missing counter support and process restart. Confirm unavailable estimates remain blank and the saved discharge survives. Verify both light and dark themes with large text.
-4. Run `connectedDebugAndroidTest` on a test device to check the switch, tab navigation, calibration shortcut and activity recreation. The test uses a separate switch for simulated service responses.
+4. Run `connectedDebugAndroidTest` on a test device to check the switch, tab navigation, current unit controls and activity recreation. The test uses a separate switch for simulated service responses.
 5. For power comparisons, match the battery range, brightness, radios, refresh rate and workload. Test each monitor separately, including a baseline without monitoring. Check long screen-off runs as well as interactive use.
 
 ## Optional battery insights
@@ -66,8 +68,10 @@ In Advanced, open **Settings → Advanced → Battery insights**. Choose a sourc
 | Source | Setup and behavior |
 | --- | --- |
 | Shizuku | Start Shizuku and grant ION access on request. ION uses a temporary user service for one fixed read, then unbinds. |
-| Wireless ADB | On Android 11 or newer, use split screen with Developer options → Wireless debugging. Open **Pair device with pairing code**. Enter the pairing port and six digits in ION. After pairing, enter the separate **connection port** shown on the main Wireless debugging page. Update it when Android changes ports. |
+| Wireless ADB | Android 11 or later. Tap **Pair this phone**, open **Wireless debugging → Pair device with pairing code**, keep the dialog open and reply to the ION notification with the six digits. Return to ION and tap **Read snapshot**. |
 | Root | Select Root explicitly and approve the superuser request. Kernel wakeup counts are shown when the kernel exposes a supported table. Root-backed Shizuku or ADB can provide these too. |
+
+Advanced uses ONYX’s notification flow with ION’s own local key. Pair ION separately. Discovery runs only on request and pairing expires after two minutes. Android 17 and newer may ask for local network access. If notifications or discovery are unavailable, use **Manual pairing** in split screen. Enter the pairing port and six digits, then the separate connection port from the main Wireless debugging page. Leaving the connection port blank enables automatic lookup.
 
 Wireless ADB is restricted to `127.0.0.1`. The local identity is encrypted with Android Keystore and stored outside backups. To revoke it, forget the local key in ION and remove ION from Android's paired devices. The pairing code and snapshot data are not written to session storage. Reinstalling Standard alone does not revoke pairing. Advanced lint flags trust-manager implementations in libadb and Bouncy Castle. Do not extend this client to remote hosts without a separate transport review.
 

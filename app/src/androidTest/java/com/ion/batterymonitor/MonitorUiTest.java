@@ -49,6 +49,7 @@ public final class MonitorUiTest {
                 }
                 nav.getChildAt(0).performClick();
                 assertTrue(activity.observingLiveReadings());
+                nav.getChildAt(3).performClick();
                 activity.findViewById(R.id.ion_calibration).performClick();
                 assertTrue(nav.getChildAt(3).isSelected());
                 assertTrue(activity.observingLiveReadings());

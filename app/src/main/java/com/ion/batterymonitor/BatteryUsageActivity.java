@@ -242,13 +242,11 @@ public final class BatteryUsageActivity extends Activity {
         double max=value(rows.get(0));
         for(int i=first;i<end;i++){
             AppUsage.Row r=rows.get(i);
-            String name;
-            try { name=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(r.packageName,0)).toString(); }
-            catch(android.content.pm.PackageManager.NameNotFoundException | RuntimeException hidden) { name=r.packageName; }
             LinearLayout line=line();
             line.setMinimumHeight(dp(48));
             line.setBackground(MinimalStyle.ripple(this,null,6));
-            TextView app=text(name,14,true);
+            TextView app=text(r.packageName,14,true);
+            AppIcons.add(line,r.packageName,app);
             app.setMaxLines(2);
             app.setEllipsize(android.text.TextUtils.TruncateAt.END);
             line.addView(app,weight(1));

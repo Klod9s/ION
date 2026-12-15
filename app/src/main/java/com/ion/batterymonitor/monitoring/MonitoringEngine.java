@@ -38,21 +38,8 @@ public final class MonitoringEngine {
     private boolean intervalValid;
     private long screenBoundary = -1;
     private volatile long projectedMinutes = -1;
-    // Updated by existing samples. Only publish changed minute totals while a UI is attached.
-    public static final class ScreenTimes {
-        public final long on, off, sleep;
-        ScreenTimes(long on,long off,long sleep) { this.on=on; this.off=off; this.sleep=sleep; }
-    }
-    private volatile ScreenTimes times;
-    public ScreenTimes screenTimes() { return recordingVisible ? times : null; }
-
-    private void publishTimes() {
-        if (listener==null) return;
-        long on=store.onMinutes(), off=store.offMinutes(), sleep=store.sleepMinutes();
-        ScreenTimes old=times;
-        if (old==null || on!=old.on || off!=old.off || sleep!=old.sleep)
-            times=new ScreenTimes(on,off,sleep);
-    }
+    private volatile DashboardUsage usage;
+    public DashboardUsage dashboard(){return recordingVisible?usage:null;}
 
     public long projectedMinutes() { return recordingVisible ? projectedMinutes : -1; }
     private long lastNotice=-1;
@@ -99,7 +86,7 @@ public final class MonitoringEngine {
     }
     private void publishRecording(boolean enabled) {
         recordingVisible=enabled;
-        if(!enabled){projectedMinutes=-1;times=null;}
+        if(!enabled){projectedMinutes=-1;usage=null;}
         if(recordingObserver!=null)recordingObserver.run();
     }
     public void attach(Consumer<BatterySnapshot> l) {
@@ -303,7 +290,7 @@ public final class MonitoringEngine {
                     store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
                             interactive,screenBoundary);
                     projectedMinutes = store.projectedMinutes();
-                    publishTimes();
+                    if(listener!=null)usage=store.dashboard();
                     screenBoundary = -1;
                     try { alerts.observe(s); updateNotification(s); } catch (RuntimeException e) { Log.w("IonMonitor","Notification unavailable",e); }
                     if (!interactive) store.checkpoint();

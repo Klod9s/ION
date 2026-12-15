@@ -21,9 +21,7 @@ final class SessionStore extends SQLiteOpenHelper {
     private String mode, activeUid;
     private DrainWindows windows;
     DrainWindows windows() { return windows; }
-    long onMinutes() { return analysis==null ? 0 : analysis.onMs/60000; }
-    long offMinutes() { return analysis==null ? 0 : analysis.offMs/60000; }
-    long sleepMinutes() { return analysis==null ? 0 : analysis.sleepMs/60000; }
+    DashboardUsage dashboard(){return analysis==null?null:new DashboardUsage(analysis.dashboard);}
     SessionStore(Context c) { super(c, "ion_sessions.db", null, VERSION); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");

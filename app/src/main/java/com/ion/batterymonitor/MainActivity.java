@@ -25,6 +25,7 @@ import com.ion.batterymonitor.monitoring.MonitoringEngine;
 import com.ion.batterymonitor.monitoring.SessionSummary;
 import com.ion.batterymonitor.monitoring.SessionEntry;
 import com.ion.batterymonitor.monitoring.HealthReport;
+import com.ion.batterymonitor.monitoring.DashboardUsage;
 import java.util.ArrayList;
 import java.util.List;
 import com.ion.batterymonitor.telemetry.BatterySnapshot;
@@ -45,9 +46,10 @@ public final class MainActivity extends Activity {
     private TextView sessionCount;
     private int historyGeneration;
     private long shownEta = -1;
-    private MonitoringEngine.ScreenTimes shownTimes;
-    private TextView onTime, offTime, sleepTime;
-    private LinearLayout screenRow;
+    private UsagePanel usagePanel;
+    private LinearLayout settingsCard;
+    private TextView average,averageLabel;
+    private double lastRate=Double.NaN;
     private TextView projection,percent,state,current,watts,voltage,temp,diagnostics;
     private Button unitButton;
     private MonitoringSwitch monitoring;
@@ -62,7 +64,7 @@ public final class MainActivity extends Activity {
     private final TextView[] tabs=new TextView[4];
     private final View[] indicators=new View[4];
     private int selectedTab;
-    private TextView counterValue, calibrationValue;
+    private TextView counterValue;
     private BatterySnapshot lastSnapshot, renderedSnapshot;
     private int renderedTab=-1;
     private CurrentCalibration.Unit selected=CurrentCalibration.Unit.AUTO;
@@ -179,13 +181,8 @@ public final class MainActivity extends Activity {
             chevron.setBounds(0,0,dp(18),dp(18));
             usageTitle.setCompoundDrawablesRelative(null,null,chevron,null);
         }
-        screenRow=new LinearLayout(this);
-        screenRow.setBaselineAligned(false);
-        onTime=timeCell("Screen on");
-        offTime=timeCell("Screen off");
-        sleepTime=timeCell("Deep sleep");
-        usage.addView(screenRow);
-        screenRow.setVisibility(View.GONE);
+        usagePanel=new UsagePanel(this);
+        content.addView(usagePanel);
         TextView live=text("Live",13,accent);
         live.setTypeface(null,Typeface.BOLD);
         live.setPadding(0,dp(16),0,dp(4));
@@ -194,32 +191,36 @@ public final class MainActivity extends Activity {
         currentGraph=new LiveGraph(this,muted,accent);
         currentGraph.metric(0);
         content.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(64)));
-        divider(content);
+        currentGraph.setBackground(MinimalStyle.solid(this,palette.surface,android.graphics.Color.BLACK,4));
+        average=reading("Average usage",true);
+        averageLabel=(TextView)((LinearLayout)average.getParent()).getChildAt(0);
         voltage=reading("Voltage",true);
         temp=reading("Temperature",true);
         counterValue=reading("Charge counter",true);
-        calibrationValue=reading("Calibration",true);
-        LinearLayout calibrationCard=(LinearLayout)calibrationValue.getParent();
-        calibrationCard.setId(R.id.ion_calibration);
-        calibrationCard.setMinimumHeight(dp(48));
-        calibrationCard.setBackground(MinimalStyle.ripple(this,null,6));
-        calibrationCard.setFocusable(true);
         content=body(3);
         tabHeader("SETTINGS");
-        LinearLayout appearance=panel("Appearance");
-        Button themeButton=button("");MinimalStyle.settingsAction(themeButton,R.drawable.nav_settings,false);
-        String[] themeNames={getString(R.string.theme_system),getString(R.string.theme_light),getString(R.string.theme_dark)};
-        themeButton.setText(getString(R.string.theme_current,themeNames[MinimalStyle.choice(this)]));
-        appearance.addView(themeButton);
-        themeButton.setOnClickListener(v->new MinimalStyle.Builder(this).setTitle(R.string.theme_title)
-                .setSingleChoiceItems(themeNames,MinimalStyle.choice(this),(d,i)->{
-                    d.dismiss();
-                    if(i==MinimalStyle.choice(this))return;
-                    getSharedPreferences(MinimalStyle.PREF,MODE_PRIVATE).edit().putInt(MinimalStyle.KEY,i).apply();
-                    recreate();
-                }).setNegativeButton(android.R.string.cancel,null).show());
-        LinearLayout diag=settingsGroup("Calibration",R.drawable.ic_action_tune,
-                "ION infers current units and polarity from battery readings. Override only if the device reports an incorrect unit.",calibrationCard);
+        settingsCard=panel("Color mode");
+        String[] choices={"System default","Light","Dark"};
+        for(int i=0;i<choices.length;i++){
+            final int choice=i;
+            boolean checked=i==MinimalStyle.choice(this);
+            Button option=button(choices[i]);
+            MinimalStyle.button(option,checked,false);
+            option.setSelected(checked);
+            option.setTextSize(14);
+            option.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
+            option.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            option.setPadding(dp(12),dp(9),dp(12),dp(9));
+            if(!checked)option.setBackground(MinimalStyle.ripple(this,null,6));
+            option.setOnClickListener(v->{
+                if(checked)return;
+                getSharedPreferences(MinimalStyle.PREF,MODE_PRIVATE).edit().putInt(MinimalStyle.KEY,choice).apply();
+                recreate();
+            });
+            settingsCard.addView(option);
+        }
+        LinearLayout diag=settingsGroup("Current unit",R.drawable.ic_action_tune,
+                "ION calibrates automatically. Override only if the current unit is incorrect.");
         diagnostics=text("Waiting for readings…",13,muted);
         diag.addView(diagnostics);
         unitButton=button("");styleSettingRow(unitButton,R.drawable.ic_action_tune,false);diag.addView(unitButton);updateUnitLabel();
@@ -265,10 +266,10 @@ public final class MainActivity extends Activity {
         Button alertsButton=button(getString(R.string.alerts_title));styleSettingRow(alertsButton,R.drawable.ic_action_bell,false);alertPanel.addView(alertsButton);
         alertsButton.setOnClickListener(v->editAlerts());
         if(BuildConfig.ADVANCED){
-            LinearLayout insights=panel("Advanced");
+            divider(settingsCard);
             Button open=button("Battery insights");
             styleSettingRow(open,R.drawable.nav_health,false);
-            insights.addView(open);
+            settingsCard.addView(open);
             open.setOnClickListener(v->startActivity(new Intent().setClassName(this,
                     getPackageName()+".InsightsActivity")));
         }
@@ -420,17 +421,6 @@ public final class MainActivity extends Activity {
         }
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putString("pin_uid",pinnedUid);super.onSaveInstanceState(state);}
-    private TextView timeCell(String label){
-        LinearLayout cell=new LinearLayout(this);
-        cell.setOrientation(LinearLayout.VERTICAL);
-        cell.setPadding(0,dp(8),dp(4),0);
-        TextView value=text("—",18,fg);
-        value.setTypeface(null,Typeface.BOLD);
-        cell.addView(value);
-        cell.addView(text(label,12,muted));
-        screenRow.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
-        return value;
-    }
     private LinearLayout metricRow(){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBaselineAligned(false);
@@ -478,8 +468,7 @@ public final class MainActivity extends Activity {
         monitoring.display(engine.isRecording());
         monitoring.setEnabled(true);
         if(!engine.isRecording()){
-            shownTimes=null;
-            screenRow.setVisibility(View.GONE);
+            renderUsage(null);
             shownEta=-1;
             projection.setVisibility(View.GONE);
         }
@@ -691,12 +680,8 @@ public final class MainActivity extends Activity {
         }
     }
     private LinearLayout settingsGroup(String title,int icon,String info){
-        return settingsGroup(title,icon,info,null);
-    }
-    private LinearLayout settingsGroup(String title,int icon,String info,View shortcut){
-        LinearLayout outer=new LinearLayout(this);outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackground(MinimalStyle.card(this));outer.setPadding(dp(14),dp(8),dp(14),dp(8));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);content.addView(outer,lp);
+        LinearLayout outer=settingsCard;
+        divider(outer);
         LinearLayout head=new LinearLayout(this);head.setGravity(android.view.Gravity.CENTER_VERTICAL);
         android.widget.ImageView image=new android.widget.ImageView(this);image.setImageResource(icon);image.setColorFilter(accent);
         head.addView(image,new LinearLayout.LayoutParams(dp(18),dp(18)));
@@ -716,11 +701,7 @@ public final class MainActivity extends Activity {
                 if(open&&lastSnapshot!=null)renderValues(lastSnapshot,false);
             }
         });
-        if(shortcut!=null)shortcut.setOnClickListener(v->{
-            showTab(3,true);
-            if(group.getVisibility()!=View.VISIBLE)toggle.performClick();
-            pages[3].post(()->pages[3].scrollTo(0,outer.getTop()));
-        });
+        if(icon==R.drawable.ic_action_tune)toggle.setId(R.id.ion_calibration);
         label.setOnClickListener(v->toggle.performClick());return group;
     }
     private void styleSettingRow(Button button,int icon,boolean destructive){
@@ -813,6 +794,15 @@ public final class MainActivity extends Activity {
         if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);
     }
     private static boolean same(double a,double b){return Double.doubleToLongBits(a)==Double.doubleToLongBits(b);}
+    private void renderUsage(DashboardUsage data){
+        usagePanel.update(data);
+        changedText(averageLabel,data!=null&&data.direction>0?"Average charge":"Average usage");
+        double rate=data==null?Double.NaN:data.rate();
+        if(!same(lastRate,rate)){
+            lastRate=rate;
+            changedText(average,ReadingFormat.levelRate(rate));
+        }
+    }
     private void renderValues(BatterySnapshot s,boolean addSample){
         if(addSample&&selectedTab==0)currentGraph.add(s);
         BatterySnapshot old=renderedTab==selectedTab&&addSample?renderedSnapshot:null;
@@ -828,21 +818,9 @@ public final class MainActivity extends Activity {
             return;
         }
         if(old==null||old.chargeUah!=s.chargeUah)changedText(counterValue,s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
-        if(old==null||!old.calibration.equals(s.calibration)){
-            changedText(calibrationValue,s.calibration.replace("Android default (unverified)","Unverified"));
-        }
         if(old==null||!same(old.percent,s.percent))changedText(percent,fmt(s.percent,"%.0f%%"));
         if(old==null||!old.status.equals(s.status))changedText(state,s.status);
-        MonitoringEngine.ScreenTimes times=engine.screenTimes();
-        if(times!=shownTimes){
-            shownTimes=times;
-            screenRow.setVisibility(times==null ? View.GONE : View.VISIBLE);
-            if(times!=null){
-                changedText(onTime,ReadingFormat.time(times.on*60000));
-                changedText(offTime,ReadingFormat.time(times.off*60000));
-                changedText(sleepTime,ReadingFormat.time(times.sleep*60000));
-            }
-        }
+        renderUsage(engine.dashboard());
         long eta=engine.projectedMinutes();
         if(old==null||eta!=shownEta||!old.status.equals(s.status)){
             shownEta=eta;
@@ -852,7 +830,7 @@ public final class MainActivity extends Activity {
         }
         if(old==null||!same(old.milliamps,s.milliamps))changedText(current,ReadingFormat.current(s.milliamps));
         if(old==null||!same(old.watts,s.watts))changedText(watts,ReadingFormat.power(s.watts));
-        if(old==null||!same(old.volts,s.volts))changedText(voltage,fmt(s.volts,"%.3f V"));
+        if(old==null||!same(old.volts,s.volts))changedText(voltage,fmt(s.volts*1000,"%,.0f mV"));
         if(old==null||!same(old.celsius,s.celsius))changedText(temp,fmt(s.celsius,"%.1f °C"));
 
     }

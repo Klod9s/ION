@@ -1,0 +1,52 @@
+package com.ion.batterymonitor.monitoring;
+
+/** Current session only. Proportional estimates never enter history, capacity or app attribution. */
+public final class DashboardUsage {
+    public static final int TOTAL=0, ON=1, OFF=2, AWAKE=3, SLEEP=4;
+    private final long[] duration=new long[5], covered=new long[5], levelTime=new long[5];
+    private final double[] charge=new double[5], change=new double[5];
+    public final int direction;
+
+    DashboardUsage(String status){direction=SessionMode.direction(status);}
+    DashboardUsage(DashboardUsage other){
+        direction=other.direction;
+        for(int i=0;i<duration.length;i++){
+            duration[i]=other.duration[i];covered[i]=other.covered[i];levelTime[i]=other.levelTime[i];
+            charge[i]=other.charge[i];change[i]=other.change[i];
+        }
+    }
+
+    void add(long dt,long on,long off,long uptime,double points,double mah){
+        if(dt<=0)return;
+        include(TOTAL,dt,dt,points,mah);
+        if(on<0||off<0||on+off!=dt)return;
+        include(ON,on,dt,points,mah);
+        include(OFF,off,dt,points,mah);
+        if(uptime<0||uptime>dt+5)return;
+        // Elapsed time includes suspend. Uptime excludes it. Bound suspend to screen-off time.
+        long sleep=Math.min(off,Math.max(0,dt-uptime));
+        include(AWAKE,off-sleep,dt,points,mah);
+        include(SLEEP,sleep,dt,points,mah);
+    }
+    private void include(int i,long ms,long dt,double points,double mah){
+        if(ms==0)return;
+        duration[i]+=ms;
+        if(direction==0)return;
+        if(Double.isFinite(points)){
+            levelTime[i]+=ms;
+            change[i]+=direction*points*ms/dt;
+        }
+        if(Double.isFinite(mah)){
+            covered[i]+=ms;
+            charge[i]+=mah*ms/dt;
+        }
+    }
+    public long duration(int i){return duration[i];}
+    public double mah(int i){return covered[i]>0&&covered[i]==duration[i]?charge[i]:Double.NaN;}
+    public double points(int i){return levelTime[i]>0&&levelTime[i]==duration[i]&&change[i]>=0?change[i]:Double.NaN;}
+    public double rate(){return duration[TOTAL]>=60000?points(TOTAL)*3600000/duration[TOTAL]:Double.NaN;}
+    public double sleepShare(){
+        return duration[OFF]>0&&duration[SLEEP]+duration[AWAKE]==duration[OFF]
+                ?100.0*duration[SLEEP]/duration[OFF]:Double.NaN;
+    }
+}
