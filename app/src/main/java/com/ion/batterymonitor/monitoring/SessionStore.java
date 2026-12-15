@@ -20,7 +20,12 @@ final class SessionStore extends SQLiteOpenHelper {
     private double startLevel, mah, wh;
     private BatterySnapshot previous;
     private BatteryAnalysis analysis;
-    private String mode;
+    private String mode, activeUid;
+    private DrainWindows windows;
+    DrainWindows windows() { return windows; }
+    long onMinutes() { return analysis==null ? 0 : analysis.onMs/60000; }
+    long offMinutes() { return analysis==null ? 0 : analysis.offMs/60000; }
+    long sleepMinutes() { return analysis==null ? 0 : analysis.sleepMs/60000; }
     SessionStore(Context c) { super(c, "ion_sessions.db", null, VERSION); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
@@ -58,7 +63,8 @@ final class SessionStore extends SQLiteOpenHelper {
             covered = 0; mah = wh = 0; analysis=new BatteryAnalysis(s,uptime,interactive);
             ContentValues v = values(s, "Recording");
             v.put("mode", mode); v.put("start_wall", startWall);
-            v.put("uid",java.util.UUID.randomUUID().toString().replace("-",""));
+            activeUid=java.util.UUID.randomUUID().toString().replace("-","");
+            v.put("uid",activeUid);
             putFinite(v,"start_level",startLevel); putCounter(v,"start_q",startQ);
             id = getWritableDatabase().insertOrThrow("sessions", null, v);
             return;
@@ -70,8 +76,15 @@ final class SessionStore extends SQLiteOpenHelper {
             covered=0;mah=wh=0;
         }
         covered += interval.durationMs; mah += interval.mah; wh += interval.wh;
+        long beforeOn = analysis.onCounterMs;
         analysis.add(previous,s,uptime,interactive,screenBoundary);
-        previous = s; lastWall = System.currentTimeMillis();
+        long now = System.currentTimeMillis();
+        if (interactive && screenBoundary == -1 && "Discharging".equals(mode)
+                && analysis.onCounterMs > beforeOn) {
+            if (windows == null) windows = new DrainWindows();
+            windows.add(activeUid,lastWall,now,s.elapsedMs-previous.elapsedMs,previous.chargeUah-s.chargeUah);
+        } else if (windows != null) windows.boundary();
+        previous = s; lastWall = now;
         if (s.elapsedMs - lastSaved >= 30000) checkpoint();
     }
     long projectedMinutes() {
@@ -86,6 +99,7 @@ final class SessionStore extends SQLiteOpenHelper {
     void finish(String reason) {
         if (id < 0) return;
         if(getWritableDatabase().update("sessions",values(previous,reason),"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
+        if (windows!=null) windows.boundary();
         id = -1; previous = null; analysis=null;
     }
     private ContentValues values(BatterySnapshot s, String state) {
@@ -170,23 +184,54 @@ final class SessionStore extends SQLiteOpenHelper {
     int restoreFrom(java.io.InputStream input) throws java.io.IOException,org.json.JSONException {
         return SessionArchive.restore(getWritableDatabase(),input);
     }
-    String drainSummary() {
+    BatteryUsage batteryUsage(double level,int design) {
+        // Do not checkpoint just to read a report. The live row is supplied from memory.
+        DrainSummary recent = new DrainSummary();
+        SessionSummary session = null;
         long now = System.currentTimeMillis(), day = 86_400_000L;
         DrainSummary today = new DrainSummary(), week = new DrainSummary();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT start_wall,duration_ms,start_level,end_level,on_ms,off_ms,on_counter_ms,"
-                + "off_counter_ms,on_mah,off_mah,awake_ms,sleep_ms FROM sessions "
+                + "off_counter_ms,on_mah,off_mah,awake_ms,sleep_ms,_id,uid,state,start_q,end_q FROM sessions "
                 + "WHERE mode='Discharging' AND state IN ('Completed','Stopped') "
-                + "AND start_wall >= ? AND end_wall BETWEEN start_wall AND ? "
-                + "AND duration_ms BETWEEN 1 AND 604800000 AND ABS(end_wall-start_wall-duration_ms)<60000",
-                new String[]{Long.toString(now-7*day), Long.toString(now)})) {
+                + "AND (start_wall >= ? OR _id=(SELECT _id FROM sessions WHERE mode='Discharging' "
+                + "AND state IN ('Completed','Stopped') AND duration_ms>0 AND ABS(end_wall-start_wall-duration_ms)<60000 "
+                + "AND end_wall BETWEEN start_wall AND ? ORDER BY start_wall DESC LIMIT 1)) "
+                + "AND end_wall BETWEEN start_wall AND ? "
+                + "AND duration_ms>0 AND ABS(end_wall-start_wall-duration_ms)<60000 ORDER BY start_wall DESC",
+                new String[]{Long.toString(now-7*day), Long.toString(now), Long.toString(now)})) {
             while (c.moveToNext()) {
+                if (session==null) {
+                    addDischarge(recent,c);
+                    session=new SessionSummary(c.getLong(12),"Discharging",c.getString(14),c.getLong(0),
+                            c.getLong(1),0,0,0,c.getString(13));
+                }
+                if(c.getLong(0)<now-7*day) continue;
                 addDischarge(week,c);
+                week.observeCapacity(c.getLong(1),number(c,2),number(c,3),number(c,15),number(c,16));
                 if (c.getLong(0) >= now-day) addDischarge(today,c);
             }
         }
-        return "LAST 24 HOURS\n"+today.describe()+"\n\nLAST 7 DAYS\n"+week.describe()
-                +"\n\nOnly finished discharge sessions fully inside each period are counted. Current uses the time covered by valid counter readings.";
+        if (id>=0 && "Discharging".equals(mode)) {
+            recent=new DrainSummary();
+            long duration=previous.elapsedMs-startElapsed;
+            addCurrent(recent,duration);
+            session=new SessionSummary(id,mode,"Recording",startWall,duration,covered,mah,wh,activeUid);
+            if (Math.abs(lastWall-startWall-duration)<60000) {
+                if (startWall>=now-day) addCurrent(today,duration);
+                if (startWall>=now-7*day) {
+                    addCurrent(week,duration);
+                    week.observeCapacity(duration,startLevel,previous.percent,startQ,previous.chargeUah);
+                }
+            }
+        }
+        return new BatteryUsage(recent,today,week,session,level,health(design));
+    }
+
+    private void addCurrent(DrainSummary summary,long duration) {
+        summary.add(duration,startLevel,previous.percent,analysis.onMs,analysis.offMs,
+                analysis.onCounterMs,analysis.offCounterMs,analysis.onMah,analysis.offMah,
+                analysis.awakeMs,analysis.sleepMs);
     }
 
     private static void addDischarge(DrainSummary summary, Cursor c) {

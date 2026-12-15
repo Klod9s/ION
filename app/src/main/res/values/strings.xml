@@ -7,7 +7,7 @@
     <string name="sensor_unavailable">Unavailable</string>
     <string name="charge_counter_value">%1$d µAh</string>
     <string name="battery_diagnostics">Raw current: %1$s\nCharge counter: %2$s\n%3$s\nNegative = discharging; positive = charging.</string>
-    <string name="usage_idle">Optional Usage Access. Read recent app activity only when requested; no per-app energy measurement.</string>
+    <string name="usage_idle">Read app time and recent device drain on request. No app history is saved.</string>
     <string name="usage_settings">Usage Access settings</string>
     <string name="usage_grant">Grant Usage Access</string>
     <string name="usage_refresh">Read last hour</string>

@@ -2,17 +2,13 @@ package com.ion.batterymonitor.monitoring;
 
 import android.app.AppOpsManager;
 import android.app.usage.UsageEvents;
+import android.app.usage.UsageEvents.Event;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.os.Build;
 import android.os.Process;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 
-/** Explicit user-requested, bounded local query. No polling, persistence or app energy attribution. */
+/** Explicit user-requested, bounded local query. No app polling or persisted package history. */
 public final class UsageHistory {
     private UsageHistory() {}
     public static boolean allowed(Context c) {
@@ -25,44 +21,47 @@ public final class UsageHistory {
                     == AppOpsManager.MODE_ALLOWED;
         } catch (RuntimeException e) { return false; }
     }
-    static String read(Context c, SessionSummary session) {
-        if (!allowed(c)) return "Usage Access not granted.";
+    static AppUsage read(Context c, SessionSummary session, boolean day, DrainWindows windows) {
+        if (!allowed(c)) return AppUsage.unavailable("Usage Access required");
         UsageStatsManager service=c.getSystemService(UsageStatsManager.class);
-        if(service==null) return "Usage events unavailable.";
+        if (service==null) return AppUsage.unavailable("App events unavailable");
         long now=System.currentTimeMillis();
-        long end=now, start=end-3600000L;
-        String window="Last hour";
-        if(session!=null) {
-            if(session.duration<=0 || session.start<0 || session.start>now
-                    || session.duration>now-session.start) return "Session time unavailable on this device.";
+        long end=now, start=end-(day ? 86400000L : 3600000L);
+        String window=day ? "Last 24 hours" : "Last hour";
+        if (session!=null) {
+            if (session.duration<=0 || session.start<0 || session.start>now
+                    || session.duration>now-session.start)
+                return AppUsage.unavailable("Session time unavailable on this device");
             end=session.start+session.duration;
-            start=Math.max(session.start,end-86_400_000L);
-            window=start==session.start?"Session time":"Last 24 hours of session";
+            start=Math.max(session.start,end-86400000L);
+            window=start==session.start ? "This session" : "Last 24 hours of session";
         }
-        UsageEvents events=service.queryEvents(start,end);
-        if(events==null) return "Usage events unavailable.";
+        // Seed already-running activities and services, clipping all totals at start.
+        long from=Math.max(0,start-3600000L);
+        UsageEvents events;
+        if (Build.VERSION.SDK_INT>=35) {
+            try {
+                events=service.queryEvents(new android.app.usage.UsageEventsQuery.Builder(from,end)
+                        .setEventTypes(Event.ACTIVITY_RESUMED,Event.ACTIVITY_PAUSED,
+                                Event.SCREEN_INTERACTIVE,Event.SCREEN_NON_INTERACTIVE,
+                                Event.FOREGROUND_SERVICE_START,Event.FOREGROUND_SERVICE_STOP,
+                                Event.ACTIVITY_STOPPED,Event.DEVICE_SHUTDOWN,Event.DEVICE_STARTUP).build());
+            } catch (IllegalArgumentException | UnsupportedOperationException unsupported) {
+                events=service.queryEvents(from,end);
+            }
+        } else events=service.queryEvents(from,end);
+        if (events==null) return AppUsage.unavailable("App events unavailable");
         UsageEvents.Event e=new UsageEvents.Event();
-        UsageTimeline timeline=new UsageTimeline(start,end,Build.VERSION.SDK_INT>=28);
+        UsageTimeline timeline=new UsageTimeline(start,end,Build.VERSION.SDK_INT>=28,
+                windows==null ? null : windows.new Cursor(session==null ? null : session.uid));
         int count=0;
         while(events.hasNextEvent() && count<20000) {
             if(!events.getNextEvent(e)) break;
             count++;
-            timeline.event(e.getTimeStamp(), e.getEventType(),e.getPackageName(),e.getClassName());
+            timeline.event(e.getTimeStamp(),e.getEventType(),e.getPackageName(),e.getClassName());
         }
-        if(events.hasNextEvent()) return "Too many usage events; history not shown.";
-        if(!allowed(c)) return "Usage Access revoked.";
-        Map<String,Long> totals=timeline.totals();
-        List<Map.Entry<String,Long>> rows=new ArrayList<>(totals.entrySet());
-        rows.sort((a,b)->Long.compare(b.getValue(),a.getValue()));
-        if(rows.isEmpty()) return "No observed foreground intervals for this time on this device.";
-        StringBuilder out=new StringBuilder(window).append(" · this device only");
-        if(Build.VERSION.SDK_INT<28) out.append("\nScreen state unavailable on this Android version.");
-        for(int i=0;i<Math.min(15,rows.size());i++){
-            Map.Entry<String,Long> row=rows.get(i);
-            out.append('\n').append(row.getKey()).append(" · ")
-                    .append(String.format(Locale.getDefault(),"%.1f min",row.getValue()/60000.0));
-        }
-        out.append("\nNot per-app battery consumption. Overlapping activities may count separately.");
-        return out.toString();
+        if (events.hasNextEvent()) return AppUsage.unavailable("Too many events. Try a shorter session.");
+        if (!allowed(c)) return AppUsage.unavailable("Usage Access revoked");
+        return timeline.finish(window,Build.VERSION.SDK_INT>=29);
     }
 }

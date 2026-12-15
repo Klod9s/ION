@@ -4,7 +4,7 @@ import com.ion.batterymonitor.telemetry.BatterySnapshot;
 import com.ion.batterymonitor.telemetry.CurrentCalibration;
 import java.util.Arrays;
 
-/** Pure accounting. Screen transition intervals are unknown, not assigned to either state. */
+/** Pure accounting. Only a single observed screen boundary can split an interval. */
 final class BatteryAnalysis {
     static final long MAX_COUNTER_GAP = 15 * 60 * 1000L;
     long onMs, offMs, onCounterMs, offCounterMs, sleepMs, awakeMs;
@@ -57,7 +57,12 @@ final class BatteryAnalysis {
                 && Math.abs((double)delta) <= 30000.0 * dt / 3600.0 + 5000
                 && flow != 0 && (flow > 0 ? delta >= 0 : delta <= 0);
         if (!valid) counterReliable = false;
-        if (valid && (sameScreen || (split && boundaryMs == b.elapsedMs))) {
+        // An uninterrupted screen-off discharge can have hours between level broadcasts.
+        // Use gauge endpoints for that state only. Keep the tighter health and power guards.
+        boolean idleEndpoints = sameScreen && !interactive && flow<0 && dt>MAX_COUNTER_GAP
+                && dt<=12*3600000L && delta!=Long.MIN_VALUE && delta<=0
+                && -delta<=30000.0*dt/3600+5000;
+        if (idleEndpoints || (valid && (sameScreen || (split && boundaryMs == b.elapsedMs)))) {
             double mah = Math.abs(delta) / 1000.0;
             if (lastInteractive) { onMah += mah; onCounterMs += dt; }
             else { offMah += mah; offCounterMs += dt; }

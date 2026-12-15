@@ -88,6 +88,8 @@ public final class SessionAnalysisActivity extends Activity {
         LinearLayout screen=card("SCREEN ACTIVITY");
         row(screen,"Screen on",minutes(e.onMs));row(screen,"Screen off",minutes(e.offMs));
         row(screen,"Unassigned",minutes(Double.isFinite(e.onMs+e.offMs)?Math.max(0,e.summary.duration-e.onMs-e.offMs):Double.NaN));
+        row(screen,"Screen-on charge",fmt(e.onCovered>0?e.onMah:Double.NaN,"%.1f mAh"));
+        row(screen,"Screen-off charge",fmt(e.offCovered>0?e.offMah:Double.NaN,"%.1f mAh"));
         row(screen,"On counter rate",rate(e.onMah,e.onCovered));row(screen,"On counter coverage",minutes(e.onCovered));
         row(screen,"Off counter rate",rate(e.offMah,e.offCovered));row(screen,"Off counter coverage",minutes(e.offCovered));
         LinearLayout sleep=card("SLEEP / AWAKE");
@@ -98,7 +100,7 @@ public final class SessionAnalysisActivity extends Activity {
             bar.setMax(100);bar.setProgress((int)Math.round(Math.max(0,Math.min(1,share))*100));sleep.addView(bar);}
         if(Double.isFinite(e.capacity))row(card("CAPACITY ESTIMATE"),"Gauge estimate",fmt(e.capacity,"%.0f mAh"));
         LinearLayout activity=card("APP ACTIVITY");
-        TextView usage=text("Show foreground time on this device during the session, up to 24 hours. Requires Usage Access. App time does not measure energy use.",13,palette.muted,false);
+        TextView usage=text("View screen-on app time, screen-off services and available device drain for this session. Uses this phone’s Usage Access history.",13,palette.muted,false);
         activity.addView(usage);
         Button read=new Button(this);
         read.setText(UsageHistory.allowed(this)?"Show app activity":"Open Usage Access");
@@ -110,13 +112,7 @@ public final class SessionAnalysisActivity extends Activity {
                 catch(RuntimeException unavailable){usage.setText(R.string.usage_unavailable);}
                 return;
             }
-            int ticket=generation;
-            read.setEnabled(false);
-            MonitoringEngine.get(this).usageHistory(e.summary,result->{
-                if(ticket!=generation||isFinishing()||isDestroyed())return;
-                read.setEnabled(true);
-                usage.setText(UsageHistory.allowed(this)?result:"Usage Access revoked.");
-            });
+            BatteryUsageActivity.openApps(this,e.summary,false);
         });
         LinearLayout raw=card("MEASUREMENT DETAILS");
         TextView details=text(e.detail,13,palette.muted,false);details.setVisibility(View.GONE);

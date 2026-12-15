@@ -43,6 +43,9 @@ public final class MainActivity extends Activity {
     private TextView sessionCount;
     private int historyGeneration;
     private long shownEta = -1;
+    private MonitoringEngine.ScreenTimes shownTimes;
+    private TextView onTime, offTime, sleepTime;
+    private LinearLayout screenRow;
     private TextView projection,percent,state,current,watts,voltage,temp,diagnostics;
     private Button unitButton,recordButton;
     private TextView usageText,healthText,cycleText,retentionValue,capacityEstimate,designValue,confidenceValue,rangeValue;
@@ -50,7 +53,7 @@ public final class MainActivity extends Activity {
     private String pinnedUid;
     private List<SessionEntry> displayedSessions=java.util.Collections.emptyList();
     private Button usageButton;
-    private int usageGeneration, healthGeneration, designMah;
+    private int healthGeneration, designMah;
     private LiveGraph currentGraph;
     private final ScrollView[] pages=new ScrollView[4];
     private final Button[] tabs=new Button[4];
@@ -119,6 +122,25 @@ public final class MainActivity extends Activity {
         projection.setVisibility(View.GONE);
         hero.addView(projection);
         recordButton=button("Start monitoring");MinimalStyle.button(recordButton,true,false);hero.addView(recordButton);recordButton.setOnClickListener(v->toggleRecording());
+        LinearLayout usage=panel("Battery usage");
+        usage.setFocusable(true);
+        usage.setBackground(MinimalStyle.ripple(this,MinimalStyle.card(this),6));
+        usage.setOnClickListener(v->startActivity(new Intent(this,BatteryUsageActivity.class)));
+        TextView usageTitle=(TextView)usage.getChildAt(0);
+        android.graphics.drawable.Drawable chevron=getDrawable(R.drawable.ic_usage_open);
+        if(chevron!=null){
+            chevron=chevron.mutate();
+            chevron.setTint(muted);
+            chevron.setBounds(0,0,dp(18),dp(18));
+            usageTitle.setCompoundDrawablesRelative(null,null,chevron,null);
+        }
+        screenRow=new LinearLayout(this);
+        screenRow.setBaselineAligned(false);
+        onTime=timeCell("Screen on");
+        offTime=timeCell("Screen off");
+        sleepTime=timeCell("Deep sleep");
+        usage.addView(screenRow);
+        screenRow.setVisibility(View.GONE);
         LinearLayout chart=panel("Current · last 60 seconds");
         current=text("—",28,fg);chart.addView(current);
         currentGraph=new LiveGraph(this,muted,accent);currentGraph.metric(0);
@@ -154,7 +176,7 @@ public final class MainActivity extends Activity {
             new MinimalStyle.Builder(this).setTitle("Current unit").setSingleChoiceItems(new String[]{"Automatic","Microamps (µA)","Milliamps (mA)"},selected.ordinal(),(d,i)->{selected=units[i];engine.setUnit(selected);updateUnitLabel();d.dismiss();}).setNegativeButton("Cancel",null).show();
         });
         Button reset=button("Reset calibration");styleSettingRow(reset,R.drawable.ic_action_refresh,true);diag.addView(reset);reset.setOnClickListener(v->new MinimalStyle.Builder(this).destructive().setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset",(d,w)->{selected=CurrentCalibration.Unit.AUTO;engine.resetCalibration();updateUnitLabel();}).setNegativeButton("Cancel",null).show());
-        LinearLayout apps=settingsGroup("App activity",R.drawable.nav_monitor,"Optional Usage Access reads recent app activity only on request. It does not measure per-app energy.");
+        LinearLayout apps=settingsGroup("App activity",R.drawable.nav_monitor,"Usage Access lets ION match app events with recent device drain on request. No package history is saved.");
         usageText=text(getString(R.string.usage_idle),13,muted);apps.addView(usageText);
         usageButton=button(getString(R.string.usage_settings));styleSettingRow(usageButton,R.drawable.nav_monitor,false);apps.addView(usageButton);
         usageButton.setOnClickListener(v->readUsage());
@@ -237,11 +259,7 @@ public final class MainActivity extends Activity {
             else if(index==3)new MinimalStyle.Builder(this).setMessage(R.string.archive_restore_confirm)
                     .setPositiveButton(android.R.string.ok,(e,w)->pickArchive(RESTORE_JSON))
                     .setNegativeButton(android.R.string.cancel,null).show();
-            else if(index==4)engine.drainSummary(report->{
-                if(active && selectedTab==1 && !isFinishing() && !isDestroyed())
-                    new MinimalStyle.Builder(this).setTitle("Discharge summary").setMessage(report)
-                            .setPositiveButton(android.R.string.ok,null).show();
-            });
+            else if(index==4)startActivity(new Intent(this,BatteryUsageActivity.class));
             else chooseDelete();
         });
     }
@@ -313,6 +331,17 @@ public final class MainActivity extends Activity {
         if(refresh&&active){if(index==1)refreshHistory();else if(index==2)refreshHealth();else if(index==3)refreshUsageAccess();}
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putString("pin_uid",pinnedUid);super.onSaveInstanceState(state);}
+    private TextView timeCell(String label){
+        LinearLayout cell=new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(0,dp(8),dp(4),0);
+        TextView value=text("—",18,fg);
+        value.setTypeface(null,Typeface.BOLD);
+        cell.addView(value);
+        cell.addView(text(label,12,muted));
+        screenRow.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
+        return value;
+    }
     private LinearLayout metricRow(){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBaselineAligned(false);
@@ -368,7 +397,7 @@ public final class MainActivity extends Activity {
         catch(RuntimeException e){starting=false;recordButton.setEnabled(true);new MinimalStyle.Builder(this).setMessage("Unable to start monitoring.").setPositiveButton("OK",null).show();}
     }
     @Override protected void onResume(){super.onResume();active=true;engine.attach(observer);if(selectedTab==1)refreshHistory();else if(selectedTab==2)refreshHealth();refreshUsageAccess();if(startAfterPermission){startAfterPermission=false;startMonitoring();}if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}}
-    @Override protected void onPause(){active=false;usageGeneration++;healthGeneration++;historyGeneration++;usageText.setText(R.string.usage_idle);engine.detach(observer);super.onPause();}
+    @Override protected void onPause(){active=false;healthGeneration++;historyGeneration++;usageText.setText(R.string.usage_idle);engine.detach(observer);super.onPause();}
     private void confirmTileStart(){
         new MinimalStyle.Builder(this).setTitle(R.string.tile_confirm_title).setMessage(R.string.tile_confirm_message)
                 .setPositiveButton(R.string.tile_start,(d,w)->{if(!engine.isRecording())toggleRecording();})
@@ -462,15 +491,7 @@ public final class MainActivity extends Activity {
     }
     private void readUsage() {
         if (!UsageHistory.allowed(this)) { openUsageSettings(); return; }
-        int generation=++usageGeneration;
-        usageText.setText(R.string.analysis_loading);
-        engine.usageHistory(result->{
-            if(active&&generation==usageGeneration){
-                if(UsageHistory.allowed(this))usageText.setText(result);
-                else usageText.setText(R.string.usage_idle);
-                refreshUsageAccess();
-            }
-        });
+        BatteryUsageActivity.openApps(this,null,false);
     }
     private void editDesignCapacity() {
         EditText input=new EditText(this);MinimalStyle.input(input);
@@ -641,6 +662,16 @@ public final class MainActivity extends Activity {
         if(old==null||!same(old.percent,s.percent))changedText(percent,fmt(s.percent,"%.0f%%"));
         if(old==null||!old.status.equals(s.status))changedText(state,s.status);
         boolean recording=engine.isRecording();
+        MonitoringEngine.ScreenTimes times=engine.screenTimes();
+        if(times!=shownTimes){
+            shownTimes=times;
+            screenRow.setVisibility(times==null ? View.GONE : View.VISIBLE);
+            if(times!=null){
+                changedText(onTime,BatteryUsageActivity.time(times.on*60000));
+                changedText(offTime,BatteryUsageActivity.time(times.off*60000));
+                changedText(sleepTime,BatteryUsageActivity.time(times.sleep*60000));
+            }
+        }
         long eta=engine.projectedMinutes();
         if(old==null||eta!=shownEta||!old.status.equals(s.status)){
             shownEta=eta;

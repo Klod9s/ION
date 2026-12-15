@@ -5,41 +5,95 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Platform event values 1/2 are resume/pause on all supported SDKs.
- * Count only closed intervals; never assume a foreground package before the first event. */
+/** Ordered UsageEvents, clipped to a requested window. Pre-window events only seed state. */
 final class UsageTimeline {
+    private static final int RESUME=1, PAUSE=2, ON=15, OFF=16, SERVICE_START=19,
+            SERVICE_STOP=20, STOP=23, SHUTDOWN=26, STARTUP=27;
     private final long start,end;
     private final boolean screenEvents;
+    private final DrainWindows.Cursor measurements;
+    private final Map<String,Set<String>> active=new HashMap<>(), services=new HashMap<>();
+    private final Map<String,AppUsage.Row> rows=new HashMap<>();
     private boolean screenKnown,interactive;
-    private long previous;
-    private final Map<String,Set<String>> active=new HashMap<>();
-    private final Map<String,Long> totals=new HashMap<>();
+    private long previous=Long.MIN_VALUE, on, off, exclusiveSince;
+    private String exclusive;
+
     UsageTimeline(long start,long end,boolean screenEvents) {
-        this.start=start;this.end=end;this.screenEvents=screenEvents;previous=start;
+        this(start,end,screenEvents,null);
     }
-    void event(long at,int type,String pkg,String cls) {
-        if(at<start||at>end||at<previous)return;
-        if(type!=1&&type!=2&&type!=15&&type!=16&&type!=23&&type!=26&&type!=27)return;
-        if(!screenEvents || (screenKnown&&interactive)) {
-            long dt=at-previous;
-            if(dt>0)for(String p:active.keySet())totals.merge(p,dt,Long::sum);
+    UsageTimeline(long start,long end,boolean screenEvents, DrainWindows.Cursor measurements) {
+        this.start=start; this.end=end; this.screenEvents=screenEvents;
+        this.measurements=measurements;
+    }
+
+    private AppUsage.Row row(String pkg) { return rows.computeIfAbsent(pkg,AppUsage.Row::new); }
+
+    private void advance(long at) {
+        long dt=at-Math.max(previous,start);
+        if (dt>0) {
+            if (screenKnown) {
+                if (interactive) on+=dt;
+                else off+=dt;
+            }
+            if (!screenEvents || (screenKnown && interactive)) {
+                for (String pkg:active.keySet()) row(pkg).onMs+=dt;
+            } else if (screenKnown) {
+                for (String pkg:services.keySet()) row(pkg).serviceOffMs+=dt;
+            }
         }
         previous=at;
-        // Screen-off and shutdown/startup invalidate the active set.
-        if(type==15||type==16){screenKnown=true;interactive=type==15;if(!interactive)active.clear();return;}
-        if(type==26||type==27){active.clear();screenKnown=false;return;}
-        if(pkg==null||pkg.isEmpty())return;
-        String key=cls==null?"":cls;
-        if(type==1){
-            // Resume is evidence of interaction if no screen event was observed yet.
-            // Do not override an explicit non-interactive event.
-            if(screenEvents&&!screenKnown){screenKnown=true;interactive=true;}
-            if(!screenEvents||interactive)active.computeIfAbsent(pkg,p->new HashSet<>()).add(key);
-        }else{
-            // ACTIVITY_STOPPED is a fallback if the corresponding pause was missing.
-            Set<String> set=active.get(pkg);
-            if(set!=null){set.remove(key);if(set.isEmpty())active.remove(pkg);}
+    }
+
+    private void changeExclusive(String pkg,long at) {
+        if (measurements==null || java.util.Objects.equals(exclusive,pkg)) return;
+        if (exclusive!=null && at>exclusiveSince)
+            measurements.assign(exclusiveSince,at,row(exclusive));
+        exclusive=pkg;
+        exclusiveSince=Math.max(start,at);
+    }
+
+    void event(long at,int type,String pkg,String cls) {
+        if (at>end || at<previous) return;
+        if (type!=RESUME && type!=PAUSE && type!=ON && type!=OFF && type!=STOP && type!=SERVICE_START
+                && type!=SERVICE_STOP && type!=SHUTDOWN && type!=STARTUP) return;
+        advance(at);
+        if (type==SHUTDOWN || type==STARTUP) {
+            active.clear(); services.clear(); screenKnown=false;
+        } else if (type==ON || type==OFF) {
+            screenKnown=true; interactive=type==ON;
+            if (!interactive) active.clear();
+        } else if (pkg!=null && !pkg.isEmpty()) {
+            String key=cls==null?"":cls;
+            if (type==SERVICE_START || type==SERVICE_STOP) {
+                update(services,pkg,key,type==SERVICE_START);
+            } else if (type==RESUME) {
+                if (screenEvents && !screenKnown) { screenKnown=true; interactive=true; }
+                if (!screenEvents || interactive) update(active,pkg,key,true);
+            } else update(active,pkg,key,false);
+        }
+        changeExclusive(active.size()==1 ? active.keySet().iterator().next() : null,at);
+    }
+
+    private static void update(Map<String,Set<String>> set,String pkg,String key,boolean adding) {
+        if (adding) set.computeIfAbsent(pkg,p->new HashSet<>()).add(key);
+        else {
+            Set<String> entries=set.get(pkg);
+            if (entries!=null) {
+                entries.remove(key);
+                if (entries.isEmpty()) set.remove(pkg);
+            }
         }
     }
-    Map<String,Long> totals(){return new HashMap<>(totals);}
+
+    AppUsage finish(String label, boolean serviceEvents) {
+        advance(end);
+        changeExclusive(null,end);
+        return new AppUsage(label,rows,on,off,end-start,screenEvents,serviceEvents);
+    }
+
+    Map<String,Long> totals() {
+        Map<String,Long> values=new HashMap<>();
+        for (AppUsage.Row row:rows.values()) if (row.onMs>0) values.put(row.packageName,row.onMs);
+        return values;
+    }
 }

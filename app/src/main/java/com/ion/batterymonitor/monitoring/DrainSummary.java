@@ -1,12 +1,26 @@
 package com.ion.batterymonitor.monitoring;
 
-import java.util.Locale;
-
 /** Aggregates only recorded discharge. Missing data never counts as measured zero. */
-final class DrainSummary {
-    private int count;
-    private long duration, levelMs, on, off, onCovered, offCovered, awake, sleep;
-    private double drop, onMah, offMah;
+public final class DrainSummary {
+    int count;
+    long duration, levelMs, on, off, onCovered, offCovered, awake, sleep;
+    double drop, onMah, offMah;
+    private double capacityPoints, capacityCharge;
+
+    // Fallback for runtime only. Never contribute discharge endpoints to Health.
+    void observeCapacity(long durationMs,double start,double end,double startQ,double endQ) {
+        double points=start-end, charge=(startQ-endQ)/1000.0;
+        if (durationMs<1800000 || !(points>=10 && start<=100 && end>=0)
+                || !(endQ>0 && startQ<=100000000 && charge>0)) return;
+        double estimate=100*charge/points;
+        if (estimate<500 || estimate>30000) return;
+        capacityPoints+=points;
+        capacityCharge+=charge;
+    }
+
+    double dischargeCapacity() {
+        return capacityPoints>=20 ? 100*capacityCharge/capacityPoints : Double.NaN;
+    }
 
     void add(long ms, double start, double end, long onMs, long offMs, long onCounterMs,
              long offCounterMs, double onCharge, double offCharge, long awakeMs, long sleepMs) {
@@ -35,29 +49,19 @@ final class DrainSummary {
         }
     }
 
-    double levelRate() { return levelMs > 0 ? drop * 3600000 / levelMs : Double.NaN; }
-    double screenRate(boolean interactive) {
+    public double levelRate() { return levelMs > 0 ? drop * 3600000 / levelMs : Double.NaN; }
+    public double screenRate(boolean interactive) {
         long covered = interactive ? onCovered : offCovered;
         return covered > 0 ? (interactive ? onMah : offMah) * 3600000 / covered : Double.NaN;
     }
-    private static String time(long ms) {
-        return String.format(Locale.getDefault(), "%d h %02d min",ms/3600000,ms/60000%60);
+    public int count() { return count; }
+    public long duration() { return duration; }
+    public long screen(boolean interactive) { return interactive ? on : off; }
+    public long covered(boolean interactive) { return interactive ? onCovered : offCovered; }
+    public double charge(boolean interactive) {
+        return covered(interactive)>0 ? (interactive ? onMah : offMah) : Double.NaN;
     }
-    private String screen(boolean interactive) {
-        if (on + off == 0) return "—";
-        long covered = interactive ? onCovered : offCovered;
-        return time(interactive ? on : off) + (covered > 0
-                ? String.format(Locale.getDefault(), " · %.1f mA over %s",screenRate(interactive),time(covered))
-                : " · rate unavailable");
-    }
-    String describe() {
-        if (count == 0) return "No finished discharge sessions fully inside this period.";
-        StringBuilder out = new StringBuilder(count + " discharge sessions · " + time(duration));
-        if (levelMs > 0) out.append(String.format(Locale.getDefault(),
-                "\n%.1f points used · %.2f%%/h over %s", drop,levelRate(),time(levelMs)));
-        out.append("\nScreen on   ").append(screen(true)).append("\nScreen off   ").append(screen(false));
-        if (awake + sleep > 0) out.append(String.format(Locale.getDefault(),
-                "\nDeep sleep   %s · %.0f%% of tracked time",time(sleep),100.0*sleep/(awake+sleep)));
-        return out.toString();
-    }
+    public long sleep() { return awake+sleep>0 ? sleep : -1; }
+    public double sleepPercent() { return awake+sleep>0 ? 100.0*sleep/(awake+sleep) : Double.NaN; }
+    public double points() { return levelMs>0 ? drop : Double.NaN; }
 }

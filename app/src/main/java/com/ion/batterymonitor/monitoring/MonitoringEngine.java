@@ -37,6 +37,21 @@ public final class MonitoringEngine {
     private boolean intervalValid;
     private long screenBoundary = -1;
     private volatile long projectedMinutes = -1;
+    // Updated by existing samples. Only publish changed minute totals while a UI is attached.
+    public static final class ScreenTimes {
+        public final long on, off, sleep;
+        ScreenTimes(long on,long off,long sleep) { this.on=on; this.off=off; this.sleep=sleep; }
+    }
+    private volatile ScreenTimes times;
+    public ScreenTimes screenTimes() { return recordingVisible ? times : null; }
+
+    private void publishTimes() {
+        if (listener==null) return;
+        long on=store.onMinutes(), off=store.offMinutes(), sleep=store.sleepMinutes();
+        ScreenTimes old=times;
+        if (old==null || on!=old.on || off!=old.off || sleep!=old.sleep)
+            times=new ScreenTimes(on,off,sleep);
+    }
 
     public long projectedMinutes() { return recordingVisible ? projectedMinutes : -1; }
     private long lastNotice=-1;
@@ -82,7 +97,7 @@ public final class MonitoringEngine {
     }
     public void setRecording(boolean enabled) {
         recordingVisible = enabled;
-        if (!enabled) projectedMinutes = -1;
+        if (!enabled) { projectedMinutes = -1; times = null; }
         final long generation=++recordingGeneration;
         worker.execute(() -> {
             activeGeneration=generation;
@@ -149,26 +164,33 @@ public final class MonitoringEngine {
             main.post(() -> callback.accept(result));
         });
     }
-    public void drainSummary(Consumer<String> callback) {
+    public void batteryUsage(Consumer<BatteryUsage> callback) {
         worker.execute(() -> {
             try {
                 ensureStore();
-                String report = store.drainSummary();
+                int design = context.getSharedPreferences("ui",Context.MODE_PRIVATE).getInt("design_mah",0);
+                double level = latest==null ? Double.NaN : latest.percent;
+                if (latest==null || android.os.SystemClock.elapsedRealtime()-latest.elapsedMs>30000) {
+                    android.os.BatteryManager manager=context.getSystemService(android.os.BatteryManager.class);
+                    try {
+                        int current=manager==null ? -1 : manager.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                        level=current>=0 && current<=100 ? current : Double.NaN;
+                    } catch (RuntimeException unavailable) { level=Double.NaN; }
+                }
+                BatteryUsage report = store.batteryUsage(level,design);
                 main.post(() -> callback.accept(report));
             } catch (RuntimeException e) {
-                main.post(() -> callback.accept("Discharge summary unavailable."));
+                Log.w("IonMonitor","Battery usage unavailable",e);
+                main.post(() -> callback.accept(null));
             }
         });
     }
-    public void usageHistory(Consumer<String> callback) {
-        usageHistory(null, callback);
-    }
-    public void usageHistory(SessionSummary session, Consumer<String> callback) {
+    public void appUsage(SessionSummary session, boolean day, Consumer<AppUsage> callback) {
         worker.execute(() -> {
-            String result;
-            try { result = UsageHistory.read(context, session); }
-            catch (RuntimeException e) { result = "Usage events unavailable."; }
-            final String value=result;
+            AppUsage result;
+            try { result = UsageHistory.read(context,session,day,store==null ? null : store.windows()); }
+            catch (RuntimeException e) { result = AppUsage.unavailable("Usage events unavailable"); }
+            final AppUsage value=result;
             main.post(() -> callback.accept(value));
         });
     }
@@ -261,6 +283,7 @@ public final class MonitoringEngine {
                     store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
                             interactive,screenBoundary);
                     projectedMinutes = store.projectedMinutes();
+                    publishTimes();
                     screenBoundary = -1;
                     try { alerts.observe(s); updateNotification(s); } catch (RuntimeException e) { Log.w("IonMonitor","Notification unavailable",e); }
                     if (!interactive) store.checkpoint();
