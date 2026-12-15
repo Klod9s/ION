@@ -87,7 +87,10 @@ final class RootStatsPanel extends LinearLayout {
             if(r.since>0)values.addView(text("System window: "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(r.since)),false));
             else values.addView(text("System window unavailable",false));
             if(kind==APPS){
-                for(String uid:BatteryReport.ranked(r.apps)){row(r.label(uid),format(r.apps.get(uid),"%.2f mAh"),true);count++;}
+                boolean percent=DrainDisplay.percent(getContext());
+                values.addView(new ChoiceStrip(getContext(),new String[]{"mAh","%"},percent?1:0,i->{DrainDisplay.setPercent(getContext(),i==1);display(result);}));
+                if(percent)values.addView(text("% of system-estimated drain",false));
+                for(String uid:BatteryReport.ranked(r.apps)){row(r.label(uid),DrainDisplay.format(r.apps.get(uid),r.totalMah,percent),true);count++;}
             }else{
                 if(Double.isFinite(r.totalMah)){row("Estimated drain",format(r.totalMah,"%.1f mAh"),false);count++;}
                 if(Double.isFinite(r.batteryMs)){row("On battery",ReadingFormat.time(r.batteryMs),false);count++;}
