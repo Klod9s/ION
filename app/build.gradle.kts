@@ -32,6 +32,8 @@ dependencies {
         implementation("dev.rikka.shizuku:api:13.1.5")
         implementation("dev.rikka.shizuku:provider:13.1.5")
         implementation("androidx.annotation:annotation:1.9.1")
+        // Retain the existing transitive version for AndroidX in the optional build.
+        constraints { implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10") }
         implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
         implementation("org.conscrypt:conscrypt-android:2.5.3")
         implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
