@@ -155,7 +155,7 @@ final class SessionStore extends SQLiteOpenHelper {
         ContentValues v = new ContentValues();
         long duration=Math.max(0,Math.max(s.elapsedMs,closingElapsed)-startElapsed);
         v.put("end_wall",lastWall); v.put("duration_ms",duration);
-        putFinite(v,"end_level",s.percent); putCounter(v,"end_q",s.chargeUah);
+        putFinite(v,"end_level",s.percent); putCounter(v,"end_q",analysis.endpointReliable?s.chargeUah:CurrentCalibration.MISSING);
         v.put("covered_ms",covered); v.put("mah",mah); v.put("wh",wh); v.put("state",state);
         v.put("on_ms",analysis.onMs); v.put("off_ms",analysis.offMs);
         v.put("sleep_ms",analysis.sleepMs); v.put("awake_ms",analysis.awakeMs);
@@ -245,7 +245,7 @@ final class SessionStore extends SQLiteOpenHelper {
                 if (startWall>=now-day) addCurrent(today,duration);
                 if (startWall>=now-7*day) {
                     addCurrent(week,duration);
-                    week.observeCapacity(duration,startLevel,previous.percent,startQ,previous.chargeUah);
+                    if(analysis.endpointReliable)week.observeCapacity(duration,startLevel,previous.percent,startQ,previous.chargeUah);
                 }
             }
         }
