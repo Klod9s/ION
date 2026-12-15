@@ -48,7 +48,7 @@ final class RootSnapshots {
     }
     private static void next(){
         if(running!=null)return;
-        while(!queue.isEmpty()){
+        while(running==null&&!queue.isEmpty()){
             Request request=queue.remove();
             if(request.epoch!=epoch||!AccessMode.root(request.app)){
                 deliver(request,new Result(null,0,"Access mode changed."));continue;
@@ -71,11 +71,11 @@ final class RootSnapshots {
             if(!request.hardwareOnly){cached=result;cachedElapsed=now;}
             if(request.hardwareOnly||!result.report.sensors.isEmpty()){hardware=result;hardwareElapsed=now;}
         }
-        // Keep the active request occupied while callbacks run, so re-entrant reads queue safely.
+        // Release the completed request before callbacks; next() guards re-entrant requests.
         java.util.List<Consumer<Result>> callbacks=new java.util.ArrayList<>(request.callbacks);
         request.callbacks.clear();running=null;
         for(Consumer<Result> callback:callbacks){
-            try{callback.accept(result);}catch(RuntimeException failure){android.util.Log.w("IonRootSnapshot","Callback failed",failure);}
+            try{callback.accept(request.epoch==epoch&&AccessMode.root(request.app)?result:new Result(null,0,"Access mode changed."));}catch(RuntimeException failure){android.util.Log.w("IonRootSnapshot","Callback failed",failure);}
         }
         next();
     }
