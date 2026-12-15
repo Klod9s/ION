@@ -68,6 +68,75 @@ public final class SessionReliabilityTest {
             assertTrue(store.summaries().isEmpty());
         }finally{c.deleteDatabase(db);}
     }
+    @Test public void screenOffFlushesOnlyPreviouslyObservedDrain() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-screen-boundary-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.acceptAt(sample(11000,3999000,80,"Discharging"),10000,11000,true,-1,wall+10000);
+            store.acceptAt(sample(12000,3998000,80,"Discharging"),-1,12000,false,11500,wall+11000);
+            store.stopAt(sample(21000,3997000,79,"Discharging"),-1,12000,false,-1,wall+20000);
+            SessionSummary saved=store.summaries().get(0);
+            AppUsage.Row row=new AppUsage.Row("app");
+            store.readWindows(saved,false).new Cursor(saved.uid).assign(wall,wall+20000,row);
+            assertEquals(10000,row.coverage());
+            assertEquals(1,row.observedMah(),0);
+        }finally{c.deleteDatabase(db);}
+    }
+    @Test public void foreignAndLegacyArchivesCannotMatchLocalAppEvents() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-origin-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.stopAt(sample(31000,3999000,79,"Discharging"),30000,31000,true,-1,wall+30000);
+            SessionSummary saved=store.summaries().get(0);
+            assertTrue(store.localUsage(saved));
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            store.exportTo(out,false);
+            byte[] original=out.toByteArray();
+            org.json.JSONObject archive=new org.json.JSONObject(out.toString("UTF-8"));
+            org.json.JSONObject record=archive.getJSONArray("sessions").getJSONObject(0);
+            String localToken=record.getString("usage_origin");
+            String foreignToken=java.util.UUID.randomUUID().toString().replace("-","");
+            record.put("usage_origin",foreignToken);
+            assertTrue(store.deleteSession(saved.uid));
+            assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(archive.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+            assertFalse(store.localUsage(saved));
+            AppUsage.Row row=new AppUsage.Row("app");
+            store.readWindows(saved,false).new Cursor(saved.uid).assign(wall,wall+30000,row);
+            assertEquals(0,row.coverage());
+            store.readWindows(null,true).new Cursor(null).assign(wall,wall+30000,row);
+            assertEquals(0,row.coverage());
+            out.reset();store.exportTo(out,false);
+            org.json.JSONObject reexport=new org.json.JSONObject(out.toString("UTF-8"));
+            assertEquals(foreignToken,reexport.getJSONArray("sessions").getJSONObject(0).getString("usage_origin"));
+            assertEquals(1,reexport.getJSONArray("drain_windows").length());
+            assertTrue(store.deleteSession(saved.uid));
+            record.remove("usage_origin");
+            assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(archive.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+            assertFalse(store.localUsage(saved));
+            assertTrue(store.deleteSession(saved.uid));
+            assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(original)));
+            assertTrue(store.localUsage(saved));
+            assertNotEquals(localToken,foreignToken);
+        }finally{c.deleteDatabase(db);}
+    }
+    @Test public void chronologicalRetentionProtectsNewerMeasurements(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-prune-"+java.util.UUID.randomUUID()+".db";
+        try(SessionStore store=new SessionStore(c,db)){
+            android.database.sqlite.SQLiteDatabase sql=store.getWritableDatabase();
+            sql.execSQL("INSERT INTO drain_windows(uid,start_wall,duration,uah) VALUES('recent',30000,1000,1),('recent',40000,1000,1),('old',1000,1000,1)");
+            DrainWindowStore.prune(sql,2);
+            try(Cursor rows=sql.rawQuery("SELECT start_wall FROM drain_windows ORDER BY start_wall",null)){
+                assertTrue(rows.moveToFirst());assertEquals(30000,rows.getLong(0));
+                assertTrue(rows.moveToNext());assertEquals(40000,rows.getLong(0));
+                assertFalse(rows.moveToNext());
+            }
+        }finally{c.deleteDatabase(db);}
+    }
     @Test public void counterResetHidesUnreliableNetChargeButRetainsSampledPower(){
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String db="ion-counter-"+java.util.UUID.randomUUID()+".db";
