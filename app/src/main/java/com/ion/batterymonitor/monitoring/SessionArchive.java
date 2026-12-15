@@ -19,7 +19,7 @@ final class SessionArchive {
     }
     static void write(SQLiteDatabase db,OutputStream out,boolean csv)throws IOException,JSONException{
         JSONArray rows=new JSONArray();StringBuilder table=csv?new StringBuilder(SELECT).append('\n'):null;
-        try(Cursor c=db.rawQuery("SELECT "+SELECT+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
+        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
             if(c.getCount()>MAX_ROWS)throw new IOException("Archive limit exceeded");
             while(c.moveToNext()){
                 JSONObject row=csv?null:new JSONObject();
@@ -28,7 +28,7 @@ final class SessionArchive {
                     if(csv){if(i>0)table.append(',');if(value!=JSONObject.NULL)table.append(value);}
                     else row.put(FIELDS[i],value);
                 }
-                if(csv)table.append('\n');else rows.put(row);
+                if(csv)table.append('\n');else {if(!c.isNull(FIELDS.length))row.put("charge_curve",c.getString(FIELDS.length));rows.put(row);}
             }
         }
         byte[] bytes=(csv?table.toString():new JSONObject().put("format","ION-sessions").put("version",1).put("sessions",rows).toString()).getBytes(StandardCharsets.UTF_8);
@@ -101,6 +101,12 @@ final class SessionArchive {
             if(startLevel==null||endLevel==null||startQ==null||endQ==null)throw bad();
             double calculated=BatteryAnalysis.capacity(startLevel,endLevel,startQ,endQ,duration,true);
             if(!Double.isFinite(calculated)||Math.abs(calculated-capacity)>0.01)throw bad();
+        }
+        if(row.has("charge_curve")&&!row.isNull("charge_curve")){
+            Object curve=row.get("charge_curve");
+            if(!(curve instanceof String)||!"Charging".equals(v.getAsString("mode")))throw bad();
+            try{v.put("charge_curve",ChargeCurve.decode((String)curve).encode());}
+            catch(IllegalArgumentException invalid){throw bad();}
         }
         return v;
     }
