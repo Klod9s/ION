@@ -5,10 +5,14 @@ import java.util.Date;
 import java.util.Locale;
 
 public final class SessionSummary {
-    public final long id,start,duration,covered;
+    public final long id,start,duration,covered,endWall,levelMs;
     public final String mode,state,uid;
     public final double mah,wh;
     SessionSummary(long id,String mode,String state,long start,long duration,long covered,double mah,double wh,String uid){
+        this(id,mode,state,start,duration,covered,mah,wh,uid,start+duration,duration);
+    }
+    SessionSummary(long id,String mode,String state,long start,long duration,long covered,double mah,double wh,String uid,long endWall,long levelMs){
+        this.endWall=endWall;this.levelMs=levelMs;
         this.id=id;this.uid=uid;this.mode=mode;this.state=state;this.start=start;this.duration=duration;this.covered=covered;this.mah=mah;this.wh=wh;
     }
     public String label(){return mode+" · "+state+" · "+DateFormat.getDateTimeInstance().format(new Date(start));}

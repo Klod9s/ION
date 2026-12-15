@@ -30,9 +30,10 @@ public final class UsageHistory {
         String window=day ? "Last 24 hours" : "Last hour";
         if (session!=null) {
             if (session.duration<=0 || session.start<0 || session.start>now
-                    || session.duration>now-session.start)
+                    || session.endWall<=session.start || session.endWall>now
+                    || Math.abs(session.endWall-session.start-session.duration)>1000)
                 return AppUsage.unavailable("Session time unavailable on this device");
-            end=session.start+session.duration;
+            end=session.endWall;
             start=Math.max(session.start,end-86400000L);
             window=start==session.start ? "This session" : "Last 24 hours of session";
         }

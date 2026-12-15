@@ -17,6 +17,9 @@ final class UsageTimeline {
     private boolean screenKnown,interactive;
     private long previous=Long.MIN_VALUE, on, off, exclusiveSince;
     private String exclusive;
+    // UsageEvents exposes a class name shared by multiple activity instances.
+    // A STOP following PAUSE -> RESUME can belong to the earlier instance.
+    private final Map<String,Set<String>> paused=new HashMap<>(), ambiguous=new HashMap<>();
 
     UsageTimeline(long start,long end,boolean screenEvents) {
         this(start,end,screenEvents,null);
@@ -63,22 +66,42 @@ final class UsageTimeline {
                 && type!=SERVICE_STOP && type!=SHUTDOWN && type!=STARTUP) return;
         advance(at);
         if (type==SHUTDOWN || type==STARTUP) {
-            active.clear(); services.clear(); screenKnown=false;
+            clearActivities(); services.clear(); screenKnown=false;
         } else if (type==ON || type==OFF) {
             screenKnown=true; interactive=type==ON;
-            if (!interactive) active.clear();
+            if (!interactive) clearActivities();
         } else if (pkg!=null && !pkg.isEmpty()) {
             String key=cls==null?"":cls;
             if (type==SERVICE_START || type==SERVICE_STOP) {
                 update(services,pkg,key,type==SERVICE_START);
             } else if (type==RESUME) {
                 if (screenEvents && !screenKnown) { screenKnown=true; interactive=true; }
-                if (!screenEvents || interactive) update(active,pkg,key,true);
-            } else update(active,pkg,key,false);
+                if (!screenEvents || interactive) {
+                    update(ambiguous,pkg,key,false);
+                    update(active,pkg,key,true);
+                }
+            } else if(type==PAUSE){
+                if(contains(active,pkg,key))update(paused,pkg,key,true);
+                update(active,pkg,key,false);
+                update(ambiguous,pkg,key,false);
+            } else {
+                if(contains(paused,pkg,key)&&contains(active,pkg,key))
+                    update(ambiguous,pkg,key,true);
+                else update(ambiguous,pkg,key,false);
+                update(paused,pkg,key,false);
+                update(active,pkg,key,false);
+            }
         }
-        changeExclusive(active.size()==1 ? active.keySet().iterator().next() : null,at);
+        changeExclusive(ambiguous.isEmpty() && active.size()==1 ? active.keySet().iterator().next() : null,at);
     }
 
+    private void clearActivities(){
+        active.clear(); paused.clear(); ambiguous.clear();
+    }
+    private static boolean contains(Map<String,Set<String>> map,String pkg,String key){
+        Set<String> set=map.get(pkg);
+        return set!=null&&set.contains(key);
+    }
     private static void update(Map<String,Set<String>> set,String pkg,String key,boolean adding) {
         if (adding) set.computeIfAbsent(pkg,p->new HashSet<>()).add(key);
         else {

@@ -30,17 +30,25 @@ final class BatteryAlerts {
         if(low!=lastLow)policy.reset(AlertPolicy.LOW);
         if(hot!=lastHot)policy.reset(AlertPolicy.HOT);
         lastHigh=high;lastLow=low;lastHot=hot;
-        if(high==0&&low==0&&hot==0||manager==null||!manager.areNotificationsEnabled())return;
-        // A disabled alert channel must not consume a threshold crossing.
-        NotificationChannel existing=manager.getNotificationChannel(CHANNEL);
-        if(existing!=null&&existing.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-        int flags=policy.evaluate(s.percent,s.celsius,"Charging".equals(s.status)||"Full".equals(s.status),high,low,hot);
+        if(high==0&&low==0&&hot==0||manager==null)return;
+        int flags=policy.evaluate(s.percent,s.celsius,"Charging".equals(s.status)||"Full".equals(s.status),
+                "Discharging".equals(s.status),high,low,hot);
         if(flags==0)return;
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery alerts",NotificationManager.IMPORTANCE_HIGH));
-        PendingIntent open=PendingIntent.getActivity(context,3,new Intent(context,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        if((flags&AlertPolicy.HIGH)!=0)notify(AlertPolicy.HIGH,context.getString(R.string.alert_high),open);
-        if((flags&AlertPolicy.LOW)!=0)notify(AlertPolicy.LOW,context.getString(R.string.alert_low),open);
-        if((flags&AlertPolicy.HOT)!=0)notify(AlertPolicy.HOT,context.getString(R.string.alert_hot),open);
+        int unsent=flags;
+        try{
+            if(!manager.areNotificationsEnabled())return;
+            // A disabled alert channel must not consume a threshold crossing.
+            NotificationChannel existing=manager.getNotificationChannel(CHANNEL);
+            if(existing!=null&&existing.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+            manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery alerts",NotificationManager.IMPORTANCE_HIGH));
+            PendingIntent open=PendingIntent.getActivity(context,3,new Intent(context,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            if((flags&AlertPolicy.HIGH)!=0)notify(AlertPolicy.HIGH,context.getString(R.string.alert_high),open);
+            unsent&=~AlertPolicy.HIGH;
+            if((flags&AlertPolicy.LOW)!=0)notify(AlertPolicy.LOW,context.getString(R.string.alert_low),open);
+            unsent&=~AlertPolicy.LOW;
+            if((flags&AlertPolicy.HOT)!=0)notify(AlertPolicy.HOT,context.getString(R.string.alert_hot),open);
+            unsent&=~AlertPolicy.HOT;
+        }finally{policy.reset(unsent);}
     }
     private void notify(int id,String message,PendingIntent open){
         manager.notify(200+id,new Notification.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_ion)

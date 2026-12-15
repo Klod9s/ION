@@ -200,4 +200,27 @@ public final class SessionReliabilityTest {
             assertEquals(2,store.summaries().size());
         }finally{c.deleteDatabase(db);}
     }
+    @Test public void sessionUsesWallEndpointAndKeepsUnknownTailOutOfRate() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-timing-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-7200000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.stopAt(sample(31000,3997000,79,"Discharging"),30000,31000,true,-1,wall+30001);
+            SessionSummary s=store.history().get(0).summary;
+            assertEquals(wall+30001,s.endWall);
+            assertEquals(30001,store.readWindows(s,false).new Cursor(s.uid).eligible(wall,s.endWall)[0]);
+            store.acceptAt(sample(50000,3997000,79,"Discharging"),-1,50000,true,-1,wall+49000);
+            store.acceptAt(sample(80000,3994000,78,"Discharging"),30000,80000,true,-1,wall+79000);
+            store.stopAt(sample(100000,3994000,78,"Charging"),30000,100000,true,-1,wall+99000);
+            SessionSummary last=store.history().get(0).summary;
+            assertEquals(50000,last.duration);assertEquals(30000,last.levelMs);
+            assertEquals(120,store.batteryUsage(78,7550).recent.levelRate(),0);
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            store.exportTo(out,false);
+            store.deleteSession(last.uid);
+            assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(out.toByteArray())));
+            assertEquals(30000,store.history().get(0).summary.levelMs);
+        }finally{c.deleteDatabase(db);}
+    }
 }

@@ -24,12 +24,17 @@ public final class DrainSummary {
 
     void add(long ms, double start, double end, long onMs, long offMs, long onCounterMs,
              long offCounterMs, double onCharge, double offCharge, long awakeMs, long sleepMs) {
+        add(ms,start,end,onMs,offMs,onCounterMs,offCounterMs,onCharge,offCharge,awakeMs,sleepMs,ms);
+    }
+
+    void add(long ms,double start,double end,long onMs,long offMs,long onCounterMs,long offCounterMs,
+             double onCharge,double offCharge,long awakeMs,long sleepMs,long measuredMs) {
         if (ms <= 0) return;
         count++;
         duration += ms;
-        if (Double.isFinite(start) && Double.isFinite(end) && start >= end && end >= 0 && start <= 100) {
+        if (measuredMs>0 && measuredMs<=ms && Double.isFinite(start) && Double.isFinite(end) && start >= end && end >= 0 && start <= 100) {
             drop += start - end;
-            levelMs += ms;
+            levelMs += measuredMs;
         }
         if (onMs >= 0 && offMs >= 0 && onMs + offMs <= ms) {
             on += onMs;

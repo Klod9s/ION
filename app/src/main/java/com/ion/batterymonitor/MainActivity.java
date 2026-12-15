@@ -293,6 +293,20 @@ public final class MainActivity extends Activity {
                     hardwareAttempted=false;syncHardwareHealth();
                 }).setNegativeButton(android.R.string.cancel,null).show());
         divider(settingsCard);
+        android.widget.Switch restored=new android.widget.Switch(this);
+        restored.setText("Include restored history in estimates");
+        restored.setTextColor(fg);restored.setMinHeight(dp(48));
+        android.content.SharedPreferences ui=getSharedPreferences("ui",MODE_PRIVATE);
+        restored.setChecked(ui.getBoolean("include_restored",false));
+        restored.setOnClickListener(v->{
+            if(!restored.isChecked()){ui.edit().putBoolean("include_restored",false).apply();return;}
+            restored.setChecked(false);
+            new MinimalStyle.Builder(this).setTitle("Use restored sessions?")
+                    .setMessage("Only enable this if all your backups came from this phone and battery. Restored sessions will affect health, usage, trends and runtime. App matching stays local.")
+                    .setPositiveButton("Include",(d,w)->{ui.edit().putBoolean("include_restored",true).apply();restored.setChecked(true);})
+                    .setNegativeButton(android.R.string.cancel,null).show();
+        });
+        settingsCard.addView(restored);
         Button about=button("About ION");
         styleSettingRow(about,R.drawable.ic_setting_info,false);
         settingsCard.addView(about);

@@ -32,7 +32,7 @@ final class DrainWindowStore {
     }
     static DrainWindows read(SQLiteDatabase db,SessionSummary session,boolean day,List<DrainWindows.Window> pending,String origin){
         if(origin==null)return new DrainWindows();
-        long end=session==null?System.currentTimeMillis():session.start+session.duration;
+        long end=session==null?System.currentTimeMillis():session.endWall;
         long start=session==null?end-(day?86400000L:3600000L):Math.max(session.start,end-86400000L);
         String where="start_wall>=? AND start_wall<? AND uid IN (SELECT uid FROM sessions WHERE usage_origin=?)"+(session==null?"":" AND uid=?");
         String[] args=session==null?new String[]{Long.toString(start),Long.toString(end),origin}:

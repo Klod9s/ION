@@ -105,7 +105,7 @@ public final class SessionAnalysisActivity extends Activity {
                 java.text.DateFormat.SHORT).format(new java.util.Date(session.start));
         hero.addView(text(start,13,palette.muted,false));
         row(hero,"Duration",time(session.duration));
-        double levelRate=ratio((e.endLevel-e.startLevel)*3600000,session.duration);
+        double levelRate=ratio((e.endLevel-e.startLevel)*3600000,session.levelMs);
         row(hero,charging?"Charging speed":discharging?"Drain rate":"Level change",ReadingFormat.levelRate(discharging?-levelRate:levelRate));
         long eta=e.projectedMinutes();
         if(eta>0)row(hero,charging?"Until full":"Time left","~"+time(eta*60000L));
