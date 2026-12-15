@@ -46,6 +46,7 @@ public final class DashboardUsage {
         include(AWAKE,off-sleep,dt,points,mah);
         include(SLEEP,sleep,dt,points,mah);
     }
+    void addUnknown(long dt){if(dt>0)duration[TOTAL]+=dt;}
     private void include(int i,long ms,long dt,double points,double mah){
         if(ms==0)return;
         duration[i]+=ms;
@@ -66,7 +67,7 @@ public final class DashboardUsage {
     public double usedMah(){return dischargingCovered>0?chargeUsed:Double.NaN;}
     public double mah(int i){return covered[i]>0&&covered[i]==duration[i]?charge[i]:Double.NaN;}
     public double points(int i){return levelTime[i]>0&&levelTime[i]==duration[i]&&change[i]>=0?change[i]:Double.NaN;}
-    public double rate(){return duration[TOTAL]>=60000?points(TOTAL)*3600000/duration[TOTAL]:Double.NaN;}
+    public double rate(){return !mixed&&duration[TOTAL]>=60000?points(TOTAL)*3600000/duration[TOTAL]:Double.NaN;}
     public double sleepShare(){
         return duration[OFF]>0&&duration[SLEEP]+duration[AWAKE]==duration[OFF]
                 ?100.0*duration[SLEEP]/duration[OFF]:Double.NaN;
