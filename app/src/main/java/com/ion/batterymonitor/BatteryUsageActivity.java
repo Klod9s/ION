@@ -60,10 +60,8 @@ public final class BatteryUsageActivity extends Activity {
         }
         LinearLayout head=line();
         head.setPadding(dp(10),dp(6),dp(10),dp(6));
-        Button back=button(getString(R.string.analysis_back_glyph),false,v->finish());
-        back.setContentDescription("Back");
-        head.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        TextView title=text(apps?"App activity":"Battery usage",20,true);
+        head.addView(MinimalStyle.icon(this,R.drawable.ic_back_chevron,"Back",v->finish()));
+        TextView title=text(apps?"App usage":"Battery usage",20,true);
         title.setPadding(dp(12),0,dp(4),0);
         head.addView(title,weight(1));
         refresh=MinimalStyle.icon(this,R.drawable.ic_action_refresh,"Refresh",v->load());
@@ -120,13 +118,7 @@ public final class BatteryUsageActivity extends Activity {
         } else queryApps(ticket,null);
     }
     private void addRootUsageLink(){
-        if(!AccessMode.root(this))return;
-        LinearLayout box=card("System battery attribution","Optional Root BatteryStats estimates by UID. These refer to Android's statistics window, not the selected ION session or app activity range.");
-        box.addView(button("Open battery insights",false,v->{
-            if(!AccessMode.root(this))return;
-            Intent intent=new Intent(this,InsightsActivity.class);
-            try{startActivity(intent);}catch(RuntimeException unavailable){box.addView(text("Battery insights unavailable",13,false));}
-        }));
+        if(AccessMode.root(this))body.addView(new RootStatsPanel(this,RootStatsPanel.APPS));
     }
     private void permission() {
         refresh.setEnabled(true);
@@ -178,7 +170,7 @@ public final class BatteryUsageActivity extends Activity {
         if(range==0 && session!=null) {
             LinearLayout.LayoutParams lp=weight(1);
             lp.setMarginEnd(dp(8));
-            actions.addView(button("Session apps",false,v->openApps(this,session,false)),lp);
+            actions.addView(button("Session analysis",false,v->startActivity(new Intent(this,SessionAnalysisActivity.class).putExtra(SessionAnalysisActivity.FIRST,session.uid))),lp);
         }
         actions.addView(button("Apps · last 24 h",false,v->openApps(this,null,true)),weight(1));
         LinearLayout.LayoutParams actionLayout=new LinearLayout.LayoutParams(-1,-2);
@@ -211,8 +203,9 @@ public final class BatteryUsageActivity extends Activity {
             table(drain,"Avg. current",current(data,true),current(data,false),true);
             if(Double.isFinite(report.capacity))
                 table(drain,"Est. used",used(data,true,report.capacity),used(data,false,report.capacity),true);
-            table(drain,"Measured",time(data.covered(true)),time(data.covered(false)),true);
+            table(drain,"Measured duration",time(data.covered(true)),time(data.covered(false)),true);
         }
+        if(AccessMode.root(this))body.addView(new RootStatsPanel(this,RootStatsPanel.USAGE));
     }
 
     private void showApps(AppUsage result) {
