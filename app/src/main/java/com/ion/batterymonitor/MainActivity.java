@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     private long shownEta = -1;
     private UsagePanel usagePanel;
     private LinearLayout settingsCard;
-    private RootStatsPanel rootMonitor,rootHealth;
+    private RootStatsPanel rootHealth;
     private TextView average,averageLabel;
     private double lastRate=Double.NaN;
     private TextView projection,percent,state,current,watts,voltage,temp;
@@ -198,7 +198,6 @@ public final class MainActivity extends Activity {
         }
         usagePanel=new UsagePanel(this);
         content.addView(usagePanel);
-        rootMonitor=new RootStatsPanel(this,RootStatsPanel.MONITOR);content.addView(rootMonitor);
         content=body(3);
         tabHeader("SETTINGS");
         settingsCard=panel("Color mode");
@@ -265,6 +264,9 @@ public final class MainActivity extends Activity {
                 info(getString(R.string.alerts_title),getString(R.string.alerts_explain)));
         alertsButton.setId(R.id.ion_alerts);
         alertsButton.setOnClickListener(v->editAlerts());
+        Button background=setting("Background battery",R.drawable.ic_metric_battery,v->
+                info("Background battery","For reliable recording with the screen off, allow ION unrestricted battery use in Android app settings. This does not add polling or wake locks."));
+        background.setOnClickListener(v->openBackgroundSettings());
         Button accessMode=setting("Access mode",R.drawable.nav_settings,v->
                 info("Access mode","Standard uses public Android APIs. Root enables optional read-only battery diagnostics. Changing modes does not interrupt monitoring or request root."));
         accessMode.setId(R.id.ion_access_mode);
@@ -282,7 +284,7 @@ public final class MainActivity extends Activity {
                     AccessMode.setRoot(this,i==1);
                     accessMode.setText("Access mode: "+AccessMode.label(this));
                     open.setVisibility(i==1?View.VISIBLE:View.GONE);
-                    rootMonitor.sync();rootHealth.sync();
+                    rootHealth.sync();
                 }).setNegativeButton(android.R.string.cancel,null).show());
         divider(settingsCard);
         Button about=button("About ION");
@@ -419,7 +421,6 @@ public final class MainActivity extends Activity {
     private LinearLayout body(int i){return (LinearLayout)pages[i].getChildAt(0);}
     private void showTab(int index,boolean refresh){
         selectedTab=index;
-        if(index==0&&rootMonitor!=null)rootMonitor.sync();
         if(index==2&&rootHealth!=null)rootHealth.sync();
         for(int i=0;i<tabs.length;i++){
             boolean chosen=i==index;
@@ -527,7 +528,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         active=true;
-        if(rootMonitor!=null)rootMonitor.sync();if(rootHealth!=null)rootHealth.sync();
+        if(rootHealth!=null)rootHealth.sync();
         engine.observeRecording(recordingChanged);
         syncMonitoring();
         updateLiveReadings();
@@ -536,6 +537,7 @@ public final class MainActivity extends Activity {
         refreshUsageAccess();
         if(startAfterPermission){startAfterPermission=false;changeMonitoring(true);}
         if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}
+        else maybeBackgroundPrompt();
     }
     @Override protected void onPause(){
         active=false;
@@ -688,6 +690,20 @@ public final class MainActivity extends Activity {
         boolean granted=UsageHistory.allowed(this);
         usageButton.setText(granted?R.string.usage_refresh:R.string.usage_grant);
         access.setVisibility(granted?View.VISIBLE:View.GONE);
+    }
+    private void maybeBackgroundPrompt(){
+        android.content.SharedPreferences ui=getSharedPreferences("ui",MODE_PRIVATE);
+        if(ui.getBoolean("background_prompt_shown",false)||isFinishing())return;
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        if(power==null||power.isIgnoringBatteryOptimizations(getPackageName()))return;
+        ui.edit().putBoolean("background_prompt_shown",true).apply();
+        new MinimalStyle.Builder(this).setTitle("Background monitoring")
+                .setMessage("For reliable recording with the screen off, set ION battery usage to Unrestricted or Allow background activity in Android settings.")
+                .setNegativeButton("Later",null).setPositiveButton("Open settings",(d,w)->openBackgroundSettings()).show();
+    }
+    private void openBackgroundSettings(){
+        try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}
+        catch(RuntimeException unavailable){showMessage("Open Android Settings → Apps → ION → Battery.");}
     }
     private void openUsageSettings() {
         try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
