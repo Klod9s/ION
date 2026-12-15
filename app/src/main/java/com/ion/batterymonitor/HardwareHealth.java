@@ -23,7 +23,7 @@ final class HardwareHealth {
         return new HardwareHealth(best,get(values,best,"charge_full"),get(values,best,"charge_full_design"),get(values,best,"cycle_count"));
     }
     static HardwareHealth current(android.content.Context context){
-        RootSnapshots.Result cached=AccessMode.root(context)?RootSnapshots.cached():null;
+        RootSnapshots.Result cached=AccessMode.root(context)?RootSnapshots.hardware():null;
         return from(cached!=null&&cached.report!=null?cached.report.sensors:null);
     }
     static int designFor(android.content.Context context){
