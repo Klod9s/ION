@@ -97,7 +97,7 @@ final class SessionArchive {
             String uid=row.getString(0);
             long start=whole(row.get(1)),duration=whole(row.get(2)),uah=whole(row.get(3));
             ContentValues session=sessions.get(uid);
-            if(session==null||!"Discharging".equals(session.getAsString("mode"))||start<=0||duration<=0||duration>65000
+            if(session==null||!"Discharging".equals(session.getAsString("mode"))||start<=0||duration<=0||duration>66000
                     ||uah<0||uah>70000.0*duration/3600+5000)throw bad();
             long first=session.getAsLong("start_wall"),length=session.getAsLong("duration_ms"),end=session.getAsLong("end_wall");
             if(start<first||start>end||duration>end-start)throw bad();
