@@ -13,16 +13,18 @@ final class ObservationGraph extends View {
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final MinimalStyle.Palette p;
     private final float density,sp;
-    private final String unit,xLabel;
+    private final String xLabel;
+    private final String[] labels=new String[3];
     private final boolean connect;
     ObservationGraph(Context c,double[] x,double[] y,double xmin,double xmax,String unit,String xLabel,boolean connect){
-        super(c);this.x=x.clone();this.y=y.clone();this.xmin=xmin;this.xmax=xmax;this.unit=unit;this.xLabel=xLabel;this.connect=connect;
+        super(c);this.x=x.clone();this.y=y.clone();this.xmin=xmin;this.xmax=xmax;this.xLabel=xLabel;this.connect=connect;
         p=MinimalStyle.palette(c);density=getResources().getDisplayMetrics().density;sp=getResources().getDisplayMetrics().scaledDensity;
         double lo=Double.POSITIVE_INFINITY,hi=Double.NEGATIVE_INFINITY;
         int count=0;
         for(double v:y)if(Double.isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);count++;}
         if(count==0){lo=0;hi=1;}else if(hi-lo<.1){lo-=.5;hi+=.5;}
         ymin=lo;ymax=hi;
+        for(int i=0;i<3;i++)labels[i]=String.format(Locale.getDefault(),"%.1f",ymin+(ymax-ymin)*i/2);
         setContentDescription(count+" observations, "+unit+", "+xLabel);
     }
     @Override protected void onDraw(Canvas c){
@@ -34,7 +36,7 @@ final class ObservationGraph extends View {
         for(int i=0;i<3;i++){
             float yy=bottom-(bottom-top)*i/2;
             paint.setColor(p.line);c.drawLine(left,yy,right,yy,paint);
-            paint.setColor(p.muted);c.drawText(String.format(Locale.getDefault(),"%.1f",ymin+(ymax-ymin)*i/2),left-4*density,yy+3*density,paint);
+            paint.setColor(p.muted);c.drawText(labels[i],left-4*density,yy+3*density,paint);
         }
         paint.setTextAlign(Paint.Align.CENTER);paint.setColor(p.muted);
         c.drawText(xLabel,(left+right)/2,getHeight()-5*density,paint);
