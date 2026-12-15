@@ -240,8 +240,16 @@ public final class MonitoringEngine {
     public void appUsage(SessionSummary session, boolean day, Consumer<AppUsage> callback) {
         worker.execute(() -> {
             DrainWindows data=null;
-            try{ensureStore();data=store.readWindows(session,day);}
-            catch(RuntimeException failure){Log.w("IonMonitor","Stored drain windows unavailable",failure);}
+            try{
+                ensureStore();
+                if(!store.localUsage(session)){
+                    main.post(()->callback.accept(AppUsage.unavailable("App usage unavailable for this restored session")));return;
+                }
+                data=store.readWindows(session,day);
+            }catch(RuntimeException failure){
+                Log.w("IonMonitor","Stored drain windows unavailable",failure);
+                if(session!=null){main.post(()->callback.accept(AppUsage.unavailable("Session origin unavailable")));return;}
+            }
             final DrainWindows snapshot=data;
             report(()->UsageHistory.read(context,session,day,snapshot),callback);
         });
