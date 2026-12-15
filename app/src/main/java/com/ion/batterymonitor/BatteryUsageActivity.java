@@ -92,7 +92,7 @@ public final class BatteryUsageActivity extends Activity {
         body.addView(text("Loading…",14,false));
         String uid=getIntent().getStringExtra(UID);
         if(!apps) {
-            engine.batteryUsage(report->{
+            engine.batteryUsage(HardwareHealth.designFor(this),report->{
                 if(!valid(ticket))return;
                 refresh.setEnabled(true);
                 body.removeAllViews();
