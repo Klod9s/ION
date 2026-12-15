@@ -1,6 +1,6 @@
-# ION Advanced dependencies
+# Historical ION transport dependency notices
 
-Only the optional Advanced build uses these libraries. The on-device pairing client,
+These notices document the previous experimental transport implementation, preserved in `experimental/battery-insights`. The unified Standard/Root APK no longer includes these libraries or the associated pairing code. License notices are retained for historical attribution. The on-device pairing client,
 notification reply, local discovery, identity storage and socket deadlines adapt [ONYX 16a3240](https://github.com/Klod9s/ONYX/tree/16a32406c98f439f7855dafa580121ab79ce90c3).
 ION uses a separate key alias, device name and package, and a single local request per read.
 IonPairingConnection retains the Apache-2.0 attribution from the modified libadb client.
