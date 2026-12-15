@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
     private long shownEta = -1;
     private UsagePanel usagePanel;
     private LinearLayout settingsCard;
+    private RootStatsPanel rootMonitor,rootHealth;
     private TextView average,averageLabel;
     private double lastRate=Double.NaN;
     private TextView projection,percent,state,current,watts,voltage,temp;
@@ -197,6 +198,7 @@ public final class MainActivity extends Activity {
         }
         usagePanel=new UsagePanel(this);
         content.addView(usagePanel);
+        rootMonitor=new RootStatsPanel(this,RootStatsPanel.MONITOR);content.addView(rootMonitor);
         content=body(3);
         tabHeader("SETTINGS");
         settingsCard=panel("Color mode");
@@ -257,6 +259,7 @@ public final class MainActivity extends Activity {
         cycleText=metricTile(confidenceRow,R.drawable.ic_action_refresh,"Charge cycles",false);
         confidenceValue=metricTile(confidenceRow,R.drawable.nav_health,"Charges used",true);
         capacityHistory=panel("Recent charges");
+        rootHealth=new RootStatsPanel(this,RootStatsPanel.HEALTH);content.addView(rootHealth);
         content=body(3);
         Button alertsButton=setting(getString(R.string.alerts_title),R.drawable.ic_action_bell,v->
                 info(getString(R.string.alerts_title),getString(R.string.alerts_explain)));
@@ -267,7 +270,7 @@ public final class MainActivity extends Activity {
         accessMode.setId(R.id.ion_access_mode);
         accessMode.setText("Access mode: "+AccessMode.label(this));
         divider(settingsCard);
-        Button open=button("Battery insights");
+        Button open=button("Detailed diagnostics");
         styleSettingRow(open,R.drawable.nav_health,false);
         settingsCard.addView(open);
         open.setId(R.id.ion_root_insights);
@@ -279,6 +282,7 @@ public final class MainActivity extends Activity {
                     AccessMode.setRoot(this,i==1);
                     accessMode.setText("Access mode: "+AccessMode.label(this));
                     open.setVisibility(i==1?View.VISIBLE:View.GONE);
+                    rootMonitor.sync();rootHealth.sync();
                 }).setNegativeButton(android.R.string.cancel,null).show());
         divider(settingsCard);
         Button about=button("About ION");
@@ -415,6 +419,8 @@ public final class MainActivity extends Activity {
     private LinearLayout body(int i){return (LinearLayout)pages[i].getChildAt(0);}
     private void showTab(int index,boolean refresh){
         selectedTab=index;
+        if(index==0&&rootMonitor!=null)rootMonitor.sync();
+        if(index==2&&rootHealth!=null)rootHealth.sync();
         for(int i=0;i<tabs.length;i++){
             boolean chosen=i==index;
             pages[i].setVisibility(chosen?View.VISIBLE:View.GONE);
@@ -521,6 +527,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         active=true;
+        if(rootMonitor!=null)rootMonitor.sync();if(rootHealth!=null)rootHealth.sync();
         engine.observeRecording(recordingChanged);
         syncMonitoring();
         updateLiveReadings();
