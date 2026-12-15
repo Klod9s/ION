@@ -52,6 +52,7 @@ public final class MonitoringEngine {
 
     public long projectedMinutes() { return recordingVisible ? projectedMinutes : -1; }
     private long lastNotice=-1;
+    private String lastNoticeText;
     private volatile long recordingGeneration;
     private long activeGeneration;
     private final java.util.concurrent.atomic.AtomicReference<Delivery> latestDelivery=new java.util.concurrent.atomic.AtomicReference<>();
@@ -120,7 +121,7 @@ public final class MonitoringEngine {
             activeGeneration=generation;
             if (recording == enabled) {refreshTile();return;}
             try {
-                if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=-1; }
+                if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); lastNotice=-1; lastNoticeText=null; screenBoundary=-1; }
                 else if (store != null) {
                     // Capture background samples even if the Monitor tab was detached.
                     DashboardUsage last=store.dashboard();
@@ -340,6 +341,8 @@ public final class MonitoringEngine {
         String level=Double.isFinite(s.percent)?String.format(java.util.Locale.getDefault(),"%.0f%%",s.percent):"—";
         String powerText=ReadingFormat.power(s.watts);
         String message=context.getString(com.ion.batterymonitor.R.string.monitoring_status,level,s.status,powerText);
+        if(message.equals(lastNoticeText))return;
+        lastNoticeText=message;
         long generation=activeGeneration;
         main.post(()->{
             if(!recordingVisible||generation!=recordingGeneration)return;
