@@ -124,6 +124,17 @@ final class BatteryReport {
                 && totalMah >= base.totalMah;
     }
 
+    Map<String, Double> componentChanges(BatteryReport base) {
+        Map<String,Double> delta=new HashMap<>();
+        if(comparable(base))components.forEach((name,mah)->{
+            Double old=base.components.get(name);
+            if(old!=null&&mah>old)delta.put(name,mah-old);
+        });
+        return delta;
+    }
+    double averageCurrentSince(BatteryReport base){
+        return comparable(base)?(totalMah-base.totalMah)*3600000/(batteryMs-base.batteryMs):Double.NaN;
+    }
     Map<String, Double> changes(BatteryReport base) {
         Map<String, Double> delta = new HashMap<>();
         if (comparable(base)) apps.forEach((uid, mah) -> {
