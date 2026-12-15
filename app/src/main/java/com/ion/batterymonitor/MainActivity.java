@@ -758,14 +758,13 @@ public final class MainActivity extends Activity {
     private void maybeReadHardwareHealth(){
         if(!AccessMode.root(this)||hardwareAttempted||hardwarePending)return;
         hardwareAttempted=true;
-        RootSnapshots.Result cached=RootSnapshots.cached();
-        if(cached==null||cached.report==null||!RootSnapshots.fresh())refreshHardwareHealth();
+        if(!RootSnapshots.hardwareFresh())refreshHardwareHealth();
     }
     private void refreshHardwareHealth(){
         if(hardwarePending||!AccessMode.root(this))return;
         hardwareAttempted=true;hardwarePending=true;
         java.lang.ref.WeakReference<MainActivity> ref=new java.lang.ref.WeakReference<>(this);
-        RootSnapshots.read(this,result->{
+        RootSnapshots.readHardware(this,result->{
             MainActivity screen=ref.get();
             if(screen==null||screen.isDestroyed()||screen.isFinishing())return;
             screen.hardwarePending=false;screen.syncHardwareHealth();
