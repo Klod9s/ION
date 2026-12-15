@@ -16,6 +16,7 @@ final class SessionStore extends SQLiteOpenHelper {
     private static final int VERSION = 5;
     private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
     private double startLevel, mah, wh;
+    private long closingElapsed=-1;
     private BatterySnapshot previous;
     private BatteryAnalysis analysis;
     private String mode, activeUid;
@@ -58,13 +59,14 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     void accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, long screenBoundary) {
         String next = mode(s);
+        long now=System.currentTimeMillis();
         DashboardUsage prior=null;
         if (id >= 0 && !mode.equals(next)) {
             prior=analysis.dashboard;
-            finish("Completed");
+            finishAt("Completed",s.elapsedMs,now);
         }
         if (id < 0) {
-            mode = next; startWall = lastWall = System.currentTimeMillis();
+            mode = next; closingElapsed=-1; startWall = lastWall = now;
             startElapsed = lastSaved = s.elapsedMs; startLevel = s.percent; startQ=s.chargeUah; previous = s;
             covered = 0; mah = wh = 0; analysis=new BatteryAnalysis(s,uptime,interactive);
             chargeCurve="Charging".equals(mode)?new ChargeCurve():null;
@@ -89,7 +91,6 @@ final class SessionStore extends SQLiteOpenHelper {
         covered += interval.durationMs; mah += interval.mah; wh += interval.wh;
         long beforeOn = analysis.onCounterMs;
         analysis.add(previous,s,uptime,interactive,screenBoundary);
-        long now = System.currentTimeMillis();
         if (interactive && screenBoundary == -1 && "Discharging".equals(mode)
                 && analysis.onCounterMs > beforeOn) {
             if (windows == null) windows = new DrainWindows();
@@ -108,11 +109,28 @@ final class SessionStore extends SQLiteOpenHelper {
         save("Recording");
         lastSaved = previous.elapsedMs;
     }
+    /** Close at the next observed boundary, without inventing gauge or screen data for the gap. */
+    private void finishAt(String reason,long elapsed,long wall){
+        if(id<0)return;
+        closingElapsed=Math.max(previous.elapsedMs,elapsed);
+        analysis.dashboard.addUnknown(closingElapsed-previous.elapsedMs);
+        lastWall=wall;finish(reason);
+    }
+    DashboardUsage stopWithSample(BatterySnapshot s,long delay,long uptime,boolean interactive,long boundary){
+        if(id<0)return null;
+        if(!mode.equals(mode(s))){
+            DashboardUsage d=analysis.dashboard;
+            finishAt("Stopped",s.elapsedMs,System.currentTimeMillis());
+            return new DashboardUsage(d);
+        }
+        accept(s,delay,uptime,interactive,boundary);
+        DashboardUsage d=dashboard();finish("Stopped");return d;
+    }
     void finish(String reason) {
         if (id < 0) return;
         save(reason);
         if (windows!=null) windows.boundary();
-        id = -1; previous = null; analysis=null;chargeCurve=null;
+        id = -1; previous = null; analysis=null;chargeCurve=null;closingElapsed=-1;
     }
     private void save(String state){
         SQLiteDatabase db=getWritableDatabase();
@@ -130,7 +148,7 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     private ContentValues values(BatterySnapshot s, String state) {
         ContentValues v = new ContentValues();
-        long duration=Math.max(0,s.elapsedMs-startElapsed);
+        long duration=Math.max(0,Math.max(s.elapsedMs,closingElapsed)-startElapsed);
         v.put("end_wall",lastWall); v.put("duration_ms",duration);
         putFinite(v,"end_level",s.percent); putCounter(v,"end_q",s.chargeUah);
         v.put("covered_ms",covered); v.put("mah",mah); v.put("wh",wh); v.put("state",state);
@@ -140,7 +158,7 @@ final class SessionStore extends SQLiteOpenHelper {
         v.put("on_mah",analysis.onMah); v.put("off_mah",analysis.offMah);
         putFinite(v,"peak_w",analysis.peakWatts); putFinite(v,"max_temp",analysis.maxTemp);
         double cap="Charging".equals(mode) && ("Stopped".equals(state)||"Completed".equals(state))
-                ? BatteryAnalysis.capacity(startLevel,s.percent,startQ,s.chargeUah,duration,analysis.counterReliable) : Double.NaN;
+                ? BatteryAnalysis.capacity(startLevel,s.percent,startQ,s.chargeUah,s.elapsedMs-startElapsed,analysis.counterReliable) : Double.NaN;
         putFinite(v,"capacity_mah",cap);
         if(chargeCurve!=null)v.put("charge_curve",chargeCurve.encode());
         return v;
