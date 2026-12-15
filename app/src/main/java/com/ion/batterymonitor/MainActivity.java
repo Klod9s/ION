@@ -221,14 +221,19 @@ public final class MainActivity extends Activity {
     }
     private void showSessionMenu(View anchor){
         String[] labels={getString(R.string.session_compare),getString(R.string.archive_export),
-                getString(R.string.archive_backup),getString(R.string.archive_restore),getString(R.string.session_delete)};
-        sessionPopup(anchor,labels,4,index->{
+                getString(R.string.archive_backup),getString(R.string.archive_restore),"Discharge summary",getString(R.string.session_delete)};
+        sessionPopup(anchor,labels,5,index->{
             if(index==0)chooseComparison();
             else if(index==1)pickArchive(EXPORT_CSV);
             else if(index==2)pickArchive(BACKUP_JSON);
             else if(index==3)new MinimalStyle.Builder(this).setMessage(R.string.archive_restore_confirm)
                     .setPositiveButton(android.R.string.ok,(e,w)->pickArchive(RESTORE_JSON))
                     .setNegativeButton(android.R.string.cancel,null).show();
+            else if(index==4)engine.drainSummary(report->{
+                if(active && selectedTab==1 && !isFinishing() && !isDestroyed())
+                    new MinimalStyle.Builder(this).setTitle("Discharge summary").setMessage(report)
+                            .setPositiveButton(android.R.string.ok,null).show();
+            });
             else chooseDelete();
         });
     }

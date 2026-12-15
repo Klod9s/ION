@@ -107,7 +107,7 @@ public final class SessionAnalysisActivity extends Activity {
         read.setOnClickListener(v->{
             if(!UsageHistory.allowed(this)){
                 try { startActivity(new android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
-                catch(RuntimeException unavailable){usage.setText("Usage Access settings unavailable.");}
+                catch(RuntimeException unavailable){usage.setText(R.string.usage_unavailable);}
                 return;
             }
             int ticket=generation;

@@ -121,7 +121,11 @@ public final class MonitoringEngine {
             if (!recording && listener == null) return;
             if (screenEventMs >= 0) {
                 // Multiple transitions before a sample have no reliable split.
-                screenBoundary = screenBoundary == -1 ? screenEventMs : -2; intervalValid = false; plannedDelay = -1; reader.pauseEvidence(); }
+                screenBoundary = screenBoundary == -1 ? screenEventMs : -2;
+                intervalValid = false;
+                plannedDelay = -1;
+                reader.pauseEvidence();
+            }
             reschedule(true);
         });
     }
@@ -143,6 +147,17 @@ public final class MonitoringEngine {
             catch (RuntimeException e) { Log.e("IonMonitor","History error",e); rows = null; }
             final List<SessionEntry> result = rows;
             main.post(() -> callback.accept(result));
+        });
+    }
+    public void drainSummary(Consumer<String> callback) {
+        worker.execute(() -> {
+            try {
+                ensureStore();
+                String report = store.drainSummary();
+                main.post(() -> callback.accept(report));
+            } catch (RuntimeException e) {
+                main.post(() -> callback.accept("Discharge summary unavailable."));
+            }
         });
     }
     public void usageHistory(Consumer<String> callback) {

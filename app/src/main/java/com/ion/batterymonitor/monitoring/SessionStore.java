@@ -170,6 +170,30 @@ final class SessionStore extends SQLiteOpenHelper {
     int restoreFrom(java.io.InputStream input) throws java.io.IOException,org.json.JSONException {
         return SessionArchive.restore(getWritableDatabase(),input);
     }
+    String drainSummary() {
+        long now = System.currentTimeMillis(), day = 86_400_000L;
+        DrainSummary today = new DrainSummary(), week = new DrainSummary();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT start_wall,duration_ms,start_level,end_level,on_ms,off_ms,on_counter_ms,"
+                + "off_counter_ms,on_mah,off_mah,awake_ms,sleep_ms FROM sessions "
+                + "WHERE mode='Discharging' AND state IN ('Completed','Stopped') "
+                + "AND start_wall >= ? AND end_wall BETWEEN start_wall AND ? "
+                + "AND duration_ms BETWEEN 1 AND 604800000 AND ABS(end_wall-start_wall-duration_ms)<60000",
+                new String[]{Long.toString(now-7*day), Long.toString(now)})) {
+            while (c.moveToNext()) {
+                addDischarge(week,c);
+                if (c.getLong(0) >= now-day) addDischarge(today,c);
+            }
+        }
+        return "LAST 24 HOURS\n"+today.describe()+"\n\nLAST 7 DAYS\n"+week.describe()
+                +"\n\nOnly finished discharge sessions fully inside each period are counted. Current uses the time covered by valid counter readings.";
+    }
+
+    private static void addDischarge(DrainSummary summary, Cursor c) {
+        summary.add(c.getLong(1),number(c,2),number(c,3),c.getLong(4),c.getLong(5),c.getLong(6),
+                c.getLong(7),number(c,8),number(c,9),c.getLong(10),c.getLong(11));
+    }
+
     HealthReport health(int designMah) {
         double[] estimates=new double[20];int n=0;
         try(Cursor c=getReadableDatabase().rawQuery("SELECT capacity_mah FROM sessions WHERE capacity_mah IS NOT NULL AND mode='Charging' AND state IN ('Completed','Stopped') ORDER BY _id DESC LIMIT 20",null)){
