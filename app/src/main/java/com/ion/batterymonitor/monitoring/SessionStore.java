@@ -23,7 +23,8 @@ final class SessionStore extends SQLiteOpenHelper {
     private ChargeCurve chargeCurve;
     DrainWindows windows() { return windows; }
     DashboardUsage dashboard(){return analysis==null?null:new DashboardUsage(analysis.dashboard);}
-    SessionStore(Context c) { super(c, "ion_sessions.db", null, VERSION); }
+    SessionStore(Context c) { this(c,"ion_sessions.db"); }
+    SessionStore(Context c,String name) { super(c,name,null,VERSION); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
         addAnalysisColumns(db); addIdentity(db); addCurve(db);
@@ -224,7 +225,7 @@ final class SessionStore extends SQLiteOpenHelper {
 
     HealthReport health(int designMah) {
         double[] estimates=new double[20];int n=0;
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT capacity_mah FROM sessions WHERE capacity_mah IS NOT NULL AND mode='Charging' AND state IN ('Completed','Stopped') ORDER BY _id DESC LIMIT 20",null)){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT capacity_mah FROM sessions WHERE capacity_mah IS NOT NULL AND mode='Charging' AND state IN ('Completed','Stopped') ORDER BY start_wall DESC,_id DESC LIMIT 20",null)){
             while(c.moveToNext())estimates[n++]=c.getDouble(0);
         }
         return new HealthReport(designMah,java.util.Arrays.copyOf(estimates,n));
