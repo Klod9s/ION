@@ -15,6 +15,12 @@ import java.util.concurrent.TimeUnit;
 final class AppIcons {
     private static final ThreadPoolExecutor loader=new ThreadPoolExecutor(0,1,8,TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(96),new ThreadPoolExecutor.DiscardOldestPolicy());
+    private static final class Cached {
+        final android.graphics.drawable.Drawable.ConstantState icon;
+        final String name;final long time;
+        Cached(android.graphics.drawable.Drawable.ConstantState icon,String name){this.icon=icon;this.name=name;time=android.os.SystemClock.elapsedRealtime();}
+    }
+    private static final android.util.LruCache<String,Cached> cache=new android.util.LruCache<>(32);
     static void add(LinearLayout line,String pkg,TextView label){
         PackageManager pm=line.getContext().getApplicationContext().getPackageManager();
         ImageView icon=new ImageView(line.getContext());
@@ -25,13 +31,24 @@ final class AppIcons {
         lp.setMarginEnd(MinimalStyle.dp(line.getContext(),10));
         line.addView(icon,lp);
         if(pkg.contains(" "))return;
+        android.content.res.Configuration config=line.getResources().getConfiguration();
+        String key=pkg+"|"+config.densityDpi+"|"+config.getLocales().toLanguageTags()+"|"+config.uiMode;
         WeakReference<ImageView> target=new WeakReference<>(icon);
         WeakReference<TextView> title=new WeakReference<>(label);
         loader.execute(()->{
             try{
-                ApplicationInfo info=pm.getApplicationInfo(pkg,0);
-                android.graphics.drawable.Drawable drawable=info.loadIcon(pm);
-                String name=info.loadLabel(pm).toString();
+                Cached found=cache.get(key);
+                if(found!=null&&android.os.SystemClock.elapsedRealtime()-found.time>=120000){cache.remove(key);found=null;}
+                android.graphics.drawable.Drawable drawable;
+                String name;
+                if(found==null){
+                    ApplicationInfo info=pm.getApplicationInfo(pkg,0);
+                    drawable=info.loadIcon(pm);name=info.loadLabel(pm).toString();
+                    android.graphics.drawable.Drawable.ConstantState state=drawable.getConstantState();
+                    if(state!=null)cache.put(key,new Cached(state,name));
+                }else{
+                    drawable=found.icon.newDrawable();name=found.name;
+                }
                 ImageView view=target.get();
                 if(view!=null)view.post(()->{
                     view.setImageDrawable(drawable);
