@@ -23,6 +23,9 @@ public final class MonitoringEngine {
         return ((IonApplication) c.getApplicationContext()).monitoringEngine();
     }
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
+    // No resident reporting thread: one on-demand worker, one queued report, idle timeout.
+    private final java.util.concurrent.ThreadPoolExecutor reports=new java.util.concurrent.ThreadPoolExecutor(
+            0,1,10,TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1));
     private final Handler main = new Handler(Looper.getMainLooper());
     private final PowerManager power;
     private final Application context;
@@ -208,11 +211,18 @@ public final class MonitoringEngine {
     }
     public void appUsage(SessionSummary session, boolean day, Consumer<AppUsage> callback) {
         worker.execute(() -> {
-            AppUsage result;
-            try { result = UsageHistory.read(context,session,day,store==null ? null : store.windows()); }
-            catch (RuntimeException e) { result = AppUsage.unavailable("Usage events unavailable"); }
-            final AppUsage value=result;
-            main.post(() -> callback.accept(value));
+            DrainWindows windows=store==null?null:store.windows();
+            DrainWindows snapshot=windows==null?null:windows.snapshot();
+            try{
+                reports.execute(()->{
+                    AppUsage result;
+                    try{result=UsageHistory.read(context,session,day,snapshot);}
+                    catch(RuntimeException e){result=AppUsage.unavailable("Usage events unavailable");}
+                    final AppUsage value=result;main.post(()->callback.accept(value));
+                });
+            }catch(java.util.concurrent.RejectedExecutionException busy){
+                main.post(()->callback.accept(AppUsage.unavailable("Another report is running. Refresh to try again.")));
+            }
         });
     }
     public void health(int designMah, java.util.function.BiConsumer<HealthReport,Integer> callback) {
