@@ -32,8 +32,7 @@ public final class SessionAnalysisActivity extends Activity {
             });
         }
         LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(8),dp(6),dp(14),dp(6));
-        Button back=new Button(this);back.setText(R.string.analysis_back_glyph);back.setContentDescription("Back");MinimalStyle.button(back,false,false);
-        header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));back.setOnClickListener(v->finish());
+        header.addView(MinimalStyle.icon(this,R.drawable.ic_back_chevron,"Back",v->finish()));
         TextView title=text(getIntent().hasExtra(SECOND)?"Session comparison":"Session analysis",20,palette.fg,true);
         title.setPadding(dp(12),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);
         ScrollView scroll=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
@@ -74,78 +73,81 @@ public final class SessionAnalysisActivity extends Activity {
     private static double avg(SessionEntry e){return ratio(e.summary.wh*3600000,e.summary.covered);}
     private static String coverage(SessionEntry e){return fmt(ratio(e.summary.covered*100.0,e.summary.duration),"%.0f%%");}
     private static String rate(double mah,double ms){return fmt(ratio(mah*3600000,ms),"%.1f mA");}
+    private LinearLayout section(String title,String help){
+        LinearLayout shell=card(title,help);
+        LinearLayout header=(LinearLayout)shell.getChildAt(0);
+        LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);shell.addView(content);
+        ImageButton arrow=MinimalStyle.icon(this,R.drawable.ic_setting_chevron,"Collapse "+title,v->{});
+        arrow.setRotation(180);
+        View.OnClickListener toggle=v->{
+            boolean open=content.getVisibility()!=View.VISIBLE;
+            content.setVisibility(open?View.VISIBLE:View.GONE);arrow.setRotation(open?180:0);
+            arrow.setContentDescription((open?"Collapse ":"Expand ")+title);
+        };
+        arrow.setOnClickListener(toggle);header.getChildAt(0).setOnClickListener(toggle);header.addView(arrow);
+        return content;
+    }
+    private void coverageBar(LinearLayout c,SessionSummary s){
+        row(c,"Sample coverage",fmt(ratio(s.covered*100.0,s.duration),"%.0f%%"));
+        float fraction=s.duration>0?(float)Math.max(0,Math.min(1,(double)s.covered/s.duration)):0;
+        LinearLayout bar=new LinearLayout(this);bar.setWeightSum(1);bar.setBackgroundColor(palette.line);
+        View filled=new View(this);filled.setBackgroundColor(palette.fg);
+        bar.addView(filled,new LinearLayout.LayoutParams(0,-1,fraction));
+        c.addView(bar,new LinearLayout.LayoutParams(-1,dp(6)));
+        c.addView(text(time(s.covered)+" measured · "+time(Math.max(0,s.duration-s.covered))+" unmeasured",12,palette.muted,false));
+    }
     private void single(SessionEntry e){
         SessionSummary session=e.summary;
+        boolean charging="Charging".equals(session.mode),discharging="Discharging".equals(session.mode);
         LinearLayout hero=card(session.mode+" · "+session.state);
         hero.addView(text(e.levels,30,palette.fg,true));
         String start=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
                 java.text.DateFormat.SHORT).format(new java.util.Date(session.start));
         hero.addView(text(start,13,palette.muted,false));
         row(hero,"Duration",time(session.duration));
-        row(hero,"Level change",ReadingFormat.levelRate(ratio((e.endLevel-e.startLevel)*3600000,session.duration)));
+        double levelRate=ratio((e.endLevel-e.startLevel)*3600000,session.duration);
+        row(hero,charging?"Charging speed":discharging?"Drain rate":"Level change",ReadingFormat.levelRate(discharging?-levelRate:levelRate));
         long eta=e.projectedMinutes();
-        if(eta>0)row(hero,"Charging".equals(session.mode)?"Until full":"Time left","~"+time(eta*60000L));
+        if(eta>0)row(hero,charging?"Until full":"Time left","~"+time(eta*60000L));
         if(Double.isFinite(e.capacity))row(hero,"Est. capacity",fmt(e.capacity,"%.0f mAh"));
 
-        LinearLayout screen=card("Activity");
+        LinearLayout screen=section("Activity","Deep sleep percentage is the share of known elapsed time (awake plus asleep). Unknown screen time is not assigned.");
         row(screen,"Screen on",time(e.onMs));
         row(screen,"Screen off",time(e.offMs));
-        row(screen,"Deep sleep",time(e.sleepMs));
-        Button read=new Button(this);
-        read.setText(R.string.app_activity);
-        MinimalStyle.button(read,false,false);
-        screen.addView(read);
-        read.setOnClickListener(v->BatteryUsageActivity.openApps(this,session,false));
+        row(screen,"Awake",time(e.awakeMs));
+        String sleep=fmt(ratio(e.sleepMs*100,e.sleepMs+e.awakeMs),"%.0f%%");
+        row(screen,"Deep sleep",time(e.sleepMs)+("—".equals(sleep)?"":" ("+sleep+")"));
+        double unassigned=session.duration-e.onMs-e.offMs;
+        if(unassigned>0)row(screen,"Unknown",time(unassigned));
 
-        LinearLayout energy=card("Battery readings","Averages use only the time with valid samples. The full report includes charge-counter readings and screen coverage.");
+        LinearLayout apps=section("App usage","Foreground and screen-off service time come from Usage Access. Phone drain is whole-device drain during matched app use, not exclusive app consumption. Events are local to this phone.");
+        int ticket=generation;
+        apps.addView(new SessionAppsPanel(this,session,()->ticket==generation&&!isFinishing()&&!isDestroyed()));
+        if(AccessMode.root(this))apps.addView(new RootStatsPanel(this,RootStatsPanel.APPS));
+
+        LinearLayout energy=section("Battery readings","Average power and current use valid samples only. Charge used/gained is the net gauge change; measured charge and energy integrate valid readings. Incomplete coverage is not extrapolated.");
         if(e.directional()){
             row(energy,"Average power",ReadingFormat.power(avg(e)));
             row(energy,"Average current",rate(session.mah,session.covered));
-            row(energy,"Sample coverage",coverage(e));
-        } else {
-            row(energy,"Net counter change",ReadingFormat.counterChange(e.counterChange));
+            row(energy,"Peak power",ReadingFormat.power(e.peakW));
         }
         row(energy,"Peak temperature",fmt(e.maxTemp,"%.1f °C"));
-        if("Charging".equals(session.mode)){
-            row(energy,"Average level gain",fmt(ratio((e.endLevel-e.startLevel)*3600000,session.duration),"%.2f%%/h"));
-            row(energy,"Net charge gained",ReadingFormat.counterChange(e.counterChange));
-            row(energy,"Peak charging power",ReadingFormat.power(e.peakW));
+        boolean expected=Double.isFinite(e.counterChange)&&((charging&&e.counterChange>=0)||(discharging&&e.counterChange<=0));
+        row(energy,expected?(charging?"Charge gained":"Charge used"):"Counter change",ReadingFormat.counterChange(expected?Math.abs(e.counterChange):e.counterChange));
+        if(e.directional()){
+            row(energy,charging?"Measured charge gained":"Measured charge used",fmt(session.covered>0?session.mah:Double.NaN,"%.2f mAh"));
+            row(energy,charging?"Measured energy gained":"Measured energy used",fmt(session.covered>0?session.wh:Double.NaN,"%.3f Wh"));
+            coverageBar(energy,session);
+            screenDetail(energy,"Screen on",e.onCovered,e.onMah);
+            screenDetail(energy,"Screen off",e.offCovered,e.offMah);
         }
-
-        Button expand=new Button(this);
-        expand.setText(R.string.analysis_show_report);
-        MinimalStyle.button(expand,false,false);
-        energy.addView(expand);
-        LinearLayout details=new LinearLayout(this);
-        details.setOrientation(LinearLayout.VERTICAL);
-        details.setVisibility(View.GONE);
-        energy.addView(details);
-        expand.setOnClickListener(v->{
-            boolean open=details.getVisibility()!=View.VISIBLE;
-            if(open && details.getChildCount()==0){
-                if(e.directional()){
-                    row(details,"Peak power",ReadingFormat.power(e.peakW));
-                    row(details,"Sampled charge",fmt(session.covered>0?session.mah:Double.NaN,"%.2f mAh"));
-                    row(details,"Sampled energy",fmt(session.covered>0?session.wh:Double.NaN,"%.3f Wh"));
-                    row(details,"Counter change",ReadingFormat.counterChange(e.counterChange));
-                    screenDetail(details,"Screen on",e.onCovered,e.onMah);
-                    screenDetail(details,"Screen off",e.offCovered,e.offMah);
-                }
-                double unassigned=session.duration-e.onMs-e.offMs;
-                if(unassigned>0)row(details,"Unknown screen time",time(unassigned));
-                row(details,"Awake",time(e.awakeMs));
-                row(details,"Deep sleep share",fmt(ratio(e.sleepMs*100,e.sleepMs+e.awakeMs),"%.0f%%"));
-            }
-            details.setVisibility(open?View.VISIBLE:View.GONE);
-            expand.setText(open?R.string.analysis_hide_report:R.string.analysis_show_report);
-        });
-        if("Charging".equals(session.mode))showChargeCurve(e);
+        if(charging)showChargeCurve(e,energy);
     }
-    private void showChargeCurve(SessionEntry e){
+    private void showChargeCurve(SessionEntry e,LinearLayout chart){
         ChargeCurve curve;
         try{curve=e.chargeCurve();}catch(IllegalArgumentException invalid){return;}
         if(curve.count()==0)return;
-        LinearLayout chart=card("Charging observations","First available reading at each battery percentage. Points are observed samples, not a continuous curve. Gaps and unverified power are omitted.");
+        chart.addView(MinimalStyle.heading(this,"Charging observations","First valid readings by battery percentage. Gaps are not interpolated."));
         double[] levels=new double[101], watts=new double[101], temps=new double[101];
         int powerCount=0,tempCount=0;
         for(int i=0;i<=100;i++){
@@ -163,7 +165,7 @@ public final class SessionAnalysisActivity extends Activity {
     }
     private void screenDetail(LinearLayout details,String label,double covered,double mah){
         details.addView(MinimalStyle.heading(this,label,null));
-        row(details,"Measured time",time(covered));
+        row(details,"Measured duration",time(covered));
         if(covered<=0 || !Double.isFinite(covered))return;
         row(details,"Charge",fmt(mah,"%.1f mAh"));
         row(details,"Average current",rate(mah,covered));
@@ -186,12 +188,12 @@ public final class SessionAnalysisActivity extends Activity {
         pair(metrics,"Sample coverage",coverage(a),coverage(b));
         pair(metrics,"Average power",fmt(avg(a),"%.2f W"),fmt(avg(b),"%.2f W"));
         pair(metrics,"Average current",rate(a.summary.mah,a.summary.covered),rate(b.summary.mah,b.summary.covered));
-        pair(metrics,"Raw counter change",ReadingFormat.counterChange(a.counterChange),ReadingFormat.counterChange(b.counterChange));
+        pair(metrics,"Counter change",ReadingFormat.counterChange(a.counterChange),ReadingFormat.counterChange(b.counterChange));
         pair(metrics,"Screen on",time(a.onMs),time(b.onMs));pair(metrics,"Screen off",time(a.offMs),time(b.offMs));
         pair(metrics,"Screen-on current",rate(a.onMah,a.onCovered),rate(b.onMah,b.onCovered));
         pair(metrics,"Screen-off current",rate(a.offMah,a.offCovered),rate(b.offMah,b.offCovered));
         pair(metrics,"Deep sleep",time(a.sleepMs),time(b.sleepMs));
-        pair(metrics,"Peak watts",fmt(a.peakW,"%.2f W"),fmt(b.peakW,"%.2f W"));
-        pair(metrics,"Max temperature",fmt(a.maxTemp,"%.1f °C"),fmt(b.maxTemp,"%.1f °C"));
+        pair(metrics,"Peak power",fmt(a.peakW,"%.2f W"),fmt(b.peakW,"%.2f W"));
+        pair(metrics,"Peak temperature",fmt(a.maxTemp,"%.1f °C"),fmt(b.maxTemp,"%.1f °C"));
     }
 }
