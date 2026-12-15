@@ -53,6 +53,17 @@ public final class BatteryReportTest {
         assertFalse(before.comparable(before));
     }
 
+    @Test public void baselineComponentAndRateUseMatchingWindow() throws Exception {
+        BatteryReport before=parse(STATS);
+        BatteryReport next=parse(STATS.replace("90000,60000","180000,60000")
+                .replace("122.3","128.0").replace("81.45","84.45"));
+        assertTrue(next.comparable(before));
+        assertEquals(3,next.componentChanges(before).get("screen"),.001);
+        assertEquals(228,next.averageCurrentSince(before),.001);
+        next.since++;
+        assertTrue(next.componentChanges(before).isEmpty());
+        assertTrue(Double.isNaN(next.averageCurrentSince(before)));
+    }
     @Test public void unexpectedIdsTruncatedAndEmptyResponsesFailClosed() {
         for(String value:new String[]{"", "denied", "ION_UID=10123\n"+STATS+ProbeCommand.END,
                 SHELL+STATS, SHELL+ProbeCommand.END, SHELL+"not supported\n"+ProbeCommand.END}) {
