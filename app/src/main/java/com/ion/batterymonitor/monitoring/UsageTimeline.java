@@ -93,7 +93,8 @@ final class UsageTimeline {
     AppUsage finish(String label, boolean serviceEvents) {
         advance(end);
         changeExclusive(null,end);
-        return new AppUsage(label,rows,on,off,end-start,screenEvents,serviceEvents);
+        long[] eligible=measurements==null?new long[2]:measurements.eligible(start,end);
+        return new AppUsage(label,rows,on,off,end-start,screenEvents,serviceEvents,eligible[0],eligible[1]);
     }
 
     Map<String,Long> totals() {
