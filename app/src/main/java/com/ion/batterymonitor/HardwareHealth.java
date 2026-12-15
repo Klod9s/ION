@@ -22,6 +22,16 @@ final class HardwareHealth {
         }
         return new HardwareHealth(best,get(values,best,"charge_full"),get(values,best,"charge_full_design"),get(values,best,"cycle_count"));
     }
+    static HardwareHealth current(android.content.Context context){
+        RootSnapshots.Result cached=AccessMode.root(context)?RootSnapshots.cached():null;
+        return from(cached!=null&&cached.report!=null?cached.report.sensors:null);
+    }
+    static int designFor(android.content.Context context){
+        int manual=context.getSharedPreferences("ui",android.content.Context.MODE_PRIVATE).getInt("design_mah",0);
+        if(manual>0)return manual;
+        double design=current(context).design;
+        return Double.isFinite(design)&&design>=500&&design<=30000?(int)Math.round(design):0;
+    }
     private static double get(Map<String,Double> values,String source,String name){
         Double value=values.get(source+"."+name);
         return value!=null&&Double.isFinite(value)&&value>=0&&(name.equals("cycle_count")||value>0)?value:Double.NaN;
