@@ -92,6 +92,54 @@ public final class AppUsageTest {
         t.event(1000,1,"a","main");
         assertEquals(30000,find(t.finish("day",true),"a").coverage());
     }
+    @Test public void fineWindowsKeepSwitchesStrictAndExposeUnassignedDrain(){
+        DrainWindows live=new DrainWindows(0,5000),stored=new DrainWindows(6,5000);
+        for(int i=0;i<6;i++){
+            DrainWindows.Window w=live.add("s",1000+i*5000,6000+i*5000,5000,1000);
+            assertNotNull(w);stored.restore(w);
+        }
+        UsageTimeline t=new UsageTimeline(1000,31000,true,stored.new Cursor("s"));
+        t.event(1000,1,"a","main");
+        t.event(13000,2,"a","main");t.event(13000,1,"b","main");
+        AppUsage report=t.finish("session",true);
+        assertEquals(2,find(report,"a").observedMah(),0);
+        assertEquals(3,find(report,"b").observedMah(),0);
+        assertEquals(6,report.eligibleMah(),0);
+        assertEquals(1,report.unassignedMah(),0);
+        assertEquals(30000,report.eligibleDuration());
+        assertEquals(25000,report.matchedDuration());
+        assertEquals(100.0*25/30,report.attributionCoverage(),1e-9);
+    }
+    @Test public void slowerSamplingCannotInventFineWindows(){
+        DrainWindows live=new DrainWindows(0,5000);
+        DrainWindows.Window w=live.add("s",1000,31000,30000,6000);
+        assertNotNull(w);assertEquals(30000,w.duration);assertEquals(6000,w.uah);
+        assertNull(live.flush());
+    }
+    @Test public void retainedDenominatorClipsAndFiltersSessions(){
+        DrainWindows stored=new DrainWindows(4,5000);
+        stored.restore(new DrainWindows.Window("other",1000,5000,9000));
+        stored.restore(new DrainWindows.Window("s",6000,5000,2000));
+        stored.restore(new DrainWindows.Window("s",11000,5000,0));
+        stored.restore(new DrainWindows.Window("s",16000,5000,4000));
+        UsageTimeline t=new UsageTimeline(1000,19000,true,stored.new Cursor("s"));
+        t.event(11000,1,"app","main");
+        AppUsage report=t.finish("session",true);
+        assertEquals(2,report.eligibleMah(),0);
+        assertEquals(2,report.unassignedMah(),0);
+        assertEquals(0,find(report,"app").observedMah(),0);
+        assertEquals(50,report.attributionCoverage(),0);
+    }
+    @Test public void largeReportRingDoesNotTruncateAt2048(){
+        DrainWindows stored=new DrainWindows(3000,5000);
+        for(int i=0;i<3000;i++)stored.restore(new DrainWindows.Window("s",1+i*5000,5000,1));
+        UsageTimeline t=new UsageTimeline(1,15000001,true,stored.new Cursor("s"));
+        t.event(1,1,"app","main");
+        AppUsage report=t.finish("session",true);
+        assertEquals(15000000,report.eligibleDuration());
+        assertEquals(100,report.attributionCoverage(),0);
+        assertEquals(3,report.eligibleMah(),0);
+    }
     @Test public void legacyEventsAndNoHistoryStayExplicit() {
         UsageTimeline t=new UsageTimeline(0,10000,false);
         t.event(1000,1,"app","main");
