@@ -33,6 +33,9 @@ public final class ChargeCurveTest {
         for(String invalid:new String[]{"101:5:30","10:301:30","10:4:121","20:3:30;20:5:31","2:-:-","1:NaN:2","1:4:30;"})
             assertThrows(IllegalArgumentException.class,()->ChargeCurve.decode(invalid));
         assertEquals(0,ChargeCurve.decode(null).count());
+        ChargeCurve precise=ChargeCurve.decode("10:0.0000001:30.123456");
+        ChargeCurve roundTrip=ChargeCurve.decode(precise.encode());
+        assertEquals(0,roundTrip.power(10),0);assertEquals(30.1,roundTrip.temperature(10),0);
         ChargeCurve c=new ChargeCurve();
         c.add(sample(20,-100,Double.NaN,"µA · Manual"));
         assertNull(c.encode());
