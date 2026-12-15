@@ -272,12 +272,19 @@ public final class InsightsActivity extends Activity {
         if (r.since > 0) row(summary,"Since",DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(r.since)));
         if (Double.isFinite(r.batteryMs)) row(summary,"On battery",minutes(r.batteryMs));
         if (Double.isFinite(r.offMs)) row(summary,"Screen off",minutes(r.offMs));
-        if (Double.isFinite(r.offAwakeMs)) row(summary,"Awake with screen off",minutes(r.offAwakeMs));
+        if (Double.isFinite(r.offAwakeMs)) {
+            row(summary,"Awake with screen off",minutes(r.offAwakeMs));
+            if(r.offMs>0)row(summary,"Estimated suspend while off",format(100*(r.offMs-r.offAwakeMs)/r.offMs,"%.1f%%"));
+        }
         if (baseline != null) {
             if (r.comparable(baseline)) {
                 LinearLayout change = card(results, "Since " + baselineTime, "Only apps present in both snapshots with a positive change are shown.");
                 row(change,"Estimated change",format(r.totalMah-baseline.totalMah,"%.2f mAh"));
+                row(change,"Additional battery time",minutes(r.batteryMs-baseline.batteryMs));
+                row(change,"Estimated average drain",format(r.averageCurrentSince(baseline),"%.1f mA"));
                 ranked(change,r,r.changes(baseline),true,false);
+                Map<String,Double> components=r.componentChanges(baseline);
+                if(!components.isEmpty())ranked(card(results,"Component changes","Only positive increases of matching components. App and component estimates overlap."),r,components,false,false);
             } else {
                 summary.addView(text("Comparison unavailable. The window changed, totals fell or no battery time elapsed.",13,false));
             }
@@ -293,7 +300,7 @@ public final class InsightsActivity extends Activity {
                 render(r,time);
             }));
         }
-        LinearLayout apps = card(results,"Estimated app drain");
+        LinearLayout apps = card(results,"Estimated app drain by UID","Android BatteryStats estimates over the shown system window. Shared UIDs remain grouped. This is not exclusive measured energy or the selected ION session.");
         ranked(apps,r,r.apps,true,false);
         if (!r.components.isEmpty()) ranked(card(results,"Device components"),r,r.components,false,false);
         for (String supply:new String[]{"battery","bms","usb"}) {
