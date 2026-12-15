@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** All operations are owned by MonitoringEngine's worker. */
 final class SessionStore extends SQLiteOpenHelper {
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
     private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
     private double startLevel, mah, wh;
     private BatterySnapshot previous;
@@ -21,13 +21,14 @@ final class SessionStore extends SQLiteOpenHelper {
     private String mode, activeUid;
     private DrainWindows windows;
     private ChargeCurve chargeCurve;
-    DrainWindows windows() { return windows; }
+    private final List<DrainWindows.Window> pendingWindows=new ArrayList<>();
+    DrainWindows readWindows(SessionSummary session,boolean day){return DrainWindowStore.read(getReadableDatabase(),session,day,pendingWindows);}
     DashboardUsage dashboard(){return analysis==null?null:new DashboardUsage(analysis.dashboard);}
     SessionStore(Context c) { this(c,"ion_sessions.db"); }
     SessionStore(Context c,String name) { super(c,name,null,VERSION); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
-        addAnalysisColumns(db); addIdentity(db); addCurve(db);
+        addAnalysisColumns(db); addIdentity(db); addCurve(db); DrainWindowStore.create(db);
     }
     private static void addAnalysisColumns(SQLiteDatabase db) {
         for(String column:new String[]{"on_ms INTEGER","off_ms INTEGER","sleep_ms INTEGER","awake_ms INTEGER",
@@ -39,6 +40,7 @@ final class SessionStore extends SQLiteOpenHelper {
         if(oldVersion==1){addAnalysisColumns(db);oldVersion=2;}
         if(oldVersion==2){addIdentity(db);oldVersion=3;}
         if(oldVersion==3){addCurve(db);oldVersion=4;}
+        if(oldVersion==4){DrainWindowStore.create(db);oldVersion=5;}
         if(oldVersion!=newVersion)throw new IllegalStateException("No migration from " + oldVersion);
     }
     private static void addCurve(SQLiteDatabase db){db.execSQL("ALTER TABLE sessions ADD COLUMN charge_curve TEXT");}
@@ -91,7 +93,8 @@ final class SessionStore extends SQLiteOpenHelper {
         if (interactive && screenBoundary == -1 && "Discharging".equals(mode)
                 && analysis.onCounterMs > beforeOn) {
             if (windows == null) windows = new DrainWindows();
-            windows.add(activeUid,lastWall,now,s.elapsedMs-previous.elapsedMs,previous.chargeUah-s.chargeUah);
+            DrainWindows.Window completed=windows.add(activeUid,lastWall,now,s.elapsedMs-previous.elapsedMs,previous.chargeUah-s.chargeUah);
+            if(completed!=null)pendingWindows.add(completed);
         } else if (windows != null) windows.boundary();
         previous = s; lastWall = now;
         if (s.elapsedMs - lastSaved >= 30000) checkpoint();
@@ -102,14 +105,28 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     void checkpoint() {
         if (id < 0 || lastSaved == previous.elapsedMs) return;
-        if(getWritableDatabase().update("sessions",values(previous,"Recording"),"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
+        save("Recording");
         lastSaved = previous.elapsedMs;
     }
     void finish(String reason) {
         if (id < 0) return;
-        if(getWritableDatabase().update("sessions",values(previous,reason),"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
+        save(reason);
         if (windows!=null) windows.boundary();
         id = -1; previous = null; analysis=null;chargeCurve=null;
+    }
+    private void save(String state){
+        SQLiteDatabase db=getWritableDatabase();
+        ContentValues v=values(previous,state);
+        if(pendingWindows.isEmpty()){
+            if(db.update("sessions",v,"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
+            return;
+        }
+        db.beginTransaction();
+        try{
+            if(db.update("sessions",v,"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
+            DrainWindowStore.write(db,pendingWindows);db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+        pendingWindows.clear();
     }
     private ContentValues values(BatterySnapshot s, String state) {
         ContentValues v = new ContentValues();
