@@ -726,6 +726,13 @@ public final class MainActivity extends Activity {
         boolean hasEstimates=report!=null&&report.count>0;
         capacityHistory.setVisibility(hasEstimates?View.VISIBLE:View.GONE);
         if(!hasEstimates)return;
+        if(report.count>=2){
+            double[] order=new double[report.count],values=new double[report.count];
+            for(int i=0;i<report.count;i++){order[i]=i;values[i]=report.estimate(report.count-1-i);}
+            capacityHistory.addView(text("Capacity trend · mAh",13,muted));
+            capacityHistory.addView(new ObservationGraph(this,order,values,0,report.count-1,"mAh","Oldest to newest",true),new LinearLayout.LayoutParams(-1,dp(132)));
+        }
+        capacityHistory.addView(text("Confidence reflects repeatability, not verified battery wear.",12,muted));
         for(int i=0;i<report.count;i++){
             LinearLayout row=new LinearLayout(this);row.setPadding(0,dp(8),0,dp(8));
             row.addView(text(i==0?"Latest":String.format(Locale.getDefault(),"Previous %d",i),13,muted),new LinearLayout.LayoutParams(0,-2,1));
