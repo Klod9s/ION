@@ -72,7 +72,7 @@ final class BatteryAnalysis {
                 && -delta<=30000.0*dt/3600+5000;
         dashboard.add(dt,onMs-oldOn,offMs-oldOff,du,b.percent-a.percent,
                 valid||idleEndpoints||wakeEndpoint ? Math.abs(delta)/1000.0 : Double.NaN);
-        if (idleEndpoints || (valid && (sameScreen || (split && boundaryMs == b.elapsedMs)))) {
+        if (idleEndpoints || (valid && sameScreen) || ((valid || wakeEndpoint) && split && boundaryMs == b.elapsedMs)) {
             double mah = Math.abs(delta) / 1000.0;
             if (lastInteractive) { onMah += mah; onCounterMs += dt; }
             else { offMah += mah; offCounterMs += dt; }
