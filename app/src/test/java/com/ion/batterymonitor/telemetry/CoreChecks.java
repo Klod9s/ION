@@ -36,9 +36,9 @@ public final class CoreChecks {
         check(close(c.observe(-250,0,-1,1000),-250),"manual mA");
         check(Double.isNaN(c.observe(-250,0,-1,1000)),"duplicate timestamp rejected");
         c=new CurrentCalibration();
-        c.observe(-300000,0,-1,0);c.observe(-300000,0,-1,1000);c.observe(-300000,0,-1,30000);
+        c.observe(-300000,0,-1,0);c.observe(-300000,0,-1,1000);c.observe(-300000,0,-1,37000);
         check(c.learned()==CurrentCalibration.Unit.AUTO,"gap resets evidence");
-        check(close(c.observe(0,0,0,31000),0),"zero valid");
+        check(close(c.observe(0,0,0,38000),0),"zero valid");
         c=new CurrentCalibration();
         c.observe(-300000,0,-1,0);c.observe(-300000,0,-1,100);c.observe(-300000,0,-1,200);
         check(c.learned()==CurrentCalibration.Unit.AUTO,"rapid samples cannot confirm");
@@ -54,6 +54,14 @@ public final class CoreChecks {
         check(close(s.watts,-1),"signed watts");
         s=new BatterySnapshot(0,0,0,50,Double.NaN,4,30,"Unknown","test","test");
         check(Double.isNaN(s.watts),"missing current propagates");
+        c=new CurrentCalibration();
+        for(int i=0;i<=8;i++)c.observe(-360,5000000-i*3000L,-1,i*30000L);
+        check(c.learned()==CurrentCalibration.Unit.MILLIAMP,"30 second background counter windows");
+        c=new CurrentCalibration();
+        for(int i=0;i<3;i++)c.observe(-180000,5000000-i*1500L,-1,i*30000L);
+        check(c.learned()==CurrentCalibration.Unit.MICROAMP,"30 second background high readings");
+        c.resetEvidence();
+        check(c.learned()==CurrentCalibration.Unit.MICROAMP,"pause retains learned unit");
         return passed;
     }
     public static void main(String[] args) { System.out.println(run()+" checks passed"); }
