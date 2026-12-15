@@ -118,14 +118,25 @@ public final class MonitoringEngine {
         worker.execute(() -> {
             activeGeneration=generation;
             if (recording == enabled) {refreshTile();return;}
-            intervalValid = false;
             try {
-                if (enabled) { workerRun=run; ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=-1; }
+                if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=-1; }
                 else if (store != null) {
                     // Capture background samples even if the Monitor tab was detached.
                     DashboardUsage last=store.dashboard();
-                    if(last!=null)run.snapshot=last;
+                    if(latest!=null&&android.os.SystemClock.elapsedRealtime()-latest.elapsedMs>=500){
+                        BatterySnapshot finalSample=null;
+                        try{finalSample=reader.read();}catch(RuntimeException e){Log.w("IonMonitor","Final read unavailable",e);}
+                        if(finalSample!=null){
+                            boolean interactive=power!=null&&power.isInteractive();
+                            DashboardUsage closed=store.stopWithSample(finalSample,intervalValid&&interactive?plannedDelay:-1,
+                                    android.os.SystemClock.uptimeMillis(),interactive,screenBoundary);
+                            if(closed!=null)last=closed;
+                            latest=finalSample;
+                        }
+                    }
                     store.finish("Stopped");
+                    intervalValid=false;
+                    if(last!=null)run.snapshot=last;
                     main.post(()->{
                         if(currentRun==run&&!recordingVisible&&recordingObserver!=null)recordingObserver.run();
                     });
@@ -222,8 +233,10 @@ public final class MonitoringEngine {
     }
     public void appUsage(SessionSummary session, boolean day, Consumer<AppUsage> callback) {
         worker.execute(() -> {
-            DrainWindows windows=store==null?null:store.windows();
-            DrainWindows snapshot=windows==null?null:windows.snapshot();
+            DrainWindows data=null;
+            try{ensureStore();data=store.readWindows(session,day);}
+            catch(RuntimeException failure){Log.w("IonMonitor","Stored drain windows unavailable",failure);}
+            final DrainWindows snapshot=data;
             try{
                 reports.execute(()->{
                     AppUsage result;
@@ -232,7 +245,7 @@ public final class MonitoringEngine {
                     final AppUsage value=result;main.post(()->callback.accept(value));
                 });
             }catch(java.util.concurrent.RejectedExecutionException busy){
-                main.post(()->callback.accept(AppUsage.unavailable("Another report is running. Refresh to try again.")));
+                main.post(()->callback.accept(AppUsage.unavailable("Another report is running. Reopen this report to try again.")));
             }
         });
     }
