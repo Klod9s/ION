@@ -120,7 +120,7 @@ public final class SessionAnalysisActivity extends Activity {
         double unassigned=session.duration-e.onMs-e.offMs;
         if(unassigned>0)row(screen,"Unknown",time(unassigned));
 
-        LinearLayout apps=section("App usage","Foreground and observed background service time come from Usage Access, not all background jobs. Session drain is whole-phone drain during matched foreground use. System mode shows Android estimates in its own time window; activity times include charging. A dash means unavailable.");
+        LinearLayout apps=section("App usage","Foreground and observed background service time come from Usage Access, not all background jobs. Session drain is whole-phone drain during matched foreground use. Only the selected session is shown (up to its last 24 hours). Activity times include charging. A dash means unavailable.");
         int ticket=generation;
         apps.addView(new SessionAppsPanel(this,session,()->ticket==generation&&!isFinishing()&&!isDestroyed()));
 
