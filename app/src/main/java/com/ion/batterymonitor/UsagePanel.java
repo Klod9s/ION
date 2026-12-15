@@ -15,19 +15,21 @@ final class UsagePanel extends LinearLayout {
     private final int[] kinds={TOTAL,SLEEP,ON,OFF,AWAKE,SLEEP};
     private final MinimalStyle.Palette palette;
     private DashboardUsage previous;
+    private TextView directionTotals;
 
     public UsagePanel(Context context){
         super(context);
         palette=MinimalStyle.palette(context);
         setOrientation(VERTICAL);
         pair(0,"Total","In deep sleep");
+        directionTotals=text("",12,false);directionTotals.setPadding(0,dp(6),0,dp(2));addView(directionTotals);
         pair(2,"Screen on","Screen off");
         LinearLayout heading=new LinearLayout(context);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.addView(text("Screen off · estimates",13,true),new LayoutParams(0,-2,1));
         heading.addView(MinimalStyle.icon(context,R.drawable.ic_setting_info,"Usage estimates",v->
                 new MinimalStyle.Builder(context).setTitle("Session usage")
-                .setMessage("Totals start when you turn ION on and freeze when you turn it off. Charging and discharging amounts add together across sessions. ION splits intervals by observed screen time. While the screen is off, elapsed time minus uptime estimates deep sleep. If a reading spans multiple states, ION estimates each share by duration. Actual power can differ. A dash means there is no complete reading.")
+                .setMessage("Totals start when you turn ION on and freeze when you turn it off. Charging and discharging amounts add together across sessions. ION splits intervals by observed screen time. While the screen is off, elapsed time minus uptime estimates deep sleep. If a reading spans multiple states, ION estimates each share by duration. Actual power can differ. Partial counter totals are displayed with coverage. The tilde marks estimates, not measured screen-state energy.")
                 .setPositiveButton(android.R.string.ok,null).show()));
         addView(heading);
         pair(4,"Awake","Deep sleep");
@@ -70,6 +72,9 @@ final class UsagePanel extends LinearLayout {
         if(previous==d)return;
         DashboardUsage old=previous;
         previous=d;
+        if(old==null||!same(old.gainedMah(),d.gainedMah())||!same(old.usedMah(),d.usedMah())){
+            directionTotals.setText("Charge gained  "+format(d.gainedMah(),"%.1f mAh")+"   ·   Used  "+format(d.usedMah(),"%.1f mAh"));
+        }
 
         for(int i=0;i<6;i++){
             int k=kinds[i];
@@ -90,9 +95,10 @@ final class UsagePanel extends LinearLayout {
             }
             if(old==null||old.duration(k)==0||!same(old.points(k),d.points(k)))
                 values[i].setText(format(d.points(k),i==0?"%.1f%%":"~%.1f%%"));
-            if(timeChanged||!same(old.mah(k),d.mah(k))){
+            if(timeChanged||old==null||!same(old.observedMah(k),d.observedMah(k))||!same(old.counterCoverage(k),d.counterCoverage(k))){
                 String duration=ReadingFormat.time(d.duration(k));
-                String note=Double.isFinite(d.mah(k))?format(d.mah(k),"%.1f mAh")+" · "+duration:duration;
+                String note=Double.isFinite(d.observedMah(k))?format(d.observedMah(k),i==0?"%.1f mAh":"~%.1f mAh")+" · "+duration:duration+" · mAh —";
+                if(Double.isFinite(d.observedMah(k))&&d.counterCoverage(k)<100)note+=" · "+format(d.counterCoverage(k),"%.0f%% covered");
                 details[i].setText(note);
             }
         }
