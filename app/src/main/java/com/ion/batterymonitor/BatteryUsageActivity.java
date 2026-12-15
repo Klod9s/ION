@@ -113,7 +113,7 @@ public final class BatteryUsageActivity extends Activity {
     private void showUnifiedApps(int ticket,SessionSummary session){
         if(!valid(ticket))return;
         body.removeAllViews();refresh.setEnabled(true);
-        LinearLayout list=card("Apps","Foreground and observed background service time come from Usage Access. Session/usage drain is whole-device drain while an app is in front. System estimates use Android's own window and may overlap; activity durations include charging. A dash means unavailable.");
+        LinearLayout list=card("Apps","Foreground and observed background service time come from Usage Access. Session/usage drain is whole-device drain during exclusive foreground use. Percentages include unassigned retained eligible screen-on drain. Coverage is matched time divided by eligible measured time; missing or expired readings are excluded. System estimates use Android's own window and may overlap; activity durations include charging. A dash means unavailable.");
         list.addView(new SessionAppsPanel(this,session,getIntent().getBooleanExtra(DAY,false),()->valid(ticket)));
     }
 
