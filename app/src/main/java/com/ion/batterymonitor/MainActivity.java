@@ -759,7 +759,7 @@ public final class MainActivity extends Activity {
         if(!AccessMode.root(this)||hardwareAttempted||hardwarePending)return;
         hardwareAttempted=true;
         RootSnapshots.Result cached=RootSnapshots.cached();
-        if(cached==null||cached.report==null)refreshHardwareHealth();
+        if(cached==null||cached.report==null||!RootSnapshots.fresh())refreshHardwareHealth();
     }
     private void refreshHardwareHealth(){
         if(hardwarePending||!AccessMode.root(this))return;
