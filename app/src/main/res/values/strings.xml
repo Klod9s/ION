@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ion_name" translatable="false">ION</string>
-    <string name="unit_label">Unit: %1$s</string>
+    <string name="unit_label">Current unit · %1$s</string>
     <string name="unit_auto">Automatic</string>
     <string name="unit_microamp">µA</string>
     <string name="unit_milliamp">mA</string>
     <string name="sensor_unavailable">Unavailable</string>
     <string name="charge_counter_value">%1$d µAh</string>
     <string name="battery_diagnostics">Raw current: %1$s\nCharge counter: %2$s\n%3$s\nNegative = discharging; positive = charging.</string>
-    <string name="usage_idle">App history stays in memory.</string>
+    <string name="usage_idle">Usage Access lets ION match app activity to recent battery drain on request. App history stays in memory.</string>
     <string name="usage_settings">Usage Access settings</string>
     <string name="usage_grant">Grant Usage Access</string>
-    <string name="usage_refresh">View last hour</string>
+    <string name="usage_refresh">App activity · Last hour</string>
     <string name="usage_unavailable">Usage Access settings unavailable.</string>
     <string name="analysis_loading">Loading…</string>
     <string name="design_capacity">Design capacity</string>
@@ -25,11 +25,11 @@
     <string name="alert_low">Battery level is low.</string>
     <string name="alert_hot">Battery temperature is above your limit.</string>
     <string name="alerts_title">Battery alerts</string>
-    <string name="alerts_explain">Alerts work while monitoring is enabled. They do not control charging. Enter 0 to disable an alert.</string>
-    <string name="alert_high_hint">Charge target (50–100%)</string>
-    <string name="alert_low_hint">Low battery (5–40%)</string>
-    <string name="alert_hot_hint">Temperature (35–60 °C)</string>
-    <string name="alert_invalid">Enter a value within the indicated range, or 0.</string>
+    <string name="alerts_explain">Charge target alerts you when charging reaches your chosen percentage. Low battery alerts you at or below your limit while discharging. High temperature alerts you at or above your limit in °C.\n\nMonitoring and notifications must be on. Alerts do not stop charging.</string>
+    <string name="alert_high_hint">Charge target</string>
+    <string name="alert_low_hint">Low battery</string>
+    <string name="alert_hot_hint">High battery temperature</string>
+    <string name="alert_off">Off</string>
     <string name="archive_export">Export CSV</string>
     <string name="archive_backup">Back up sessions</string>
     <string name="archive_restore">Restore sessions</string>

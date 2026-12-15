@@ -38,8 +38,13 @@ public final class MonitoringEngine {
     private boolean intervalValid;
     private long screenBoundary = -1;
     private volatile long projectedMinutes = -1;
-    private volatile DashboardUsage usage;
-    public DashboardUsage dashboard(){return recordingVisible?usage:null;}
+    // Main thread replaces the holder on start. Queued worker samples belong to their old run.
+    private static final class Run {
+        volatile DashboardUsage snapshot=DashboardUsage.EMPTY;
+    }
+    private Run currentRun=new Run();
+    private Run workerRun;
+    public DashboardUsage dashboard(){return currentRun.snapshot;}
 
     public long projectedMinutes() { return recordingVisible ? projectedMinutes : -1; }
     private long lastNotice=-1;
@@ -86,7 +91,7 @@ public final class MonitoringEngine {
     }
     private void publishRecording(boolean enabled) {
         recordingVisible=enabled;
-        if(!enabled){projectedMinutes=-1;usage=null;}
+        if(!enabled)projectedMinutes=-1;
         if(recordingObserver!=null)recordingObserver.run();
     }
     public void attach(Consumer<BatterySnapshot> l) {
@@ -103,6 +108,8 @@ public final class MonitoringEngine {
         });
     }
     public void setRecording(boolean enabled) {
+        if(enabled&&!recordingVisible)currentRun=new Run();
+        Run run=currentRun;
         publishRecording(enabled);
         final long generation=++recordingGeneration;
         worker.execute(() -> {
@@ -110,8 +117,16 @@ public final class MonitoringEngine {
             if (recording == enabled) {refreshTile();return;}
             intervalValid = false;
             try {
-                if (enabled) { ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=-1; }
-                else if (store != null) store.finish("Stopped");
+                if (enabled) { workerRun=run; ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=-1; }
+                else if (store != null) {
+                    // Capture background samples even if the Monitor tab was detached.
+                    DashboardUsage last=store.dashboard();
+                    if(last!=null)run.snapshot=last;
+                    store.finish("Stopped");
+                    main.post(()->{
+                        if(currentRun==run&&!recordingVisible&&recordingObserver!=null)recordingObserver.run();
+                    });
+                }
                 recording = enabled;
             } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); failRecording(generation); }
             refreshTile();
@@ -290,7 +305,7 @@ public final class MonitoringEngine {
                     store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
                             interactive,screenBoundary);
                     projectedMinutes = store.projectedMinutes();
-                    if(listener!=null)usage=store.dashboard();
+                    if(listener!=null)workerRun.snapshot=store.dashboard();
                     screenBoundary = -1;
                     try { alerts.observe(s); updateNotification(s); } catch (RuntimeException e) { Log.w("IonMonitor","Notification unavailable",e); }
                     if (!interactive) store.checkpoint();

@@ -1,5 +1,5 @@
 <resources>
     <item type="id" name="ion_tabs" />
     <item type="id" name="ion_monitoring" />
-    <item type="id" name="ion_calibration" />
+    <item type="id" name="ion_alerts" />
 </resources>

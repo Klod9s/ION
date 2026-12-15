@@ -1,15 +1,25 @@
 package com.ion.batterymonitor.monitoring;
 
-/** Current session only. Proportional estimates never enter history, capacity or app attribution. */
+/** Current monitoring run only. Proportional estimates never enter history, capacity or app attribution. */
 public final class DashboardUsage {
     public static final int TOTAL=0, ON=1, OFF=2, AWAKE=3, SLEEP=4;
     private final long[] duration=new long[5], covered=new long[5], levelTime=new long[5];
     private final double[] charge=new double[5], change=new double[5];
     public final int direction;
 
+    public static final DashboardUsage EMPTY=new DashboardUsage("Idle");
+    private boolean mixed;
+    public boolean mixed(){return mixed;}
+
     DashboardUsage(String status){direction=SessionMode.direction(status);}
     DashboardUsage(DashboardUsage other){
         direction=other.direction;
+        carryFrom(other);
+    }
+
+    // Only dashboard totals cross session boundaries. The next interval uses its own direction.
+    void carryFrom(DashboardUsage other){
+        mixed=other.mixed || (other.duration[TOTAL]>0 && other.direction!=direction);
         for(int i=0;i<duration.length;i++){
             duration[i]=other.duration[i];covered[i]=other.covered[i];levelTime[i]=other.levelTime[i];
             charge[i]=other.charge[i];change[i]=other.change[i];

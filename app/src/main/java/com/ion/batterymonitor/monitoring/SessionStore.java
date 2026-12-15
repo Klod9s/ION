@@ -52,11 +52,16 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     void accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, long screenBoundary) {
         String next = mode(s);
-        if (id >= 0 && !mode.equals(next)) finish("Completed");
+        DashboardUsage prior=null;
+        if (id >= 0 && !mode.equals(next)) {
+            prior=analysis.dashboard;
+            finish("Completed");
+        }
         if (id < 0) {
             mode = next; startWall = lastWall = System.currentTimeMillis();
             startElapsed = lastSaved = s.elapsedMs; startLevel = s.percent; startQ=s.chargeUah; previous = s;
             covered = 0; mah = wh = 0; analysis=new BatteryAnalysis(s,uptime,interactive);
+            if(prior!=null)analysis.dashboard.carryFrom(prior);
             ContentValues v = values(s, "Recording");
             v.put("mode", mode); v.put("start_wall", startWall);
             activeUid=java.util.UUID.randomUUID().toString().replace("-","");

@@ -35,6 +35,34 @@ public final class MonitorUiTest {
         }
     }
 
+    @Test public void alertsAreIndependentBoundedAndDisabledUntilEnabled(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                LinearLayout fields=new LinearLayout(activity);
+                MainActivity.AlertControl high=activity.new AlertControl(fields,R.string.alert_high_hint,"%",50,100,80,0);
+                MainActivity.AlertControl hot=activity.new AlertControl(fields,R.string.alert_hot_hint," °C",35,60,45,42);
+                assertEquals(0,high.value());
+                assertFalse(high.slider.isEnabled());
+                assertEquals(activity.getString(R.string.alert_off),high.label.getText().toString());
+                high.toggle.performClick();
+                assertEquals(80,high.value());
+                high.up.performClick();
+                assertEquals(81,high.value());
+                assertTrue(high.label.getText().toString().endsWith("%"));
+                high.slider.setProgress(100);
+                assertFalse(high.up.isEnabled());
+                high.down.performClick();
+                assertEquals(99,high.value());
+                high.slider.setProgress(50);
+                assertFalse(high.down.isEnabled());
+                high.toggle.performClick();
+                assertEquals(0,high.value());
+                assertEquals(42,hot.value());
+                assertTrue(hot.label.getText().toString().endsWith("°C"));
+            });
+        }
+    }
+
     @Test public void onlyLivePagesSubscribeAndRecreationKeepsTheSelectedTab(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
@@ -50,9 +78,11 @@ public final class MonitorUiTest {
                 nav.getChildAt(0).performClick();
                 assertTrue(activity.observingLiveReadings());
                 nav.getChildAt(3).performClick();
-                activity.findViewById(R.id.ion_calibration).performClick();
-                assertTrue(nav.getChildAt(3).isSelected());
-                assertTrue(activity.observingLiveReadings());
+                android.widget.Button alerts=activity.findViewById(R.id.ion_alerts);
+                assertTrue(alerts.isShown());
+                assertTrue(alerts.hasOnClickListeners());
+                assertEquals(activity.getString(R.string.alerts_title),alerts.getText().toString());
+                assertFalse(activity.observingLiveReadings());
                 nav.getChildAt(2).performClick();
                 assertFalse(activity.observingLiveReadings());
             });

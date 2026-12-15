@@ -53,6 +53,23 @@ public final class DashboardUsageTest {
         assertEquals(0,analysis.offCounterMs+analysis.onCounterMs);
     }
 
+    @Test public void modeSwitchKeepsRunTotalsButRestartStartsEmpty(){
+        DashboardUsage first=new DashboardUsage("Discharging");
+        first.add(60000,60000,0,60000,-1,30);
+        DashboardUsage next=new DashboardUsage("Charging");
+        next.carryFrom(first);
+        next.add(60000,0,60000,30000,2,60);
+        DashboardUsage frozen=new DashboardUsage(next);
+        assertTrue(frozen.mixed());
+        assertEquals(3,frozen.points(TOTAL),0);
+        assertEquals(90,frozen.mah(TOTAL),0);
+        assertEquals(60000,frozen.duration(ON));
+        assertEquals(30000,frozen.duration(SLEEP));
+        assertEquals(0,EMPTY.duration(TOTAL));
+        assertEquals(0,new DashboardUsage("Charging").duration(TOTAL));
+        assertEquals(120000,frozen.duration(TOTAL));
+    }
+
     private static BatterySnapshot sample(long t,long q,double level){
         return new BatterySnapshot(t,-100000,q,level,-100,4,30,"Discharging","test","µA");
     }

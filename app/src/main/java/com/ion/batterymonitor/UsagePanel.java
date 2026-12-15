@@ -3,7 +3,6 @@ package com.ion.batterymonitor;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.ion.batterymonitor.monitoring.DashboardUsage;
@@ -21,7 +20,6 @@ final class UsagePanel extends LinearLayout {
         super(context);
         palette=MinimalStyle.palette(context);
         setOrientation(VERTICAL);
-        setVisibility(GONE);
         pair(0,"Total","In deep sleep");
         pair(2,"Screen on","Screen off");
         LinearLayout heading=new LinearLayout(context);
@@ -29,10 +27,11 @@ final class UsagePanel extends LinearLayout {
         heading.addView(text("Screen off · estimates",13,true),new LayoutParams(0,-2,1));
         heading.addView(MinimalStyle.icon(context,R.drawable.ic_setting_info,"Usage estimates",v->
                 new MinimalStyle.Builder(context).setTitle("Session usage")
-                .setMessage("Total is the change in battery level. ION splits intervals by observed screen time. While the screen is off, elapsed time minus uptime estimates deep sleep. If a reading spans multiple states, ION estimates each share by duration. Actual power can differ. A dash means there is no complete reading.")
+                .setMessage("Totals start when you turn ION on and freeze when you turn it off. Charging and discharging amounts add together across sessions. ION splits intervals by observed screen time. While the screen is off, elapsed time minus uptime estimates deep sleep. If a reading spans multiple states, ION estimates each share by duration. Actual power can differ. A dash means there is no complete reading.")
                 .setPositiveButton(android.R.string.ok,null).show()));
         addView(heading);
         pair(4,"Awake","Deep sleep");
+        update(EMPTY);
     }
 
     private TextView text(String label,int size,boolean bold){
@@ -71,19 +70,25 @@ final class UsagePanel extends LinearLayout {
         if(previous==d)return;
         DashboardUsage old=previous;
         previous=d;
-        setVisibility(d==null?GONE:VISIBLE);
-        if(d==null)return;
+
         for(int i=0;i<6;i++){
             int k=kinds[i];
+            if(d.duration(i==1?OFF:k)==0){
+                if(old==null||old.duration(i==1?OFF:k)!=0){
+                    values[i].setText(i==1?ReadingFormat.time(0):format(0,"%.1f%%"));
+                    details[i].setText(i==1?format(0,"%.0f%% of screen off"):format(0,"%.1f mAh")+" · "+ReadingFormat.time(0));
+                }
+                continue;
+            }
             boolean timeChanged=old==null||old.duration(k)/60000!=d.duration(k)/60000
                     ||(d.duration(k)<60000&&old.duration(k)/1000!=d.duration(k)/1000);
             if(i==1){
                 if(timeChanged)values[i].setText(ReadingFormat.time(d.duration(k)));
-                if(old==null||!same(old.sleepShare(),d.sleepShare()))
+                if(old==null||old.duration(OFF)==0||!same(old.sleepShare(),d.sleepShare()))
                     details[i].setText(format(d.sleepShare(),"%.0f%% of screen off"));
                 continue;
             }
-            if(old==null||!same(old.points(k),d.points(k)))
+            if(old==null||old.duration(k)==0||!same(old.points(k),d.points(k)))
                 values[i].setText(format(d.points(k),i==0?"%.1f%%":"~%.1f%%"));
             if(timeChanged||!same(old.mah(k),d.mah(k))){
                 String duration=ReadingFormat.time(d.duration(k));
