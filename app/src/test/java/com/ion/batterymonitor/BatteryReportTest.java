@@ -106,6 +106,13 @@ public final class BatteryReportTest {
         assertEquals(122.3,report.totalMah,0);
     }
 
+    @Test public void failedBatteryStatsNeverExposePartialTotals() throws Exception {
+        BatteryReport report=parse(STATS+"ION_STATS_FAILED\nbattery.cycle_count=42\n");
+        assertTrue(report.apps.isEmpty());assertTrue(report.components.isEmpty());
+        assertTrue(Double.isNaN(report.totalMah));assertEquals(-1,report.since);
+        assertEquals(42,report.sensors.get("battery.cycle_count"),0);
+        assertThrows(IOException.class,()->parse(STATS+"ION_STATS_FAILED\n"));
+    }
     @Test public void requestIsFixedAndUsesCurrentStatsWithoutClearingHistory() {
         String script=ProbeCommand.SCRIPT;
         assertTrue(script.contains("batterystats -c --charged"));
