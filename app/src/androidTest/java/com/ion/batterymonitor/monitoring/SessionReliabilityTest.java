@@ -237,4 +237,32 @@ public final class SessionReliabilityTest {
             assertArrayEquals(new long[]{10000,2000},store.readWindows(null,true).new Cursor(null).eligible(wall,wall+10000));
         }finally{c.deleteDatabase(db);}
     }
+    @Test public void chargeTimingBackupAndForeignHealthIsolation() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-trends-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-3600000;
+        try(SessionStore store=new SessionStore(c,db)){
+            for(int i=0;i<=20;i++){
+                store.acceptAt(sample(1000+60000L*i,1000000+50000L*i,20+i,"Charging"),
+                        5000,1000+60000L*i,true,-1,wall+60000L*i);
+            }
+            store.finish("Stopped");
+            String uid=store.history().get(0).summary.uid;
+            assertEquals(60,store.history(uid,null).get(0).timing().rate(20),0);
+            assertEquals(5000,store.health(5000).median,0);
+            assertEquals(wall,store.health(5000).date(0));
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            store.exportTo(out,false);
+            assertTrue(store.deleteSession(uid));
+            assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(out.toByteArray())));
+            assertEquals(60,store.history(uid,null).get(0).timing().rate(20),0);
+            org.json.JSONObject archive=new org.json.JSONObject(out.toString("UTF-8"));
+            archive.getJSONArray("sessions").getJSONObject(0).put("usage_origin","11111111111111111111111111111111");
+            assertTrue(store.deleteSession(uid));
+            store.restoreFrom(new java.io.ByteArrayInputStream(archive.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            assertFalse(store.localUsage(store.history().get(0).summary));
+            boolean include=c.getSharedPreferences("ui",Context.MODE_PRIVATE).getBoolean("include_restored",false);
+            assertEquals(include?1:0,store.health(5000).count);
+        }finally{c.deleteDatabase(db);}
+    }
 }

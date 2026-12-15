@@ -153,15 +153,26 @@ final class SessionAppsPanel extends LinearLayout {
             String foreground=r.activity==null?"—":ReadingFormat.time(r.activity.foreground());
             String background=r.activity==null||!backgroundAvailable?"—":ReadingFormat.time(r.activity.background());
             times.addView(text("Foreground: "+foreground,false));times.addView(text("Background: "+background,false));
+            String matched="";
+            if(!system&&r.activity!=null&&r.activity.foreground()>0){
+                matched=String.format(Locale.getDefault(),"Matched %.1f%%",r.activity.coveragePercent());
+                times.addView(text(matched,false));
+            }
             line.addView(times,new LayoutParams(0,-2,1));
             LinearLayout drain=new LinearLayout(host);drain.setOrientation(VERTICAL);drain.setGravity(Gravity.END);
             drain.setPadding(dp(8),0,0,0);
             TextView share=text(DrainDisplay.format(r.mah,total,true),true);share.setGravity(Gravity.END);
             TextView charge=text(DrainDisplay.format(r.mah,total,false),false);charge.setGravity(Gravity.END);
-            drain.addView(share);drain.addView(charge);line.addView(drain);
+            drain.addView(share);drain.addView(charge);
+            String rate=ReadingFormat.current(r.activity==null?Double.NaN:r.activity.averageMa());
+            if(!system&&r.activity!=null&&r.activity.foreground()>0)drain.addView(text(rate,false));
+            line.addView(drain);
+            String detail=matched;
             line.setOnClickListener(v->new MinimalStyle.Builder(host).setTitle(r.name)
                     .setMessage("Foreground: "+foreground+"\nBackground: "+background+"\n"+(system?"Estimated drain: ":"Matched phone drain: ")+ReadingFormat.counterChange(r.mah)
-                            +(system?"": "\nMatched duration: "+(r.activity==null?"—":ReadingFormat.time(r.activity.coverage()))))
+                            +(system?"": "\nMatched duration: "+(r.activity==null?"—":ReadingFormat.time(r.activity.coverage()))
+                            +"\n"+detail+"\nAverage phone drain: "+rate
+                            +"\n\nAverage current uses matched time only. It needs at least one minute, half the foreground time and a measurable drop. Other apps, the screen and radios also use power."))
                     .setPositiveButton(android.R.string.ok,null).show());list.addView(line,lp);
         }
         if(end<rows.size())list.addView(button("Show more",()->{list.removeViewAt(list.getChildCount()-1);append(list,rows,end,total,backgroundAvailable);}));

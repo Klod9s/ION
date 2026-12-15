@@ -38,6 +38,10 @@ public final class BatteryUsage {
         return week.screenRate(on)*100/capacity;
     }
 
+    public double screenRate(DrainSummary summary,boolean on){
+        return capacity>0 ? 100*summary.screenRate(on)/capacity : Double.NaN;
+    }
+
     public long remaining(int row,boolean full) {
         double percent=full ? 100 : level;
         double rate=rate(row);

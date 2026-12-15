@@ -16,6 +16,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import com.ion.batterymonitor.monitoring.BatteryUsage;
 import com.ion.batterymonitor.monitoring.DrainSummary;
+import com.ion.batterymonitor.monitoring.UsageTrends;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
 import com.ion.batterymonitor.monitoring.SessionSummary;
 import java.util.Locale;
@@ -178,11 +179,46 @@ public final class BatteryUsageActivity extends Activity {
             table(drain,"","Screen on","Screen off",false);
             table(drain,"Charge",charge(data,true),charge(data,false),true);
             table(drain,"Avg. current",current(data,true),current(data,false),true);
-            if(Double.isFinite(report.capacity))
+            if(Double.isFinite(report.capacity)){
                 table(drain,"Est. used",used(data,true,report.capacity),used(data,false,report.capacity),true);
+                table(drain,"Drain rate",ReadingFormat.levelRate(report.screenRate(data,true)),
+                        ReadingFormat.levelRate(report.screenRate(data,false)),true);
+            }
             table(drain,"Measured duration",time(data.covered(true)),time(data.covered(false)),true);
         }
+        int ticket=++generation;
+        Button trends=button("Battery trends · 28 days",false,v->{
+            v.setEnabled(false);
+            engine.trends(result->{
+                if(!valid(ticket))return;
+                v.setEnabled(true);
+                if(result==null){android.widget.Toast.makeText(this,"Trends unavailable",android.widget.Toast.LENGTH_SHORT).show();return;}
+                showTrends(result);
+            });
+        });
+        body.addView(trends);
         if(AccessMode.root(this))body.addView(new RootStatsPanel(this));
+    }
+
+    private void showTrends(UsageTrends trends){
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout chart=column();chart.setPadding(dp(18),dp(8),dp(18),dp(8));scroll.addView(chart);
+        chart.addView(text("Finished sessions grouped by local start date. Rates use observed discharge time. Peak temperature includes all recording modes.",13,false));
+        java.text.DateFormat date=new java.text.SimpleDateFormat("MMM d",Locale.getDefault());
+        for(int group=0;group<2;group++){
+            chart.addView(text(group==0?"Last 7 days":"7-day periods starting",15,true));
+            table(chart,"Start","Drain","Peak",false);
+            for(int i=0;i<(group==0?7:4);i++){
+                UsageTrends.Period p=group==0?trends.day(i):trends.week(i);
+                table(chart,date.format(new java.util.Date(p.start)),ReadingFormat.levelRate(p.rate()),format(p.peak(),"%.1f °C","—"),true);
+            }
+        }
+        metric(chart,"Equivalent cycles",format(trends.equivalentCycles(),"~%.2f","—"));
+        chart.addView(text("Recorded percentage points lost over 28 days divided by 100. This excludes unrecorded use.",12,false));
+        metric(chart,"Overnight idle",ReadingFormat.current(trends.idleCurrent()));
+        chart.addView(text(trends.idleSessions()+" qualifying sessions · "+time(trends.idleTime())+" measured. Requires a discharge entirely between 9 PM and 9 AM, at least 90% screen off and 3 hours covering at least half of screen-off time.",12,false));
+        new MinimalStyle.Builder(this).setTitle("Battery trends").setView(scroll)
+                .setPositiveButton(android.R.string.ok,null).show();
     }
 
 

@@ -16,6 +16,15 @@ public final class AppUsage {
         /** Observed foreground-service time outside foreground activity; not all background work. */
         public long background() { return backgroundServiceMs; }
         public long coverage() { return coveredMs; }
+        public double coveragePercent(){
+            return onMs>0 && coveredMs<=onMs ? 100.0*coveredMs/onMs : Double.NaN;
+        }
+        /** Whole-device current during exclusive matches. Suppress short or sparse samples. */
+        public double averageMa(){
+            if(coveredMs<60000 || !(coveragePercent()>=50) || drainUah<=0)return Double.NaN;
+            double rate=drainUah*3600.0/coveredMs;
+            return rate<=30000?rate:Double.NaN;
+        }
         public double observedMah() { return coveredMs > 0 ? drainUah / 1000.0 : Double.NaN; }
     }
 

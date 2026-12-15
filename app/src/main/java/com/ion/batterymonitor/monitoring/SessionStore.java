@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** All operations are owned by MonitoringEngine's worker. */
 final class SessionStore extends SQLiteOpenHelper {
-    private static final int VERSION = 7;
+    private static final int VERSION = 8;
     private final android.content.SharedPreferences preferences;
     private final String origin;
     private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
@@ -24,6 +24,7 @@ final class SessionStore extends SQLiteOpenHelper {
     private String mode, activeUid;
     private DrainWindows windows;
     private ChargeCurve chargeCurve;
+    private ChargeTiming timing;
     private final List<DrainWindows.Window> pendingWindows=new ArrayList<>();
     private long windowCount=-1;
     java.util.function.Supplier<DrainWindows> windowSnapshot(SessionSummary session,boolean day,long now){
@@ -69,13 +70,16 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
-        addAnalysisColumns(db); addIdentity(db); addCurve(db); DrainWindowStore.create(db); addOrigin(db); addLevelTime(db);
+        addAnalysisColumns(db); addIdentity(db); addCurve(db); DrainWindowStore.create(db); addOrigin(db); addLevelTime(db); addTiming(db);
     }
     private static void addAnalysisColumns(SQLiteDatabase db) {
         for(String column:new String[]{"on_ms INTEGER","off_ms INTEGER","sleep_ms INTEGER","awake_ms INTEGER",
                 "on_counter_ms INTEGER","off_counter_ms INTEGER","on_mah REAL","off_mah REAL",
                 "peak_w REAL","max_temp REAL","capacity_mah REAL"})
             db.execSQL("ALTER TABLE sessions ADD COLUMN "+column);
+    }
+    private static void addTiming(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE sessions ADD COLUMN charge_times TEXT");
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if(oldVersion==1){addAnalysisColumns(db);oldVersion=2;}
@@ -84,6 +88,7 @@ final class SessionStore extends SQLiteOpenHelper {
         if(oldVersion==4){DrainWindowStore.create(db);oldVersion=5;}
         if(oldVersion==5){addOrigin(db);oldVersion=6;}
         if(oldVersion==6){addLevelTime(db);oldVersion=7;}
+        if(oldVersion==7){addTiming(db);oldVersion=8;}
         if(oldVersion!=newVersion)throw new IllegalStateException("No migration from " + oldVersion);
     }
     private static void addCurve(SQLiteDatabase db){db.execSQL("ALTER TABLE sessions ADD COLUMN charge_curve TEXT");}
@@ -114,6 +119,8 @@ final class SessionStore extends SQLiteOpenHelper {
             startElapsed = lastSaved = s.elapsedMs; startLevel = s.percent; startQ=s.chargeUah; previous = s;
             covered = 0; mah = wh = 0; analysis=new BatteryAnalysis(s,uptime,interactive);
             chargeCurve="Charging".equals(mode)?new ChargeCurve():null;
+            timing=chargeCurve==null?null:new ChargeTiming();
+            if(timing!=null)timing.add(s.percent,0);
             if(chargeCurve!=null)chargeCurve.add(s);
             if(prior!=null)analysis.dashboard.carryFrom(prior);
             ContentValues v = values(s, "Recording");
@@ -133,6 +140,7 @@ final class SessionStore extends SQLiteOpenHelper {
         }
         if(chargeCurve!=null)chargeCurve.add(s);
         covered += interval.durationMs; mah += interval.mah; wh += interval.wh;
+        if(timing!=null)timing.add(s.percent,s.elapsedMs-startElapsed);
         long beforeOn = analysis.onCounterMs;
         analysis.add(previous,s,uptime,interactive,screenBoundary);
         if ("Discharging".equals(mode) && s.elapsedMs>previous.elapsedMs
@@ -184,7 +192,7 @@ final class SessionStore extends SQLiteOpenHelper {
         if (id < 0) return;
         flushDrainTail();
         save(reason);
-        id = -1; previous = null; analysis=null;chargeCurve=null;closingElapsed=-1;
+        id = -1; previous = null; analysis=null;chargeCurve=null;timing=null;closingElapsed=-1;
     }
     private void save(String state){
         SQLiteDatabase db=getWritableDatabase();
@@ -218,6 +226,7 @@ final class SessionStore extends SQLiteOpenHelper {
                 ? BatteryAnalysis.capacity(startLevel,s.percent,startQ,s.chargeUah,s.elapsedMs-startElapsed,analysis.counterReliable) : Double.NaN;
         putFinite(v,"capacity_mah",cap);
         if(chargeCurve!=null)v.put("charge_curve",chargeCurve.encode());
+        if(timing!=null&&!timing.encode().isEmpty())v.put("charge_times",timing.encode());
         return v;
     }
     private static void putFinite(ContentValues v,String k,double d) {
@@ -231,14 +240,14 @@ final class SessionStore extends SQLiteOpenHelper {
     List<SessionEntry> history(String first,String second) {
         checkpoint();
         List<SessionEntry> rows = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah,_id,uid,end_wall,COALESCE(level_ms,duration_ms)"+(first==null?"":",charge_curve")+" FROM sessions"+(first==null?" ORDER BY start_wall DESC,_id DESC LIMIT 100":" WHERE uid IN (?,?)"),first==null?null:new String[]{first,second==null?first:second})) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah,_id,uid,end_wall,COALESCE(level_ms,duration_ms)"+(first==null?"":",charge_curve,charge_times")+" FROM sessions"+(first==null?" ORDER BY start_wall DESC,_id DESC LIMIT 100":" WHERE uid IN (?,?)"),first==null?null:new String[]{first,second==null?first:second})) {
             while(c.moveToNext()) {
                 long duration = c.getLong(2), coveredMs=c.getLong(5);
                 String levels = c.isNull(3)||c.isNull(4) ? "Level unavailable" : String.format(Locale.US,"%.0f%% → %.0f%%",c.getDouble(3),c.getDouble(4));
                 SessionSummary summary=new SessionSummary(c.getLong(22),c.getString(0),c.getString(10),c.getLong(1),duration,coveredMs,c.getDouble(6),c.getDouble(7),c.getString(23),c.getLong(24),c.getLong(25));
                 rows.add(new SessionEntry(summary,levels,number(c,3),number(c,4),
                         (number(c,9)-number(c,8))/1000.0,number(c,11),number(c,12),number(c,13),number(c,14),
-                        number(c,15),number(c,16),number(c,17),number(c,18),number(c,19),number(c,20),number(c,21),first==null?null:c.getString(26)));
+                        number(c,15),number(c,16),number(c,17),number(c,18),number(c,19),number(c,20),number(c,21),first==null?null:c.getString(26),first==null?null:c.getString(27)));
             }
         }
         return rows;
@@ -318,11 +327,31 @@ final class SessionStore extends SQLiteOpenHelper {
                 c.getLong(7),number(c,8),number(c,9),c.getLong(10),c.getLong(11),c.getLong(17));
     }
 
+    java.util.function.Supplier<UsageTrends> trends(){
+        SQLiteDatabase db=getReadableDatabase();
+        String filter=deviceFilter();
+        long now=System.currentTimeMillis();
+        return ()->{
+            UsageTrends history=new UsageTrends(now);
+            String sql="SELECT start_wall,end_wall,mode,start_level,end_level,COALESCE(level_ms,duration_ms),"
+                    +"max_temp,off_ms,off_counter_ms,off_mah FROM sessions "
+                    +"WHERE start_wall>=? AND end_wall<=? AND duration_ms>0 "
+                    +"AND ABS(end_wall-start_wall-duration_ms)<60000 AND state IN ('Stopped','Completed')"+filter;
+            try(Cursor c=db.rawQuery(sql,new String[]{Long.toString(history.since()),Long.toString(now)})){
+                while(c.moveToNext()){
+                    boolean discharge="Discharging".equals(c.getString(2));
+                    history.add(c.getLong(0),c.getLong(1),discharge?number(c,3)-number(c,4):Double.NaN,
+                            c.getLong(5),number(c,6),discharge?c.getLong(7):0,c.getLong(8),number(c,9));
+                }
+            }
+            return history;
+        };
+    }
     HealthReport health(int designMah) {
-        double[] estimates=new double[20];int n=0;
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT capacity_mah FROM sessions WHERE capacity_mah IS NOT NULL AND mode='Charging' AND state IN ('Completed','Stopped') "+deviceFilter()+" ORDER BY start_wall DESC,_id DESC LIMIT 20",null)){
-            while(c.moveToNext())estimates[n++]=c.getDouble(0);
+        double[] estimates=new double[20];long[] dates=new long[20];int n=0;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT capacity_mah,start_wall FROM sessions WHERE capacity_mah IS NOT NULL AND mode='Charging' AND state IN ('Completed','Stopped') "+deviceFilter()+" ORDER BY start_wall DESC,_id DESC LIMIT 20",null)){
+            while(c.moveToNext()){dates[n]=c.getLong(1);estimates[n++]=c.getDouble(0);}
         }
-        return new HealthReport(designMah,java.util.Arrays.copyOf(estimates,n));
+        return new HealthReport(designMah,java.util.Arrays.copyOf(estimates,n),java.util.Arrays.copyOf(dates,n));
     }
 }

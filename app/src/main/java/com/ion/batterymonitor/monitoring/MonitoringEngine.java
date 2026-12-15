@@ -256,6 +256,21 @@ public final class MonitoringEngine {
             report(()->UsageHistory.read(context,session,day,snapshot==null?null:snapshot.get(),now),callback);
         });
     }
+    public void trends(Consumer<UsageTrends> callback){
+        worker.execute(()->{
+            Runnable failed=()->main.post(()->callback.accept(null));
+            try{
+                ensureStore();
+                java.util.function.Supplier<UsageTrends> source=store.trends();
+                reports.submit(()->{
+                    try{
+                        UsageTrends result=source.get();
+                        main.post(()->callback.accept(result));
+                    }catch(RuntimeException e){failed.run();}
+                },failed);
+            }catch(RuntimeException e){failed.run();}
+        });
+    }
     public void health(int designMah, java.util.function.BiConsumer<HealthReport,Integer> callback) {
         worker.execute(() -> {
             HealthReport result;

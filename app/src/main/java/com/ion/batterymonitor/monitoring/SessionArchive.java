@@ -23,7 +23,7 @@ final class SessionArchive {
     static void write(SQLiteDatabase db,OutputStream out,boolean csv)throws IOException,JSONException{
         BoundedOutput sink=new BoundedOutput(out);
         sink.text(csv?SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
-        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve,usage_origin,level_ms")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
+        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve,usage_origin,level_ms,charge_times")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
             int count=0;
             while(c.moveToNext()){
                 if(++count>MAX_ROWS)throw new IOException("Archive limit exceeded");
@@ -39,6 +39,7 @@ final class SessionArchive {
                     if(!c.isNull(FIELDS.length))row.put("charge_curve",c.getString(FIELDS.length));
                     if(!c.isNull(FIELDS.length+1))row.put("usage_origin",c.getString(FIELDS.length+1));
                     if(!c.isNull(FIELDS.length+2))row.put("level_ms",c.getLong(FIELDS.length+2));
+                    if(!c.isNull(FIELDS.length+3))row.put("charge_times",c.getString(FIELDS.length+3));
                     if(count>1)sink.text(",");
                     sink.text(row.toString());
                 }
@@ -120,7 +121,7 @@ final class SessionArchive {
                             // Keep only identity and bounds for windows, independent of field order.
                             for(String field:FIELDS)if(!field.equals("uid")&&!field.equals("start_wall")
                                     &&!field.equals("end_wall")&&!field.equals("duration_ms")&&!field.equals("mode"))v.remove(field);
-                            v.remove("charge_curve");
+                            v.remove("charge_curve");v.remove("charge_times");
                         }
                         reader.endArray();
                         break;
@@ -272,6 +273,12 @@ final class SessionArchive {
             Object token=row.get("usage_origin");
             if(!(token instanceof String)||!((String)token).matches("[0-9a-f]{32}"))throw bad();
             v.put("usage_origin",(String)token);
+        }
+        if(row.has("charge_times")&&!row.isNull("charge_times")){
+            Object data=row.get("charge_times");
+            if(!(data instanceof String)||!"Charging".equals(v.getAsString("mode")))throw bad();
+            try{v.put("charge_times",ChargeTiming.decode((String)data,levelMs).encode());}
+            catch(IllegalArgumentException invalid){throw bad();}
         }
         if(row.has("charge_curve")&&!row.isNull("charge_curve")){
             Object curve=row.get("charge_curve");

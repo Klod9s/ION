@@ -145,6 +145,18 @@ public final class SessionAnalysisActivity extends Activity {
     private void showChargeCurve(SessionEntry e,LinearLayout chart){
         ChargeCurve curve;
         try{curve=e.chargeCurve();}catch(IllegalArgumentException invalid){return;}
+        ChargeTiming timing=e.timing();
+        boolean heading=false;
+        for(int i=0;i<100;i+=10){
+            double speed=timing.rate(i);
+            if(!Double.isFinite(speed))continue;
+            if(!heading){
+                chart.addView(MinimalStyle.heading(this,"Charging speed by level",
+                        "Average percentage points per hour between observed level crossings in each range. Requires at least three consecutive steps. Partial ranges can qualify."));
+                heading=true;
+            }
+            row(chart,i+"–"+(i+10)+"%",ReadingFormat.levelRate(speed));
+        }
         if(curve.count()==0)return;
         chart.addView(MinimalStyle.heading(this,"Charging observations","First valid readings by battery percentage. Gaps are not interpolated."));
         double[] levels=new double[101], watts=new double[101], temps=new double[101];
@@ -175,6 +187,9 @@ public final class SessionAnalysisActivity extends Activity {
         values.addView(text(a,16,palette.fg,true),new LinearLayout.LayoutParams(0,-2,1));
         values.addView(text(b,16,palette.fg,true),new LinearLayout.LayoutParams(0,-2,1));c.addView(values);
     }
+    private String chargeRate(SessionEntry entry){
+        return ReadingFormat.levelRate(ratio((entry.endLevel-entry.startLevel)*3600000,entry.summary.levelMs));
+    }
     private void compare(SessionEntry a,SessionEntry b){
         LinearLayout metrics=card("Sessions A and B",getString(R.string.session_compare_notice));
         if(!a.summary.mode.equals(b.summary.mode))
@@ -184,6 +199,20 @@ public final class SessionAnalysisActivity extends Activity {
         pair(metrics,"Session",a.summary.mode+" · "+a.summary.state,b.summary.mode+" · "+b.summary.state);
         pair(metrics,"Battery level",a.levels,b.levels);
         pair(metrics,"Duration",time(a.summary.duration),time(b.summary.duration));
+        if("Charging".equals(a.summary.mode)&&"Charging".equals(b.summary.mode)){
+            pair(metrics,"Charging speed",chargeRate(a),chargeRate(b));
+            pair(metrics,"Estimated capacity",fmt(a.capacity,"%.0f mAh"),fmt(b.capacity,"%.0f mAh"));
+            ChargeTiming ta=a.timing(),tb=b.timing();
+            for(int i=0;i<100;i+=10){
+                if(Double.isFinite(ta.rate(i))&&Double.isFinite(tb.rate(i)))
+                    pair(metrics,"Speed in "+i+"–"+(i+10)+"%",ReadingFormat.levelRate(ta.rate(i)),ReadingFormat.levelRate(tb.rate(i)));
+            }
+            ChargeCurve ca=a.chargeCurve(),cb=b.chargeCurve();
+            for(int level=0;level<=100;level+=10){
+                if(Double.isFinite(ca.power(level))&&Double.isFinite(cb.power(level)))
+                    pair(metrics,"Power at "+level+"%",ReadingFormat.power(ca.power(level)),ReadingFormat.power(cb.power(level)));
+            }
+        }
         pair(metrics,"Sample coverage",coverage(a),coverage(b));
         pair(metrics,"Average power",fmt(avg(a),"%.2f W"),fmt(avg(b),"%.2f W"));
         pair(metrics,"Average current",rate(a.summary.mah,a.summary.covered),rate(b.summary.mah,b.summary.covered));

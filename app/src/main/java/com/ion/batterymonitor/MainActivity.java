@@ -817,10 +817,15 @@ public final class MainActivity extends Activity {
             capacityHistory.addView(text("Capacity trend · mAh",13,muted));
             capacityHistory.addView(new ObservationGraph(this,order,values,0,report.count-1,"mAh","Oldest to newest",true),new LinearLayout.LayoutParams(-1,dp(132)));
         }
+        if(report.count>=3&&report.designMah>0&&Double.isFinite(report.retention)&&report.retention<=100){
+            capacityHistory.addView(text(fmt(100-report.retention,"Estimated wear  %.1f%%"),14,fg));
+        }
         capacityHistory.addView(text("Confidence reflects repeatability, not verified battery wear.",12,muted));
         for(int i=0;i<report.count;i++){
             LinearLayout row=new LinearLayout(this);row.setPadding(0,dp(8),0,dp(8));
-            row.addView(text(i==0?"Latest":String.format(Locale.getDefault(),"Previous %d",i),13,muted),new LinearLayout.LayoutParams(0,-2,1));
+            String date=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                    .format(new java.util.Date(report.date(i)));
+            row.addView(text(date,13,muted),new LinearLayout.LayoutParams(0,-2,1));
             row.addView(text(fmt(report.estimate(i),"%.0f mAh"),14,fg));capacityHistory.addView(row);
         }
     }
