@@ -119,6 +119,14 @@ public final class BatteryUsageActivity extends Activity {
             });
         } else queryApps(ticket,null);
     }
+    private void addAdvancedUsageLink(){
+        if(!BuildConfig.ADVANCED)return;
+        LinearLayout box=card("System battery attribution","Optional elevated BatteryStats estimates by UID. These refer to Android's statistics window, not the selected ION session or app activity range.");
+        box.addView(button("Open battery insights",false,v->{
+            Intent intent=new Intent().setClassName(this,getPackageName()+".InsightsActivity");
+            try{startActivity(intent);}catch(RuntimeException unavailable){box.addView(text("Battery insights unavailable",13,false));}
+        }));
+    }
     private void permission() {
         refresh.setEnabled(true);
         body.removeAllViews();
@@ -128,6 +136,7 @@ public final class BatteryUsageActivity extends Activity {
             try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
             catch(RuntimeException missing){ box.addView(text(getString(R.string.usage_unavailable),13,false)); }
         }));
+        addAdvancedUsageLink();
     }
     private void queryApps(int ticket,SessionSummary session) {
         engine.appUsage(session,getIntent().getBooleanExtra(DAY,false),result->{
@@ -207,7 +216,7 @@ public final class BatteryUsageActivity extends Activity {
 
     private void showApps(AppUsage result) {
         body.removeAllViews();
-        if(!result.available) { card(result.title); return; }
+        if(!result.available) { card(result.title);addAdvancedUsageLink(); return; }
         LinearLayout summary=card(result.title,
                 "Android reports app and screen events on this phone, including time spent charging. Intervals can overlap or be missing.");
         if(result.screenEvents) {
@@ -215,6 +224,7 @@ public final class BatteryUsageActivity extends Activity {
             values(summary,"Screen on","Screen off",time(result.screenOn),time(result.screenOff));
             if(result.unknown>0)metric(summary,"Unknown",time(result.unknown));
         }
+        addAdvancedUsageLink();
         if(result.rows.isEmpty()){ summary.addView(text("No app activity recorded.",14,false)); return; }
         if(!result.serviceEvents && sort==1) sort=0;
         String[] options=result.serviceEvents ? new String[]{"Screen on","Screen off","Drain"} : new String[]{"Foreground","Drain"};
