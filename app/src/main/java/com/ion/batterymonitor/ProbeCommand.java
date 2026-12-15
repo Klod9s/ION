@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 final class ProbeCommand {
     static final int LIMIT = 128 * 1024;
     static final String END = "ION_END_1";
-    static final String SCRIPT =
+    private static final String HARDWARE_PREFIX =
             "export PATH=/system/bin:/system/xbin; export LC_ALL=C; "
             + "u=$(id -u); echo ION_UID=$u; case $u in 0) ;; *) exit 1;; esac; "
             + "for d in battery bms usb; do "
@@ -18,6 +18,9 @@ final class ProbeCommand {
             + "voltage_max current_max input_current_limit temp charge_counter; do "
             + "f=/sys/class/power_supply/$d/$n; if [ -r \"$f\" ]; then "
             + "v=; read -r v 2>/dev/null < \"$f\"; echo \"$d.$n=$v\"; fi; done; done; "
+            ;
+    static final String HARDWARE_SCRIPT=HARDWARE_PREFIX+"echo; echo "+END;
+    static final String SCRIPT=HARDWARE_PREFIX
             + "(dumpsys -t 8 batterystats -c --charged 2>/dev/null || echo ION_STATS_FAILED) "
             + "| grep -E '^[0-9]+,[0-9]+,(i,uid|l,(bt|pws|pwi)),|^ION_STATS_FAILED$'; echo; "
             + "if [ \"$u\" = 0 ]; then for f in /sys/kernel/debug/wakeup_sources /d/wakeup_sources; do "
@@ -26,8 +29,10 @@ final class ProbeCommand {
 
     private ProbeCommand() {}
 
-    static String read() throws Exception {
-        ProcessBuilder builder = new ProcessBuilder("su", "-c", SCRIPT);
+    static String read() throws Exception {return read(SCRIPT);}
+    static String readHardware() throws Exception {return read(HARDWARE_SCRIPT);}
+    private static String read(String script) throws Exception {
+        ProcessBuilder builder = new ProcessBuilder("su", "-c", script);
         Process process = builder.redirectErrorStream(true).start();
         try (InputStream input = process.getInputStream()) {
             process.getOutputStream().close();
