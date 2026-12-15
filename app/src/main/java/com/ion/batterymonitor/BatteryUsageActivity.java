@@ -60,7 +60,7 @@ public final class BatteryUsageActivity extends Activity {
         title.setPadding(dp(12),0,dp(4),0);
         head.addView(title,weight(1));
         refresh=MinimalStyle.icon(this,R.drawable.ic_action_refresh,"Refresh",v->load());
-        head.addView(refresh);
+        if(!apps)head.addView(refresh);
         root.addView(head);
         ScrollView scroll=new ScrollView(this);
         body=column();
