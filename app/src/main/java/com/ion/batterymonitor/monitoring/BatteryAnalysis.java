@@ -30,6 +30,14 @@ final class BatteryAnalysis {
         if (Double.isFinite(s.celsius))
             maxTemp = Double.isFinite(maxTemp) ? Math.max(maxTemp, s.celsius) : s.celsius;
     }
+    /** A prompt screen-off read can close an awake whole-phone integration interval.
+     * This does not qualify mixed screen-state charge for either screen bucket. */
+    boolean canSampleInterval(BatterySnapshot a,BatterySnapshot b,long uptime,boolean interactive,long boundary){
+        if(lastInteractive&&interactive&&boundary==-1)return true;
+        long dt=b.elapsedMs-a.elapsedMs,du=uptime-lastUptime;
+        return lastInteractive&&!interactive&&dt>0&&du>=dt-5&&du<=dt+5
+                &&boundary>=a.elapsedMs&&boundary<=b.elapsedMs&&b.elapsedMs-boundary<=500;
+    }
     void add(BatterySnapshot a, BatterySnapshot b, long uptime, boolean interactive, boolean screenBoundary) {
         add(a, b, uptime, interactive, screenBoundary ? -2L : -1L);
     }
@@ -78,9 +86,10 @@ final class BatteryAnalysis {
         if(!endpoint&&!idleEndpoints&&!wakeEndpoint)endpointReliable=false;
         dashboard.add(dt,onMs-oldOn,offMs-oldOff,du,b.percent-a.percent,
                 valid||idleEndpoints||wakeEndpoint ? Math.abs(delta)/1000.0 : Double.NaN);
-        if (idleEndpoints || (valid && sameScreen) || ((valid || wakeEndpoint) && split && boundaryMs == b.elapsedMs)) {
+        if (idleEndpoints || (valid && sameScreen) || ((valid || wakeEndpoint) && split && boundaryMs == b.elapsedMs)
+                || (valid && split && boundaryMs == a.elapsedMs)) {
             double mah = Math.abs(delta) / 1000.0;
-            if (lastInteractive) { onMah += mah; onCounterMs += dt; }
+            if (split && boundaryMs == a.elapsedMs ? interactive : lastInteractive) { onMah += mah; onCounterMs += dt; }
             else { offMah += mah; offCounterMs += dt; }
         }
         if (!CalibrationAccounting.sameScaleAndSign(a.calibration,b.calibration)) peakWatts=Double.NaN;
