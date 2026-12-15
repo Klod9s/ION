@@ -106,6 +106,11 @@ public final class SessionAnalysisActivity extends Activity {
             row(energy,"Net counter change",ReadingFormat.counterChange(e.counterChange));
         }
         row(energy,"Peak temperature",fmt(e.maxTemp,"%.1f °C"));
+        if("Charging".equals(session.mode)){
+            row(energy,"Average level gain",fmt(ratio((e.endLevel-e.startLevel)*3600000,session.duration),"%.2f%%/h"));
+            row(energy,"Net charge gained",ReadingFormat.counterChange(e.counterChange));
+            row(energy,"Peak charging power",ReadingFormat.power(e.peakW));
+        }
 
         Button expand=new Button(this);
         expand.setText(R.string.analysis_show_report);
@@ -134,6 +139,27 @@ public final class SessionAnalysisActivity extends Activity {
             details.setVisibility(open?View.VISIBLE:View.GONE);
             expand.setText(open?R.string.analysis_hide_report:R.string.analysis_show_report);
         });
+        if("Charging".equals(session.mode))showChargeCurve(e);
+    }
+    private void showChargeCurve(SessionEntry e){
+        ChargeCurve curve;
+        try{curve=e.chargeCurve();}catch(IllegalArgumentException invalid){return;}
+        if(curve.count()==0)return;
+        LinearLayout chart=card("Charging observations","First available reading at each battery percentage. Points are observed samples, not a continuous curve. Gaps and unverified power are omitted.");
+        double[] levels=new double[101], watts=new double[101], temps=new double[101];
+        int powerCount=0,tempCount=0;
+        for(int i=0;i<=100;i++){
+            levels[i]=i;watts[i]=curve.power(i);temps[i]=curve.temperature(i);
+            if(Double.isFinite(watts[i]))powerCount++;if(Double.isFinite(temps[i]))tempCount++;
+        }
+        if(powerCount>0){
+            chart.addView(text("Battery-side watts",13,palette.muted,false));
+            chart.addView(new ObservationGraph(this,levels,watts,0,100,"W","Battery level 0–100%",false),new LinearLayout.LayoutParams(-1,dp(132)));
+        }
+        if(tempCount>0){
+            chart.addView(text("Battery temperature · °C",13,palette.muted,false));
+            chart.addView(new ObservationGraph(this,levels,temps,0,100,"°C","Battery level 0–100%",false),new LinearLayout.LayoutParams(-1,dp(132)));
+        }
     }
     private void screenDetail(LinearLayout details,String label,double covered,double mah){
         details.addView(MinimalStyle.heading(this,label,null));
