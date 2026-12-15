@@ -107,8 +107,8 @@ final class SessionArchive {
             try(Cursor c=db.rawQuery("SELECT mode,start_wall,duration_ms,end_wall FROM sessions WHERE uid=?",new String[]{uid})){
                 if(!c.moveToFirst()||!"Discharging".equals(c.getString(0))||c.getLong(1)!=first||c.getLong(2)!=length||c.getLong(3)!=end)throw bad();
             }
-            try(Cursor c=db.rawQuery("SELECT start_wall,duration,uah FROM drain_windows WHERE uid=? AND start_wall<? AND start_wall+duration>?",
-                    new String[]{uid,Long.toString(start+duration),Long.toString(start)})){
+            try(Cursor c=db.rawQuery("SELECT start_wall,duration,uah FROM drain_windows WHERE uid=? AND start_wall>? AND start_wall<? AND start_wall+duration>?",
+                    new String[]{uid,Long.toString(start-66000),Long.toString(start+duration),Long.toString(start)})){
                 if(c.moveToFirst()){
                     if(c.getLong(0)!=start||c.getLong(1)!=duration||c.getLong(2)!=uah||c.moveToNext())throw bad();
                     continue;
@@ -117,7 +117,7 @@ final class SessionArchive {
             values.put("uid",uid);values.put("start_wall",start);values.put("duration",duration);values.put("uah",uah);
             db.insertOrThrow("drain_windows",null,values);
         }
-        db.execSQL("DELETE FROM drain_windows WHERE _id <= (SELECT MAX(_id)-32768 FROM drain_windows)");
+        if(windows.length()>0)db.execSQL("DELETE FROM drain_windows WHERE _id <= (SELECT MAX(_id)-32768 FROM drain_windows)");
     }
     private static void validateScreenCharge(Long duration,Double charge)throws JSONException{
         if(charge==null)return;
