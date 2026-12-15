@@ -12,6 +12,16 @@ final class DrainWindows {
     private int next, count;
     private long pendingStart, pendingEnd, pendingCharge;
 
+    /** Copy only on an explicit app report, before transferring work off the sampler. */
+    DrainWindows snapshot(){
+        DrainWindows copy=new DrainWindows();
+        System.arraycopy(session,0,copy.session,0,SIZE);
+        System.arraycopy(start,0,copy.start,0,SIZE);
+        System.arraycopy(duration,0,copy.duration,0,SIZE);
+        System.arraycopy(uah,0,copy.uah,0,SIZE);
+        copy.next=next;copy.count=count;
+        return copy;
+    }
     void boundary() { pendingStart = pendingEnd = pendingCharge = 0; }
 
     void add(String uid, long from, long to, long elapsed, long drop) {
