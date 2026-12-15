@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -15,14 +14,10 @@ import android.widget.ImageButton;
 import static com.ion.batterymonitor.ReadingFormat.time;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import com.ion.batterymonitor.monitoring.AppUsage;
 import com.ion.batterymonitor.monitoring.BatteryUsage;
 import com.ion.batterymonitor.monitoring.DrainSummary;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
 import com.ion.batterymonitor.monitoring.SessionSummary;
-import com.ion.batterymonitor.monitoring.UsageHistory;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 
 /** On-demand views. Selecting a range or reordering apps reuses the same report. */
@@ -31,9 +26,8 @@ public final class BatteryUsageActivity extends Activity {
     private MinimalStyle.Palette palette;
     private LinearLayout body;
     private MonitoringEngine engine;
-    private int generation, range, sort;
+    private int generation, range;
     private boolean apps;
-    private double matchedTotal;
     private ImageButton refresh;
 
     static void openApps(Activity host, SessionSummary session, boolean day) {
@@ -48,7 +42,7 @@ public final class BatteryUsageActivity extends Activity {
         palette=MinimalStyle.palette(this);
         engine=MonitoringEngine.get(this);
         apps=getIntent().getBooleanExtra(APPS,false);
-        if(saved!=null) { range=saved.getInt("range"); sort=saved.getInt("sort"); }
+        if(saved!=null) { range=saved.getInt("range"); }
         LinearLayout root=column();
         root.setBackground(MinimalStyle.page(this));
         if(Build.VERSION.SDK_INT>=30){
@@ -79,7 +73,7 @@ public final class BatteryUsageActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
-        state.putInt("range",range); state.putInt("sort",sort);
+        state.putInt("range",range);
         super.onSaveInstanceState(state);
     }
     @Override protected void onResume() { super.onResume(); load(); }
@@ -105,8 +99,6 @@ public final class BatteryUsageActivity extends Activity {
                 if(report==null) body.addView(text("Battery usage unavailable",14,false));
                 else overview(report);
             });
-        } else if(!UsageHistory.allowed(this)) {
-            permission();
         } else if(uid!=null) {
             engine.analysis(uid,null,entries->{
                 if(!valid(ticket))return;
@@ -114,31 +106,15 @@ public final class BatteryUsageActivity extends Activity {
                     refresh.setEnabled(true);
                     body.removeAllViews();
                     body.addView(text("Session unavailable",14,false));
-                } else queryApps(ticket,entries.get(0).summary);
+                } else showUnifiedApps(ticket,entries.get(0).summary);
             });
-        } else queryApps(ticket,null);
+        } else showUnifiedApps(ticket,null);
     }
-    private void addRootUsageLink(){
-        if(AccessMode.root(this))body.addView(new RootStatsPanel(this,RootStatsPanel.APPS));
-    }
-    private void permission() {
-        refresh.setEnabled(true);
-        body.removeAllViews();
-        LinearLayout box=card("Usage Access");
-        box.addView(text("Allow ION to read app and screen time. App history stays in memory.",14,false));
-        box.addView(button("Open Usage Access",true,v->{
-            try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
-            catch(RuntimeException missing){ box.addView(text(getString(R.string.usage_unavailable),13,false)); }
-        }));
-        addRootUsageLink();
-    }
-    private void queryApps(int ticket,SessionSummary session) {
-        engine.appUsage(session,getIntent().getBooleanExtra(DAY,false),result->{
-            if(!valid(ticket))return;
-            if(!UsageHistory.allowed(this)){ permission(); return; }
-            refresh.setEnabled(true);
-            showApps(result);
-        });
+    private void showUnifiedApps(int ticket,SessionSummary session){
+        if(!valid(ticket))return;
+        body.removeAllViews();refresh.setEnabled(true);
+        LinearLayout list=card("Apps","Foreground and observed background service time come from Usage Access. Session/usage drain is whole-device drain while an app is in front. System estimates use Android's own window and may overlap; activity durations include charging. A dash means unavailable.");
+        list.addView(new SessionAppsPanel(this,session,getIntent().getBooleanExtra(DAY,false),()->valid(ticket)));
     }
 
     private void overview(BatteryUsage report) {
@@ -207,72 +183,6 @@ public final class BatteryUsageActivity extends Activity {
             table(drain,"Measured duration",time(data.covered(true)),time(data.covered(false)),true);
         }
         if(AccessMode.root(this))body.addView(new RootStatsPanel(this,RootStatsPanel.USAGE));
-    }
-
-    private void showApps(AppUsage result) {
-        body.removeAllViews();
-        if(!result.available) { card(result.title);addRootUsageLink(); return; }
-        LinearLayout summary=card(result.title,
-                "Android reports app and screen events on this phone, including time spent charging. Intervals can overlap or be missing.");
-        if(result.screenEvents) {
-            split(summary,result.screenOn,result.screenOff,result.screenOn+result.screenOff+result.unknown);
-            values(summary,"Screen on","Screen off",time(result.screenOn),time(result.screenOff));
-            if(result.unknown>0)metric(summary,"Unknown",time(result.unknown));
-        }
-        addRootUsageLink();
-        if(result.rows.isEmpty()){ summary.addView(text("No app activity recorded.",14,false)); return; }
-        if(!result.serviceEvents && sort==1) sort=0;
-        String[] options=result.serviceEvents ? new String[]{"Screen on","Screen off","Drain"} : new String[]{"Foreground","Drain"};
-        segments(options,sort==2 ? options.length-1 : sort,index->{
-            sort=index==options.length-1 ? 2 : index;
-            showApps(result);
-        });
-        matchedTotal=0;
-        for(AppUsage.Row r:result.rows)if(Double.isFinite(r.observedMah()))matchedTotal+=r.observedMah();
-        if(sort==2){
-            boolean percent=DrainDisplay.percent(this);
-            body.addView(new ChoiceStrip(this,new String[]{"mAh","%"},percent?1:0,i->{DrainDisplay.setPercent(this,i==1);showApps(result);}));
-            if(percent)body.addView(text("% of matched phone drain",12,false));
-        }
-        String title=sort==2?"Phone drain during use":sort==1?"Screen-off services":"Foreground time";
-        String help=sort==2?"This is whole-phone drain while the app was in front. Other apps can contribute. Tap an app to see how much time matched recent readings in memory."
-                :sort==1?"Time with a foreground service running while the screen was off. Android hides other background work."
-                :result.screenEvents?"Time in front while the screen was interactive.":"This Android version does not report screen state.";
-        LinearLayout list=card(title,help);
-        List<AppUsage.Row> rows=new ArrayList<>(result.rows);
-        rows.removeIf(r->sort==2 ? r.coverage()==0 : value(r)<=0);
-        rows.sort((a,b)->Double.compare(value(b),value(a)));
-        if(rows.isEmpty()) list.addView(text(sort==2?"Record unplugged with one app open.":"No matching activity.",14,false));
-        else appendRows(list,rows,0);
-    }
-
-    private double value(AppUsage.Row r) {
-        return sort==2 ? r.observedMah() : sort==1 ? r.serviceWhileOff() : r.foreground();
-    }
-    private void appendRows(LinearLayout list,List<AppUsage.Row> rows,int first) {
-        int end=Math.min(first+12,rows.size());
-        double max=value(rows.get(0));
-        for(int i=first;i<end;i++){
-            AppUsage.Row r=rows.get(i);
-            LinearLayout line=line();
-            line.setMinimumHeight(dp(48));
-            line.setBackground(MinimalStyle.ripple(this,null,6));
-            TextView app=text(r.packageName,14,true);
-            AppIcons.add(line,r.packageName,app);
-            app.setMaxLines(2);
-            app.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            line.addView(app,weight(1));
-            TextView amount=text(sort==2?DrainDisplay.format(value(r),matchedTotal,DrainDisplay.percent(this)):time((long)value(r)),14,true);
-            amount.setPadding(dp(8),0,0,0);
-            line.addView(amount);
-            list.addView(line);
-            if(max>0) bar(list,value(r)/max,0);
-            line.setOnClickListener(v->new MinimalStyle.Builder(this).setTitle(r.packageName)
-                    .setMessage("Foreground   "+time(r.foreground())+"\nScreen-off service   "+observed(r.serviceWhileOff())
-                            +"\nPhone drain   "+format(r.observedMah(),"%.2f mAh","—")+"\nMatched time   "+observed(r.coverage()))
-                    .setPositiveButton(android.R.string.ok,null).show());
-        }
-        if(end<rows.size()) list.addView(button("Show more",false,v->{list.removeView(v);appendRows(list,rows,end);}));
     }
 
     private static String observed(long ms) { return ms>0 ? time(ms) : "—"; }
