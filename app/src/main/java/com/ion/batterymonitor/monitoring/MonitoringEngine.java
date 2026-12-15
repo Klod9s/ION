@@ -209,6 +209,14 @@ public final class MonitoringEngine {
             }
         });
     }
+    public void systemAppUsage(long start,long end,Consumer<AppUsage> callback){
+        try{reports.execute(()->{
+            AppUsage result;
+            try{result=UsageHistory.readSystemWindow(context,start,end);}
+            catch(RuntimeException failure){result=AppUsage.unavailable("Usage events unavailable");}
+            AppUsage value=result;main.post(()->callback.accept(value));
+        });}catch(java.util.concurrent.RejectedExecutionException busy){main.post(()->callback.accept(AppUsage.unavailable("Another report is running")));}
+    }
     public void appUsage(SessionSummary session, boolean day, Consumer<AppUsage> callback) {
         worker.execute(() -> {
             DrainWindows windows=store==null?null:store.windows();
