@@ -21,11 +21,10 @@ public final class UsageHistory {
                     == AppOpsManager.MODE_ALLOWED;
         } catch (RuntimeException e) { return false; }
     }
-    static AppUsage read(Context c, SessionSummary session, boolean day, DrainWindows windows) {
+    static AppUsage read(Context c, SessionSummary session, boolean day, DrainWindows windows,long now) {
         if (!allowed(c)) return AppUsage.unavailable("Usage Access required");
         UsageStatsManager service=c.getSystemService(UsageStatsManager.class);
         if (service==null) return AppUsage.unavailable("App events unavailable");
-        long now=System.currentTimeMillis();
         long end=now, start=end-(day ? 86400000L : 3600000L);
         String window=day ? "Last 24 hours" : "Last hour";
         if (session!=null) {

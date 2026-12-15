@@ -240,19 +240,20 @@ public final class MonitoringEngine {
     }
     public void appUsage(SessionSummary session, boolean day, Consumer<AppUsage> callback) {
         worker.execute(() -> {
-            DrainWindows data=null;
+            long now=System.currentTimeMillis();
+            java.util.function.Supplier<DrainWindows> data=null;
             try{
                 ensureStore();
                 if(!store.localUsage(session)){
                     main.post(()->callback.accept(AppUsage.unavailable("App usage unavailable for this restored session")));return;
                 }
-                data=store.readWindows(session,day);
+                data=store.windowSnapshot(session,day,now);
             }catch(RuntimeException failure){
                 Log.w("IonMonitor","Stored drain windows unavailable",failure);
                 if(session!=null){main.post(()->callback.accept(AppUsage.unavailable("Session origin unavailable")));return;}
             }
-            final DrainWindows snapshot=data;
-            report(()->UsageHistory.read(context,session,day,snapshot),callback);
+            final java.util.function.Supplier<DrainWindows> snapshot=data;
+            report(()->UsageHistory.read(context,session,day,snapshot==null?null:snapshot.get(),now),callback);
         });
     }
     public void health(int designMah, java.util.function.BiConsumer<HealthReport,Integer> callback) {

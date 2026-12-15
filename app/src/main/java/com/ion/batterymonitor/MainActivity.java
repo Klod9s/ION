@@ -45,6 +45,8 @@ public final class MainActivity extends Activity {
     private LinearLayout content,history;
     private TextView sessionCount;
     private int historyGeneration;
+    private static final int PAGE_SIZE=20;
+    private int visibleSessions=PAGE_SIZE;
     private long shownEta = -1;
     private UsagePanel usagePanel;
     private LinearLayout settingsCard;
@@ -877,7 +879,20 @@ public final class MainActivity extends Activity {
             int saved=0;
             for(SessionEntry entry:rows)if(!"Recording".equals(entry.summary.state))saved++;
             sessionCount.setText(getString(R.string.session_shown_count,saved));
-            for(SessionEntry entry:rows)addSessionCard(entry);
+            for(int i=0;i<Math.min(rows.size(),visibleSessions);i++)addSessionCard(rows.get(i));
+            appendMore(rows);
+    }
+    private void appendMore(List<SessionEntry> rows){
+        if(visibleSessions>=rows.size())return;
+        Button more=button("Show older sessions");
+        more.setOnClickListener(v->{
+            history.removeView(more);
+            int start=visibleSessions;
+            visibleSessions+=PAGE_SIZE;
+            for(int i=start;i<Math.min(visibleSessions,rows.size());i++)addSessionCard(rows.get(i));
+            appendMore(rows);
+        });
+        history.addView(more);
     }
     private void addSessionCard(SessionEntry entry){
         SessionSummary summary=entry.summary;

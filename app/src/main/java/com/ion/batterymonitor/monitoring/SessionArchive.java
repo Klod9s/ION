@@ -1,6 +1,8 @@
 package com.ion.batterymonitor.monitoring;
 
 import android.content.ContentValues;
+import android.util.JsonReader;
+import android.util.JsonToken;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import org.json.JSONArray;
@@ -74,37 +76,107 @@ final class SessionArchive {
     }
     private static JSONException bad(){return new JSONException("Invalid ION session archive");}
     static int restore(SQLiteDatabase db,InputStream input)throws IOException,JSONException{
-        ByteArrayOutputStream data=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;
-        while((n=input.read(buf))!=-1){if(n>MAX_BYTES-data.size())throw new IOException("Archive exceeds size limit");data.write(buf,0,n);}
-        JSONObject root=new JSONObject(data.toString("UTF-8"));
-        if(!"ION-sessions".equals(root.optString("format"))||root.optInt("version")!=1)throw bad();
-        JSONArray rows=root.getJSONArray("sessions");if(rows.length()>MAX_ROWS)throw bad();
-        JSONArray windows=root.has("drain_windows")?root.getJSONArray("drain_windows"):new JSONArray();
-        if(windows.length()>32768)throw bad();
+        // The provider is staged separately. Cap the reader as well for direct imports.
+        InputStream limited=new FilterInputStream(input){
+            int remaining=MAX_BYTES;
+            @Override public int read(byte[] bytes,int offset,int length)throws IOException{
+                int n=super.read(bytes,offset,Math.min(length,remaining+1));
+                if(n>remaining)throw new IOException("Archive exceeds size limit");
+                if(n>0)remaining-=n;
+                return n;
+            }
+            @Override public int read()throws IOException{
+                int b=super.read();
+                if(b>=0 && --remaining<0)throw new IOException("Archive exceeds size limit");
+                return b;
+            }
+        };
+        JsonReader reader=new JsonReader(new InputStreamReader(limited,StandardCharsets.UTF_8));
         java.util.Map<String,ContentValues> accepted=new java.util.HashMap<>();
+        java.util.List<DrainWindows.Window> windows=new java.util.ArrayList<>();
+        java.util.Set<String> keys=new java.util.HashSet<>();
         int imported=0;
         db.beginTransaction();
         try{
-            for(int i=0;i<rows.length();i++){
-                ContentValues v=validate(rows.getJSONObject(i));
-                String uid=v.getAsString("uid");
-                if(accepted.put(uid,v)!=null)throw bad();
-                // Stable session identifier makes repeated restore idempotent.
-                if(db.insertWithOnConflict("sessions",null,v,SQLiteDatabase.CONFLICT_IGNORE)!=-1)imported++;
+            reader.beginObject();
+            while(reader.hasNext()){
+                String key=reader.nextName();
+                if(!keys.add(key))throw bad();
+                switch(key){
+                    case "format":
+                        if(!"ION-sessions".equals(reader.nextString()))throw bad();
+                        break;
+                    case "version":
+                        if(reader.peek()!=JsonToken.NUMBER||reader.nextDouble()!=1)throw bad();
+                        break;
+                    case "sessions":
+                        reader.beginArray();
+                        while(reader.hasNext()){
+                            if(accepted.size()>=MAX_ROWS)throw bad();
+                            ContentValues v=validate(readSession(reader));
+                            String uid=v.getAsString("uid");
+                            if(accepted.put(uid,v)!=null)throw bad();
+                            if(db.insertWithOnConflict("sessions",null,v,SQLiteDatabase.CONFLICT_IGNORE)!=-1)imported++;
+                            // Keep only identity and bounds for windows, independent of field order.
+                            for(String field:FIELDS)if(!field.equals("uid")&&!field.equals("start_wall")
+                                    &&!field.equals("end_wall")&&!field.equals("duration_ms")&&!field.equals("mode"))v.remove(field);
+                            v.remove("charge_curve");
+                        }
+                        reader.endArray();
+                        break;
+                    case "drain_windows":
+                        reader.beginArray();
+                        while(reader.hasNext()){
+                            if(windows.size()>=32768)throw bad();
+                            reader.beginArray();
+                            if(reader.peek()!=JsonToken.STRING)throw bad();
+                            String uid=reader.nextString();
+                            long start=integer(reader),duration=integer(reader),uah=integer(reader);
+                            if(duration<=0||duration>66000||uah<0||uah>Integer.MAX_VALUE)throw bad();
+                            reader.endArray();
+                            windows.add(new DrainWindows.Window(uid,start,(int)duration,(int)uah));
+                        }
+                        reader.endArray();
+                        break;
+                    default:reader.skipValue();
+                }
             }
+            reader.endObject();
+            if(reader.peek()!=JsonToken.END_DOCUMENT||!keys.contains("format")||!keys.contains("version")
+                    ||!keys.contains("sessions"))throw bad();
             restoreWindows(db,windows,accepted);
             db.setTransactionSuccessful();
-        }finally{db.endTransaction();}
+        }catch(IllegalStateException|NumberFormatException malformed){throw bad();}
+        finally{db.endTransaction();}
         return imported;
     }
-    private static void restoreWindows(SQLiteDatabase db,JSONArray windows,java.util.Map<String,ContentValues> sessions)throws JSONException{
+    private static long integer(JsonReader reader)throws IOException,JSONException{
+        if(reader.peek()!=JsonToken.NUMBER)throw bad();
+        return whole(reader.nextDouble());
+    }
+    private static JSONObject readSession(JsonReader reader)throws IOException,JSONException{
+        JSONObject row=new JSONObject();
+        reader.beginObject();
+        while(reader.hasNext()){
+            String key=reader.nextName();
+            if(row.has(key))throw bad();
+            switch(reader.peek()){
+                case NULL:reader.nextNull();row.put(key,JSONObject.NULL);break;
+                case NUMBER:row.put(key,reader.nextDouble());break;
+                case STRING:row.put(key,reader.nextString());break;
+                default:reader.skipValue();
+            }
+        }
+        reader.endObject();
+        return row;
+    }
+    private static void restoreWindows(SQLiteDatabase db,java.util.List<DrainWindows.Window> windows,
+            java.util.Map<String,ContentValues> sessions)throws JSONException{
         java.util.Map<String,Long> lastEnd=new java.util.HashMap<>();
         ContentValues values=new ContentValues(4);
-        for(int i=0;i<windows.length();i++){
-            JSONArray row=windows.getJSONArray(i);
-            if(row.length()!=4||!(row.get(0) instanceof String))throw bad();
-            String uid=row.getString(0);
-            long start=whole(row.get(1)),duration=whole(row.get(2)),uah=whole(row.get(3));
+        for(DrainWindows.Window row:windows){
+            String uid=row.uid;
+            long start=row.start,duration=row.duration,uah=row.uah;
             ContentValues session=sessions.get(uid);
             if(session==null||!"Discharging".equals(session.getAsString("mode"))||start<=0||duration<=0||duration>66000
                     ||uah<0||uah>70000.0*duration/3600+5000)throw bad();
@@ -128,7 +200,7 @@ final class SessionArchive {
             values.put("uid",uid);values.put("start_wall",start);values.put("duration",duration);values.put("uah",uah);
             db.insertOrThrow("drain_windows",null,values);
         }
-        if(windows.length()>0)DrainWindowStore.prune(db);
+        if(!windows.isEmpty())DrainWindowStore.prune(db);
     }
     private static void validateScreenCharge(Long duration,Double charge)throws JSONException{
         if(charge==null)return;

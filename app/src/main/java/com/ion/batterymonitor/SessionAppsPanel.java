@@ -51,11 +51,8 @@ final class SessionAppsPanel extends LinearLayout {
             loading=false;local=UsageHistory.allowed(host)?report:null;render();
         });
     }
-    private void loadSystem(boolean refresh){
+    private void loadSystem(){
         int ticket=++request;error=null;systemActivity=null;loading=true;render();
-        RootSnapshots.Result cached=RootSnapshots.cached();
-        if(!refresh&&cached!=null&&cached.report!=null){acceptRoot(ticket,cached);return;}
-        if(!refresh){loading=false;root=null;render();return;}
         WeakReference<SessionAppsPanel> ref=new WeakReference<>(this);
         RootSnapshots.read(host,result->{SessionAppsPanel p=ref.get();if(p!=null)p.acceptRoot(ticket,result);});
     }
@@ -73,7 +70,7 @@ final class SessionAppsPanel extends LinearLayout {
     private void select(boolean next){
         if(system==next)return;
         system=next;request++;loading=false;error=null;
-        if(system)loadSystem(true);else if(local==null)loadLocal();else render();
+        if(system)loadSystem();else if(local==null)loadLocal();else render();
     }
     private void render(){
         removeAllViews();

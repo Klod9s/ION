@@ -223,4 +223,18 @@ public final class SessionReliabilityTest {
             assertEquals(30000,store.history().get(0).summary.levelMs);
         }finally{c.deleteDatabase(db);}
     }
+    @Test public void queuedReportCannotDoubleCountCheckpointedRows(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-queued-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.acceptAt(sample(6000,3999000,80,"Discharging"),5000,6000,true,-1,wall+5000);
+            java.util.function.Supplier<DrainWindows> snapshot=store.windowSnapshot(null,true,wall+10000);
+            store.checkpoint();
+            store.stopAt(sample(11000,3998000,80,"Discharging"),5000,11000,true,-1,wall+10000);
+            assertArrayEquals(new long[]{5000,1000},snapshot.get().new Cursor(null).eligible(wall,wall+10000));
+            assertArrayEquals(new long[]{10000,2000},store.readWindows(null,true).new Cursor(null).eligible(wall,wall+10000));
+        }finally{c.deleteDatabase(db);}
+    }
 }

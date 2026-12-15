@@ -25,10 +25,16 @@ final class SessionStore extends SQLiteOpenHelper {
     private DrainWindows windows;
     private ChargeCurve chargeCurve;
     private final List<DrainWindows.Window> pendingWindows=new ArrayList<>();
-    DrainWindows readWindows(SessionSummary session,boolean day){return DrainWindowStore.read(getReadableDatabase(),session,day,pendingWindows,origin);}
+    private long windowCount=-1;
+    java.util.function.Supplier<DrainWindows> windowSnapshot(SessionSummary session,boolean day,long now){
+        return DrainWindowStore.snapshot(getReadableDatabase(),session,day,pendingWindows,origin,now);
+    }
+    DrainWindows readWindows(SessionSummary session,boolean day){
+        return windowSnapshot(session,day,System.currentTimeMillis()).get();
+    }
     DashboardUsage dashboard(){return analysis==null?null:new DashboardUsage(analysis.dashboard);}
     SessionStore(Context c) { this(c,"ion_sessions.db"); }
-    SessionStore(Context c,String name) { super(c,name,null,VERSION); origin=installationOrigin(c);preferences=c.getSharedPreferences("ui",Context.MODE_PRIVATE); }
+    SessionStore(Context c,String name) { super(c,name,null,VERSION); origin=installationOrigin(c);preferences=c.getSharedPreferences("ui",Context.MODE_PRIVATE);setWriteAheadLoggingEnabled(true); }
     private static synchronized String installationOrigin(Context context){
         android.content.SharedPreferences prefs=context.getSharedPreferences("archive_origin",Context.MODE_PRIVATE);
         String saved=prefs.getString("token",null);
@@ -57,6 +63,7 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     private static void addLevelTime(SQLiteDatabase db){
         db.execSQL("ALTER TABLE sessions ADD COLUMN level_ms INTEGER");
+        db.execSQL("CREATE INDEX session_time ON sessions(start_wall,_id)");
         // Older sessions already kept awake + sleep up to the last gauge reading.
         db.execSQL("UPDATE sessions SET level_ms=awake_ms+sleep_ms WHERE awake_ms>=0 AND sleep_ms>=0 AND awake_ms+sleep_ms<=duration_ms");
     }
@@ -186,11 +193,13 @@ final class SessionStore extends SQLiteOpenHelper {
             if(db.update("sessions",v,"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
             return;
         }
+        long nextCount;
         db.beginTransaction();
         try{
             if(db.update("sessions",v,"_id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("Active session missing");
-            DrainWindowStore.write(db,pendingWindows);db.setTransactionSuccessful();
+            nextCount=DrainWindowStore.write(db,pendingWindows,windowCount);db.setTransactionSuccessful();
         }finally{db.endTransaction();}
+        windowCount=nextCount;
         pendingWindows.clear();
     }
     private ContentValues values(BatterySnapshot s, String state) {
@@ -243,12 +252,14 @@ final class SessionStore extends SQLiteOpenHelper {
         return result;
     }
     boolean deleteSession(String uid) {
+        windowCount=-1;
         return getWritableDatabase().delete("sessions","uid=? AND state<>?",new String[]{uid,"Recording"})==1;
     }
     void exportTo(java.io.OutputStream output,boolean csv) throws java.io.IOException,org.json.JSONException {
         checkpoint(); SessionArchive.write(getReadableDatabase(),output,csv);
     }
     int restoreFrom(java.io.InputStream input) throws java.io.IOException,org.json.JSONException {
+        windowCount=-1;
         return SessionArchive.restore(getWritableDatabase(),input);
     }
     BatteryUsage batteryUsage(double level,int design) {

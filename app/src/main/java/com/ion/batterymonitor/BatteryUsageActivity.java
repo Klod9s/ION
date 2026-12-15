@@ -182,10 +182,10 @@ public final class BatteryUsageActivity extends Activity {
                 table(drain,"Est. used",used(data,true,report.capacity),used(data,false,report.capacity),true);
             table(drain,"Measured duration",time(data.covered(true)),time(data.covered(false)),true);
         }
-        if(AccessMode.root(this))body.addView(new RootStatsPanel(this,RootStatsPanel.USAGE));
+        if(AccessMode.root(this))body.addView(new RootStatsPanel(this));
     }
 
-    private static String observed(long ms) { return ms>0 ? time(ms) : "—"; }
+
     private static String eta(long min){return min<0 ? "—" : time(min*60000);}
     private static String format(double v,String pattern,String missing){
         return Double.isFinite(v)?String.format(Locale.getDefault(),pattern,v):missing;
