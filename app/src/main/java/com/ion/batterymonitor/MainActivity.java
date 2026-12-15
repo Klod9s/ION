@@ -262,20 +262,29 @@ public final class MainActivity extends Activity {
                 info(getString(R.string.alerts_title),getString(R.string.alerts_explain)));
         alertsButton.setId(R.id.ion_alerts);
         alertsButton.setOnClickListener(v->editAlerts());
-        if(BuildConfig.ADVANCED){
-            divider(settingsCard);
-            Button open=button("Battery insights");
-            styleSettingRow(open,R.drawable.nav_health,false);
-            settingsCard.addView(open);
-            open.setOnClickListener(v->startActivity(new Intent().setClassName(this,
-                    getPackageName()+".InsightsActivity")));
-        }
+        Button accessMode=setting("Access mode",R.drawable.nav_settings,v->
+                info("Access mode","Standard uses public Android APIs. Root enables optional read-only battery diagnostics. Changing modes does not interrupt monitoring or request root."));
+        accessMode.setId(R.id.ion_access_mode);
+        accessMode.setText("Access mode: "+AccessMode.label(this));
+        divider(settingsCard);
+        Button open=button("Battery insights");
+        styleSettingRow(open,R.drawable.nav_health,false);
+        settingsCard.addView(open);
+        open.setId(R.id.ion_root_insights);
+        open.setVisibility(AccessMode.root(this)?View.VISIBLE:View.GONE);
+        open.setOnClickListener(v->{if(AccessMode.root(this))startActivity(new Intent(this,InsightsActivity.class));});
+        accessMode.setOnClickListener(v->new MinimalStyle.Builder(this).setTitle("Access mode")
+                .setSingleChoiceItems(new String[]{"Standard","Root"},AccessMode.root(this)?1:0,(d,i)->{
+                    d.dismiss();
+                    AccessMode.setRoot(this,i==1);
+                    accessMode.setText("Access mode: "+AccessMode.label(this));
+                    open.setVisibility(i==1?View.VISIBLE:View.GONE);
+                }).setNegativeButton(android.R.string.cancel,null).show());
         divider(settingsCard);
         Button about=button("About ION");
         styleSettingRow(about,R.drawable.ic_setting_info,false);
         settingsCard.addView(about);
-        about.setOnClickListener(v->info("About ION",BuildConfig.ADVANCED?
-                "Advanced edition · Battery insights are optional.":"Standard edition · No root, Shizuku or wireless ADB required."));
+        about.setOnClickListener(v->info("About ION","Standard monitoring works without root. Root mode adds optional read-only battery insights."));
         content=body(1);
         LinearLayout toolbar=tabHeader("SESSIONS");
         sessionCount=text("—",10,muted);sessionCount.setTypeface(null,Typeface.BOLD);
