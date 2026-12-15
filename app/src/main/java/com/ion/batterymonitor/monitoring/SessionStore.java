@@ -117,7 +117,10 @@ final class SessionStore extends SQLiteOpenHelper {
         if ("Discharging".equals(mode) && s.elapsedMs>previous.elapsedMs
                 && analysis.onCounterMs-beforeOn == s.elapsedMs-previous.elapsedMs) {
             if (windows == null) windows = new DrainWindows(0,5000);
-            DrainWindows.Window completed=windows.add(activeUid,lastWall,now,s.elapsedMs-previous.elapsedMs,previous.chargeUah-s.chargeUah);
+            long elapsed=s.elapsedMs-previous.elapsedMs;
+            // Do not merge a previously measured short tail into a slower background sample.
+            if(elapsed>=5000 || Math.abs(now-lastWall-elapsed)>1000)flushDrainTail();
+            DrainWindows.Window completed=windows.add(activeUid,lastWall,now,elapsed,previous.chargeUah-s.chargeUah);
             if(completed!=null)pendingWindows.add(completed);
         } else if (windows != null) flushDrainTail();
         if(!interactive)flushDrainTail();
