@@ -8,11 +8,13 @@ import java.util.Map;
 public final class AppUsage {
     public static final class Row {
         public final String packageName;
-        long onMs, serviceOffMs, drainUah, coveredMs;
+        long onMs, serviceOffMs, backgroundServiceMs, drainUah, coveredMs;
 
         Row(String pkg) { packageName = pkg; }
         public long foreground() { return onMs; }
         public long serviceWhileOff() { return serviceOffMs; }
+        /** Observed foreground-service time outside foreground activity; not all background work. */
+        public long background() { return backgroundServiceMs; }
         public long coverage() { return coveredMs; }
         public double observedMah() { return coveredMs > 0 ? drainUah / 1000.0 : Double.NaN; }
     }
@@ -32,7 +34,7 @@ public final class AppUsage {
         this.screenEvents = screenEvents;
         this.serviceEvents = serviceEvents;
         rows = new ArrayList<>(apps.values());
-        rows.removeIf(r -> r.onMs == 0 && r.serviceOffMs == 0);
+        rows.removeIf(r -> r.onMs == 0 && r.serviceOffMs == 0 && r.backgroundServiceMs == 0);
         rows.sort((a,b) -> {
             int order = Long.compare(b.onMs,a.onMs);
             if (order == 0) order = Long.compare(b.serviceOffMs,a.serviceOffMs);
