@@ -112,8 +112,10 @@ final class SessionArchive {
             Long last=lastEnd.put(uid,start+duration);
             if(last!=null&&start<last)throw bad();
             // Existing sessions must match the archived time range. Never attach data to a conflicting UID.
-            try(Cursor c=db.rawQuery("SELECT mode,start_wall,duration_ms,end_wall FROM sessions WHERE uid=?",new String[]{uid})){
+            try(Cursor c=db.rawQuery("SELECT mode,start_wall,duration_ms,end_wall,usage_origin FROM sessions WHERE uid=?",new String[]{uid})){
                 if(!c.moveToFirst()||!"Discharging".equals(c.getString(0))||c.getLong(1)!=first||c.getLong(2)!=length||c.getLong(3)!=end)throw bad();
+                // An older or foreign archive cannot supplement a locally attributed record.
+                if(!java.util.Objects.equals(c.getString(4),session.getAsString("usage_origin")))continue;
             }
             try(Cursor c=db.rawQuery("SELECT start_wall,duration,uah FROM drain_windows WHERE uid=? AND start_wall>? AND start_wall<? AND start_wall+duration>?",
                     new String[]{uid,Long.toString(start-66000),Long.toString(start+duration),Long.toString(start)})){
