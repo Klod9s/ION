@@ -81,8 +81,7 @@ final class SessionAppsPanel extends LinearLayout {
         if(!rootEnabled)system=false;
         if(rootEnabled)addView(new ChoiceStrip(host,new String[]{session!=null?"Session":"App usage","System"},system?1:0,i->select(i==1)));
         LinearLayout controls=new LinearLayout(host);controls.setGravity(Gravity.CENTER_VERTICAL);
-        boolean percent=DrainDisplay.percent(host);
-        controls.addView(new ChoiceStrip(host,new String[]{"mAh","%"},percent?1:0,i->{DrainDisplay.setPercent(host,i==1);render();}),new LayoutParams(0,-2,1));
+        controls.addView(new android.view.View(host),new LayoutParams(0,1,1));
         controls.addView(MinimalStyle.icon(host,R.drawable.ic_action_refresh,"Refresh app usage",v->{if(system)loadSystem(true);else loadLocal();}));addView(controls);
         if(loading){addView(text("Loading…",false));return;}
         List<Entry> rows=new ArrayList<>();
@@ -106,13 +105,13 @@ final class SessionAppsPanel extends LinearLayout {
                 String name=report.label(uid);
                 rows.add(new Entry(name,labels.get(name)==1?activity.get(name):null,report.apps.get(uid)));
             }
-            addView(text(percent?"% of system drain":"Android-estimated drain",false));
+            addView(text("Android-estimated drain · % of system total",false));
             if(!UsageHistory.allowed(host))addView(button("Allow Usage Access",this::permission));
             else if(systemActivity==null||!systemActivity.available)addView(text("Activity time unavailable for this system window.",false));
         }else{
             if(!UsageHistory.allowed(host)){addView(button("Allow Usage Access",this::permission));return;}
             if(local==null||!local.available){addView(text(local==null?"App usage unavailable":local.title,false));return;}
-            addView(text(local.title+" · "+(percent?"% of matched phone drain":"Matched phone drain"),false));
+            addView(text(local.title+" · % of matched phone drain",false));
             backgroundAvailable=local.serviceEvents;
             for(AppUsage.Row r:local.rows){
                 rows.add(new Entry(r.packageName,r,r.observedMah()));
@@ -126,13 +125,13 @@ final class SessionAppsPanel extends LinearLayout {
             order=Long.compare(bt,at);return order!=0?order:a.name.compareTo(b.name);
         });
         if(rows.isEmpty()){addView(text("No app usage available",false));return;}
-        LinearLayout list=new LinearLayout(host);list.setOrientation(VERTICAL);addView(list);append(list,rows,0,total,backgroundAvailable,percent);
+        LinearLayout list=new LinearLayout(host);list.setOrientation(VERTICAL);addView(list);append(list,rows,0,total,backgroundAvailable);
     }
     private void permission(){
         try{host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));}
         catch(RuntimeException missing){addView(text("Usage Access unavailable",false));}
     }
-    private void append(LinearLayout list,List<Entry> rows,int start,double total,boolean backgroundAvailable,boolean percent){
+    private void append(LinearLayout list,List<Entry> rows,int start,double total,boolean backgroundAvailable){
         int end=Math.min(rows.size(),start+12);
         for(int i=start;i<end;i++){
             Entry r=rows.get(i);LinearLayout line=new LinearLayout(host);line.setGravity(Gravity.CENTER_VERTICAL);
@@ -146,12 +145,16 @@ final class SessionAppsPanel extends LinearLayout {
             String background=r.activity==null||!backgroundAvailable?"—":ReadingFormat.time(r.activity.background());
             times.addView(text("Foreground: "+foreground,false));times.addView(text("Background: "+background,false));
             line.addView(times,new LayoutParams(0,-2,1));
-            TextView metric=text(DrainDisplay.format(r.mah,total,percent),true);metric.setPadding(dp(8),0,0,0);line.addView(metric);
+            LinearLayout drain=new LinearLayout(host);drain.setOrientation(VERTICAL);drain.setGravity(Gravity.END);
+            drain.setPadding(dp(8),0,0,0);
+            TextView share=text(DrainDisplay.format(r.mah,total,true),true);share.setGravity(Gravity.END);
+            TextView charge=text(DrainDisplay.format(r.mah,total,false),false);charge.setGravity(Gravity.END);
+            drain.addView(share);drain.addView(charge);line.addView(drain);
             line.setOnClickListener(v->new MinimalStyle.Builder(host).setTitle(r.name)
                     .setMessage("Foreground: "+foreground+"\nBackground: "+background+"\n"+(system?"Estimated drain: ":"Matched phone drain: ")+ReadingFormat.counterChange(r.mah)
                             +(system?"": "\nMatched duration: "+(r.activity==null?"—":ReadingFormat.time(r.activity.coverage()))))
                     .setPositiveButton(android.R.string.ok,null).show());list.addView(line,lp);
         }
-        if(end<rows.size())list.addView(button("Show more",()->{list.removeViewAt(list.getChildCount()-1);append(list,rows,end,total,backgroundAvailable,percent);}));
+        if(end<rows.size())list.addView(button("Show more",()->{list.removeViewAt(list.getChildCount()-1);append(list,rows,end,total,backgroundAvailable);}));
     }
 }
