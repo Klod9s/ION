@@ -34,7 +34,7 @@ public final class CurrentCalibration {
         if (!valid(raw) || now < 0) { resetEvidence(); return Double.NaN; }
         if (previous >= 0 && now <= previous) { resetEvidence(); return Double.NaN; }
         long dt = previous < 0 ? 0 : now - previous;
-        if (dt > 15_000 || flow != lastFlow) { resetEvidence(); dt = 0; }
+        if (dt > 35_000 || flow != lastFlow) { resetEvidence(); dt = 0; }
         if (dt > 0 && dt < 500) return Double.NaN;
         double mag = Math.abs((double)raw);
         if (manual == Unit.AUTO && learned == Unit.AUTO) {
@@ -58,7 +58,7 @@ public final class CurrentCalibration {
                                 if (++maWindows >= 2) learned = Unit.MILLIAMP;
                             } else maWindows = 0;
                             begin(now, chargeUah, mag);
-                        } else if (span >= 120_000) { maWindows = 0; begin(now, chargeUah, mag); }
+                        } else if (span >= 150_000) { maWindows = 0; begin(now, chargeUah, mag); }
                     }
                 } else { clearWindow(); maWindows = 0; }
             }
