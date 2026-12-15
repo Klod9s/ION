@@ -70,7 +70,12 @@ final class BatteryAnalysis {
         boolean wakeEndpoint=split && !lastInteractive && flow<0 && dt>MAX_COUNTER_GAP
                 && dt<=12*3600000L && delta!=Long.MIN_VALUE && delta<=0
                 && -delta<=30000.0*dt/3600+5000;
-        if (!valid && !idleEndpoints && !wakeEndpoint) endpointReliable=false;
+        // Minor gauge drift does not invalidate a net endpoint measurement.
+        // Health qualification and screen allocation retain their original strict direction guards.
+        boolean endpoint=dt>0&&dt<=MAX_COUNTER_GAP&&delta!=Long.MIN_VALUE&&flow!=0
+                && Math.abs((double)delta)<=30000.0*dt/3600.0+5000
+                && flow*delta>=-5000;
+        if(!endpoint&&!idleEndpoints&&!wakeEndpoint)endpointReliable=false;
         dashboard.add(dt,onMs-oldOn,offMs-oldOff,du,b.percent-a.percent,
                 valid||idleEndpoints||wakeEndpoint ? Math.abs(delta)/1000.0 : Double.NaN);
         if (idleEndpoints || (valid && sameScreen) || ((valid || wakeEndpoint) && split && boundaryMs == b.elapsedMs)) {
