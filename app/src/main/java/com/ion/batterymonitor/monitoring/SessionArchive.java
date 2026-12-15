@@ -42,7 +42,7 @@ final class SessionArchive {
         }
         if(!csv){
             sink.text("],\"drain_windows\":[");
-            try(Cursor c=db.rawQuery("SELECT w.uid,w.start_wall,w.duration,w.uah FROM drain_windows w JOIN sessions s ON s.uid=w.uid WHERE s.state<>'Recording' ORDER BY w.start_wall,w._id",null)){
+            try(Cursor c=db.rawQuery("SELECT w.uid,w.start_wall,w.duration,w.uah FROM drain_windows w JOIN sessions s ON s.uid=w.uid WHERE s.state<>'Recording' AND w.start_wall>=s.start_wall AND w.start_wall+w.duration<=s.end_wall ORDER BY w.start_wall,w._id",null)){
                 int count=0;
                 while(c.moveToNext()){
                     if(++count>32768)throw new IOException("Window limit exceeded");
@@ -99,13 +99,13 @@ final class SessionArchive {
             ContentValues session=sessions.get(uid);
             if(session==null||!"Discharging".equals(session.getAsString("mode"))||start<=0||duration<=0||duration>65000
                     ||uah<0||uah>70000.0*duration/3600+5000)throw bad();
-            long first=session.getAsLong("start_wall"),length=session.getAsLong("duration_ms");
-            if(start<first||start-first>length||duration>length-(start-first))throw bad();
+            long first=session.getAsLong("start_wall"),length=session.getAsLong("duration_ms"),end=session.getAsLong("end_wall");
+            if(start<first||start>end||duration>end-start)throw bad();
             Long last=lastEnd.put(uid,start+duration);
             if(last!=null&&start<last)throw bad();
             // Existing sessions must match the archived time range. Never attach data to a conflicting UID.
-            try(Cursor c=db.rawQuery("SELECT mode,start_wall,duration_ms FROM sessions WHERE uid=?",new String[]{uid})){
-                if(!c.moveToFirst()||!"Discharging".equals(c.getString(0))||c.getLong(1)!=first||c.getLong(2)!=length)throw bad();
+            try(Cursor c=db.rawQuery("SELECT mode,start_wall,duration_ms,end_wall FROM sessions WHERE uid=?",new String[]{uid})){
+                if(!c.moveToFirst()||!"Discharging".equals(c.getString(0))||c.getLong(1)!=first||c.getLong(2)!=length||c.getLong(3)!=end)throw bad();
             }
             try(Cursor c=db.rawQuery("SELECT start_wall,duration,uah FROM drain_windows WHERE uid=? AND start_wall<? AND start_wall+duration>?",
                     new String[]{uid,Long.toString(start+duration),Long.toString(start)})){
