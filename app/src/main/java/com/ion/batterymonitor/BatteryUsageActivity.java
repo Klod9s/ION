@@ -11,6 +11,8 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ImageButton;
+import static com.ion.batterymonitor.ReadingFormat.time;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import com.ion.batterymonitor.monitoring.AppUsage;
@@ -31,7 +33,7 @@ public final class BatteryUsageActivity extends Activity {
     private MonitoringEngine engine;
     private int generation, range, sort;
     private boolean apps;
-    private Button refresh;
+    private ImageButton refresh;
 
     static void openApps(Activity host, SessionSummary session, boolean day) {
         Intent intent=new Intent(host,BatteryUsageActivity.class).putExtra(APPS,true).putExtra(DAY,day);
@@ -64,7 +66,7 @@ public final class BatteryUsageActivity extends Activity {
         TextView title=text(apps?"App activity":"Battery usage",20,true);
         title.setPadding(dp(12),0,dp(4),0);
         head.addView(title,weight(1));
-        refresh=button("Refresh",false,v->load());
+        refresh=MinimalStyle.icon(this,R.drawable.ic_action_refresh,"Refresh",v->load());
         head.addView(refresh);
         root.addView(head);
         ScrollView scroll=new ScrollView(this);
@@ -120,8 +122,8 @@ public final class BatteryUsageActivity extends Activity {
     private void permission() {
         refresh.setEnabled(true);
         body.removeAllViews();
-        LinearLayout box=card("USAGE ACCESS");
-        box.addView(text("Allow ION to read recent app and screen events on this phone. App activity stays in memory.",14,false));
+        LinearLayout box=card("Usage Access");
+        box.addView(text("Allow ION to read app and screen time. App history stays in memory.",14,false));
         box.addView(button("Open Usage Access",true,v->{
             try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
             catch(RuntimeException missing){ box.addView(text(getString(R.string.usage_unavailable),13,false)); }
@@ -142,71 +144,93 @@ public final class BatteryUsageActivity extends Activity {
         String label=session!=null && "Recording".equals(session.state) ? "Current" : "Latest";
         segments(new String[]{label,"24 hours","7 days"},range,index->{ range=index; overview(report); });
         DrainSummary data=range==0 ? report.recent : range==1 ? report.day : report.week;
-        LinearLayout box=card("DISCHARGE");
+        String period=range==0 && session!=null ? session.label()
+                : "Only recorded discharge sessions fully inside this period count, including an active session.";
+        if(range!=0)period=data.count()+" recorded sessions. "+period;
+        LinearLayout box=card("Time on battery",period+"\n\nThe bar shows screen-on and screen-off time. Gaps mean screen state was unknown. Deep sleep can overlap screen-off time."
+                +"\n\nBattery used adds the percentage points lost across these sessions. The total can exceed 100% after recharging.");
         if(data.count()>0) {
-            box.addView(text(time(data.duration()),32,true));
-            box.addView(text(range==0 ? session.label() : data.count()+" recorded sessions",12,false));
+            LinearLayout totals=line();
+            totals.addView(text(time(data.duration()),28,true),weight(1));
+            totals.addView(text(format(data.points(),"%.1f%% used","—"),15,false));
+            box.addView(totals);
             long on=data.screen(true), off=data.screen(false);
             split(box,on,off,data.duration());
             values(box,"Screen on","Screen off",time(on),time(off));
-            if(data.duration()>on+off) metric(box,"Unassigned",time(data.duration()-on-off));
+            if(data.duration()>on+off) metric(box,"Unknown",time(data.duration()-on-off));
             metric(box,"Deep sleep",time(data.sleep())+format(data.sleepPercent(),"  ·  %.0f%%",""));
-            metric(box,"Battery used",format(data.points(),"%.1f points","—"));
             metric(box,"Average drain",format(data.levelRate(),"%.2f%%/h","—"));
-            LinearLayout drain=card("MEASURED DISCHARGE");
+        } else {
+            box.addView(text(range==0?"Start monitoring while unplugged.":"No discharge sessions in this period.",14,false));
+        }
+
+        LinearLayout actions=line();
+        if(range==0 && session!=null) {
+            LinearLayout.LayoutParams lp=weight(1);
+            lp.setMarginEnd(dp(8));
+            actions.addView(button("Session apps",false,v->openApps(this,session,false)),lp);
+        }
+        actions.addView(button("Apps · last 24 h",false,v->openApps(this,null,true)),weight(1));
+        LinearLayout.LayoutParams actionLayout=new LinearLayout.LayoutParams(-1,-2);
+        actionLayout.topMargin=dp(10);
+        body.addView(actions,actionLayout);
+
+        String capacity=Double.isFinite(report.capacity)
+                ? report.capacitySource+" · "+format(report.capacity,"%.0f mAh","—")
+                : "Set design capacity in Health or record longer charges or discharges for screen estimates.";
+        LinearLayout forecast=card("Estimated runtime",
+                "Each row is a separate forecast using the past seven days, regardless of the selected period. A dash means more data is needed.\n\n"
+                +"Mixed use needs 30 minutes and a three-point drop. Screen estimates need 15 minutes on or an hour off, with readings covering half the time and at least 0.5% of capacity.\n\n"
+                +capacity+"\n\nIf both charge estimates and design capacity are missing, ION can use discharges of at least 30 minutes and 10 points each, with 20 points total.");
+        String[] types={"Mixed use","Screen on","Screen off"};
+        boolean ready=false;
+        for(int i=0;i<types.length;i++) {
+            long now=report.remaining(i,false), full=report.remaining(i,true);
+            if(now<0 && full<0) continue;
+            if(!ready) table(forecast,"",format(report.level,"At %.0f%%","Now"),"At 100%",false);
+            ready=true;
+            table(forecast,types[i],eta(now),eta(full),true);
+        }
+        if(!ready) forecast.addView(text("Learning from your discharge sessions…",14,false));
+
+        if(data.covered(true)>0 || data.covered(false)>0) {
+            LinearLayout drain=card("Drain by screen state",
+                    "Only time with usable charge-counter readings is included. Estimated percentages use the available battery capacity.\n\n"+capacity);
             table(drain,"","Screen on","Screen off",false);
             table(drain,"Charge",charge(data,true),charge(data,false),true);
-            table(drain,"Current",current(data,true),current(data,false),true);
+            table(drain,"Avg. current",current(data,true),current(data,false),true);
             if(Double.isFinite(report.capacity))
                 table(drain,"Est. used",used(data,true,report.capacity),used(data,false,report.capacity),true);
-            table(drain,"Covered",time(data.covered(true)),time(data.covered(false)),true);
-            drain.addView(text("Only intervals with usable charge-counter readings are included.",12,false));
-        } else {
-            box.addView(text("Start monitoring while unplugged to record discharge time.",14,false));
+            table(drain,"Measured",time(data.covered(true)),time(data.covered(false)),true);
         }
-        if(range!=0) box.addView(text("Includes discharge sessions entirely inside this period, including the current one.",12,false));
-        if(range==0 && session!=null) box.addView(button("App activity for this session",false,v->openApps(this,session,false)));
-        box.addView(button("Phone activity · last 24 hours",false,v->openApps(this,null,true)));
-        LinearLayout forecast=card("ESTIMATED RUNTIME");
-        table(forecast,"Use",format(report.level,"At %.0f%%","Now"),"At 100%",false);
-        String[] types={"Mixed","Screen on","Screen off"};
-        for(int i=0;i<types.length;i++)
-            table(forecast,types[i],eta(report.remaining(i,false)),eta(report.remaining(i,true)),true);
-        forecast.addView(text("Separate scenarios based on seven days of recorded discharge. A dash means more evidence is needed.",12,false));
-        if(Double.isFinite(report.capacity)) forecast.addView(text(
-                report.capacitySource+" · "+format(report.capacity,"%.0f mAh","—"),12,false));
-        else forecast.addView(text("Set design capacity in Health, complete a qualifying charge or record longer discharges for screen estimates.",12,false));
-        forecast.addView(button("How estimates work",false,v->new MinimalStyle.Builder(this)
-                .setTitle("Runtime estimates")
-                .setMessage("Mixed use needs at least 30 minutes and a three-point drop. Screen-on and screen-off estimates use average current and capacity. They need 15 minutes on or an hour off, at least half the time covered and 0.5% of capacity observed. If Health and design capacity are missing, ION can use discharge sessions of at least 30 minutes and 10 points each, with 20 points total. Changes in brightness, signal and workload can shorten or extend actual runtime.")
-                .setPositiveButton(android.R.string.ok,null).show()));
     }
 
     private void showApps(AppUsage result) {
         body.removeAllViews();
-        LinearLayout summary=card(result.title);
+        if(!result.available) { card(result.title); return; }
+        LinearLayout summary=card(result.title,
+                "Android reports app and screen events on this phone, including time spent charging. Intervals can overlap or be missing.");
         if(result.screenEvents) {
             split(summary,result.screenOn,result.screenOff,result.screenOn+result.screenOff+result.unknown);
             values(summary,"Screen on","Screen off",time(result.screenOn),time(result.screenOff));
             if(result.unknown>0)metric(summary,"Unknown",time(result.unknown));
         }
-        if(!result.available) return;
-        summary.addView(text("This phone’s Android events, including charging time when applicable. Intervals can overlap or be missing.",12,false));
-        if(result.rows.isEmpty()){ summary.addView(text("No app intervals available yet.",14,false)); return; }
+        if(result.rows.isEmpty()){ summary.addView(text("No app activity recorded.",14,false)); return; }
         if(!result.serviceEvents && sort==1) sort=0;
-        String[] options=result.serviceEvents ? new String[]{"On time","Off services","Drain"} : new String[]{"Foreground","Drain"};
+        String[] options=result.serviceEvents ? new String[]{"Screen on","Screen off","Drain"} : new String[]{"Foreground","Drain"};
         segments(options,sort==2 ? options.length-1 : sort,index->{
             sort=index==options.length-1 ? 2 : index;
             showApps(result);
         });
-        LinearLayout list=card(sort==2?"DEVICE DRAIN WHILE IN FRONT":sort==1?"SCREEN-OFF SERVICES":"FOREGROUND TIME");
-        if(sort==1) list.addView(text("Time with a foreground service running while the screen was off. Other background work is invisible here.",13,false));
-        else if(sort==2) list.addView(text("Whole-phone discharge during matched screen-on intervals, including other apps’ background work. Only recent readings retained in memory are available.",13,false));
-        else list.addView(text(result.screenEvents?"Time with an app in front while the screen was interactive.":"This Android version does not provide screen state.",13,false));
+        String title=sort==2?"Phone drain during use":sort==1?"Screen-off services":"Foreground time";
+        String help=sort==2?"This is whole-phone drain while the app was in front. Other apps can contribute. Tap an app to see how much time matched recent readings in memory."
+                :sort==1?"Time with a foreground service running while the screen was off. Android hides other background work."
+                :result.screenEvents?"Time in front while the screen was interactive.":"This Android version does not report screen state.";
+        LinearLayout list=card(title,help);
         List<AppUsage.Row> rows=new ArrayList<>(result.rows);
         rows.removeIf(r->sort==2 ? r.coverage()==0 : value(r)<=0);
         rows.sort((a,b)->Double.compare(value(b),value(a)));
-        if(rows.isEmpty()) list.addView(text(sort==2?"No matching readings. Record while unplugged with one app open.":"No matching activity.",14,true));
+        if(rows.isEmpty()) list.addView(text(sort==2?"Record unplugged with one app open.":"No matching activity.",14,false));
         else appendRows(list,rows,0);
     }
 
@@ -222,7 +246,8 @@ public final class BatteryUsageActivity extends Activity {
             try { name=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(r.packageName,0)).toString(); }
             catch(android.content.pm.PackageManager.NameNotFoundException | RuntimeException hidden) { name=r.packageName; }
             LinearLayout line=line();
-            line.setPadding(0,dp(8),0,0);
+            line.setMinimumHeight(dp(48));
+            line.setBackground(MinimalStyle.ripple(this,null,6));
             TextView app=text(name,14,true);
             app.setMaxLines(2);
             app.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -231,24 +256,16 @@ public final class BatteryUsageActivity extends Activity {
             amount.setPadding(dp(8),0,0,0);
             line.addView(amount);
             list.addView(line);
-            if(sort==2) list.addView(text("Matched "+time(r.coverage())+" of "+time(r.foreground()),12,false));
             if(max>0) bar(list,value(r)/max,0);
             line.setOnClickListener(v->new MinimalStyle.Builder(this).setTitle(r.packageName)
                     .setMessage("Foreground   "+time(r.foreground())+"\nScreen-off service   "+observed(r.serviceWhileOff())
-                            +"\nDevice drain   "+format(r.observedMah(),"%.2f mAh","—")+"\nMatched time   "+observed(r.coverage()))
+                            +"\nPhone drain   "+format(r.observedMah(),"%.2f mAh","—")+"\nMatched time   "+observed(r.coverage()))
                     .setPositiveButton(android.R.string.ok,null).show());
         }
         if(end<rows.size()) list.addView(button("Show more",false,v->{list.removeView(v);appendRows(list,rows,end);}));
     }
 
     private static String observed(long ms) { return ms>0 ? time(ms) : "—"; }
-    static String time(long ms) {
-        if(ms<0)return "—";
-        if(ms==0)return "0 min";
-        if(ms<60000)return Math.max(1,ms/1000)+" s";
-        long min=ms/60000;
-        return min<60 ? min+" min" : String.format(Locale.getDefault(),"%d h %02d min",min/60,min%60);
-    }
     private static String eta(long min){return min<0 ? "—" : time(min*60000);}
     private static String format(double v,String pattern,String missing){
         return Double.isFinite(v)?String.format(Locale.getDefault(),pattern,v):missing;
@@ -315,13 +332,14 @@ public final class BatteryUsageActivity extends Activity {
     private int dp(int n){return MinimalStyle.dp(this,n);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
     private LinearLayout line(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER_VERTICAL);v.setBaselineAligned(false);return v;}
-    private LinearLayout card(String title){
+    private LinearLayout card(String title){return card(title,null);}
+    private LinearLayout card(String title,String help){
         LinearLayout box=column();
-        box.setPadding(dp(14),dp(10),dp(14),dp(12));
+        box.setPadding(dp(14),dp(4),dp(14),dp(12));
         box.setBackground(MinimalStyle.card(this));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=dp(10); body.addView(box,lp);
-        box.addView(text(title,12,true));
+        box.addView(MinimalStyle.heading(this,title,help));
         return box;
     }
     private TextView text(String s,int size,boolean strong){

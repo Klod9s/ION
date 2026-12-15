@@ -23,37 +23,37 @@ Both commands use the same output paths. Install the desired APK before switchin
 
 ## Standard monitoring
 
-- **Monitor** shows signed battery-side power, current, voltage, temperature, charge counter and calibration. Start monitoring to record with a visible notification. When a charging or discharging session spans at least 10 minutes and three percentage points in the expected direction, a rough time to full or empty appears under the level. Changes in load or charging speed affect this estimate.
-- **Sessions** contains history, comparisons, export, restore and a discharge summary. Optional Usage Access enables on-demand app reports.
-- **Health** estimates capacity from qualified charging sessions and a user-entered design capacity. It can take several sessions to build evidence.
+- **Monitor** leads with battery level, status and battery-side power. Positive readings appear without a leading plus. Negative values keep their minus sign on screen, in notifications and in reports. The graph shows the last minute of current. The tiles show voltage, temperature, charge counter and calibration. Start monitoring to record with a visible notification. When a charging or discharging session spans at least 10 minutes and three percentage points in the expected direction, a rough time to full or empty appears under the level. Changes in load or charging speed affect this estimate.
+- **Sessions** contains history, comparisons, export, restore and a discharge summary. Tap a session to see battery level, duration and activity. **Full report** opens the additional readings on demand. Optional Usage Access enables app reports.
+- **Health** estimates capacity from qualified charging sessions and a user-entered design capacity. Tap the **Design capacity** tile to set or edit the value. It can take several sessions to build evidence.
 - **Settings** contains theme, calibration, optional usage access and threshold alerts. Screen transitions now split elapsed time at an observed broadcast. Multiple or unobserved transitions remain unassigned. Mixed counter deltas are excluded. There is no timer during screen-off, reboot autostart or wake lock. Android can delay broadcasts and alerts.
 
 The database stays at version 3. There is no persistent per-sample charging curve. Device testing is still required for notification delivery, sensor accuracy, session continuity and overhead.
 
 ## Battery usage
 
-Open **Monitor → Battery usage** or **Sessions → ⋮ → Discharge summary**. While recording, the Monitor card shows the current session's screen-on, screen-off and deep-sleep minutes. The detail page uses a snapshot. Tap Refresh for new data.
+Open **Monitor → Battery usage** or **Sessions → ⋮ → Discharge summary**. While recording, the Monitor card shows the current session's screen-on, screen-off and deep-sleep minutes. The detail page uses a snapshot. Tap the refresh icon for new data. Info icons explain each section.
 
 - **Current / Latest** shows the ongoing discharge or the last saved discharge when charging or stopped. **24 hours** and **7 days** combine completed, stopped and live discharges that started within the selected period. A session crossing the start of a period is excluded because older records store totals, not a minute-by-minute history. Unrecorded time is excluded.
-- **Measured discharge** separates screen-on and screen-off time, charge in mAh, average current, estimated percentage used and counter coverage. Unassigned time stays separate. Deep sleep overlaps screen-off time. Stable screen-off discharges can use counter endpoints up to 12 hours apart. The stricter protections for sampled energy and health are unchanged.
-- **Estimated runtime** uses seven days of recorded discharges. Read each row as a separate scenario. The first column starts at the current level and the second assumes a full battery. Mixed use needs 30 minutes of usable level data and at least three percentage points lost. Screen-specific estimates need 15 minutes on or an hour off with at least half of the corresponding time covered, plus at least 0.5% of capacity observed. Estimates outside the supported range or without enough evidence show a dash.
+- **Time on battery** shows recorded screen-on and screen-off totals. **Drain by screen state** appears when charge-counter data is available and separates charge in mAh, average current, estimated percentage used and counter coverage. Unassigned time stays separate. Deep sleep overlaps screen-off time. Stable screen-off discharges can use counter endpoints up to 12 hours apart. The stricter protections for sampled energy and health are unchanged.
+- **Estimated runtime** uses seven days of recorded discharges. Read each row as a separate scenario. The first column starts at the current level and the second assumes a full battery. Mixed use needs 30 minutes of usable level data and at least three percentage points lost. Screen-specific estimates need 15 minutes on or an hour off with at least half of the corresponding time covered, plus at least 0.5% of capacity observed. Rows appear when at least one forecast is available. A dash marks a missing value.
 - Screen estimates use the median qualified charging capacity when available, then the design capacity entered in Health. The final fallback uses gauge endpoints from discharges lasting at least 30 minutes with 10 or more percentage points lost per session and at least 20 in total. This fallback never writes to Health.
 
 ### App activity
 
-With optional Usage Access, open **Phone activity · last 24 hours** for this phone's total screen time, even outside ION recordings. Open a session's **App activity** for its time window, or **Settings → App activity** for the last hour. Android can delay or omit events. The query includes up to one hour of earlier events to identify activities already running. Only time within the requested window counts. Session queries cover up to the last 24 hours and always use this phone's events, even for imported sessions. A 20,000-event cap protects the monitoring worker. Android 15 and newer filter the event types at the source when supported.
+With optional Usage Access, open **Apps · last 24 h** for this phone's total screen time, even outside ION recordings. Open a session's **App activity** for its time window, or **Settings → App activity** for the last hour. Android can delay or omit events. The query includes up to one hour of earlier events to identify activities already running. Only time within the requested window counts. Session queries cover up to the last 24 hours and always use this phone's events, even for imported sessions. A 20,000-event cap protects the monitoring worker. Android 15 and newer filter the event types at the source when supported.
 
 | View | What it measures |
 | --- | --- |
-| On time | Observed foreground activity. Split-screen apps may overlap. Android 8 reports foreground time without screen-state events. |
-| Off services | On Android 10 and later, time with a foreground service running while the screen was non-interactive, such as a music player. Overlapping services from one app count once. Other background tasks are not visible here. |
+| Screen on | Observed foreground activity. Split-screen apps may overlap. Android 8 reports foreground time without screen-state events. |
+| Screen off | On Android 10 and later, time with a foreground service running while the screen was non-interactive, such as a music player. Overlapping services from one app count once. Other background tasks are not visible here. |
 | Drain | Whole-phone discharge while one app was observed in front. Display power, radios and other background activity contribute. Tap a row to see the matched time. |
 
 Drain uses the existing charge counter. A memory-only ring holds up to 2,048 recent screen-on intervals of roughly 30 seconds or longer, without package names. Only entire measured intervals inside one app's foreground time qualify. Switching apps or sharing the screen can reduce coverage. Closing the process loses this buffer. Saved sessions keep their ordinary totals. No new permission, polling loop, database table or wake lock is needed.
 
 ### Quick device checks
 
-1. Record an unplugged session. Use one app for a few minutes, switch apps, then lock the phone while playing music. Unlock, wait for updated Android events and compare the session totals with the app rows. Confirm the music service can appear under Off services on supported devices.
+1. Record an unplugged session. Use one app for a few minutes, switch apps, then lock the phone while playing music. Unlock, wait for updated Android events and compare the session totals with the app rows. Confirm the music service can appear under **Screen off** on supported devices.
 2. Compare the phone's last 24 hours with the recorded 24-hour discharge summary. The former includes charging and time when ION was stopped. Revoke Usage Access and verify the regular monitor still works.
 3. Check a long idle interval, a quick lock/unlock, split screen, missing counter support and process restart. Confirm unavailable estimates remain blank and the saved discharge survives. Verify both light and dark themes with large text.
 4. For power comparisons, match the battery range, brightness, radios, refresh rate and workload. Test each monitor separately, including a baseline without monitoring. Check long screen-off runs as well as interactive use.

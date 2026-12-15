@@ -17,6 +17,21 @@ public final class SessionProjectionTest {
         assertEquals(-1, SessionProjection.minutes("Discharging", 100, 97, 86400000));
     }
 
+    @Test public void reportsOnlyProjectActiveChargeOrDischarge() {
+        SessionEntry charging=entry("Charging","Recording",55);
+        assertTrue(charging.directional());
+        assertEquals(90,charging.projectedMinutes());
+        assertEquals(90,entry("Discharging","Recording",45).projectedMinutes());
+        assertEquals(-1,entry("Charging","Completed",55).projectedMinutes());
+        assertEquals(-1,entry("Discharging","Interrupted",45).projectedMinutes());
+        assertFalse(entry("Full","Recording",100).directional());
+    }
+
+    private static SessionEntry entry(String mode,String state,double end) {
+        SessionSummary summary=new SessionSummary(1,mode,state,0,600000,0,0,0,"test");
+        return new SessionEntry(summary,"",50,end,0,0,0,0,0,0,0,0,0,0,0,Double.NaN);
+    }
+
     private static BatterySnapshot sample(long time, long q) {
         return new BatterySnapshot(time,-500000,q,50,-500,4,30,"Discharging","test","µA");
     }

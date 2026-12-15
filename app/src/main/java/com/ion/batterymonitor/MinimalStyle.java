@@ -13,6 +13,8 @@ import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.EditText;
 import android.widget.TextView;
 
@@ -59,6 +61,34 @@ final class MinimalStyle {
     static Drawable card(Context c){Palette p=palette(c);return solid(c,p.surface,p.line,6);}
     static Drawable ripple(Context c,Drawable body,int radius){
         return new RippleDrawable(ColorStateList.valueOf(palette(c).ripple),body,solid(c,Color.WHITE,0,radius));
+    }
+    static ImageButton icon(Context c,int drawable,String description,View.OnClickListener click) {
+        ImageButton b=new ImageButton(c);
+        b.setImageResource(drawable);
+        b.setColorFilter(palette(c).muted);
+        b.setBackground(ripple(c,null,24));
+        b.setContentDescription(description);
+        b.setTooltipText(description);
+        b.setPadding(dp(c,13),dp(c,13),dp(c,13),dp(c,13));
+        b.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        b.setOnClickListener(click);
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(c,48),dp(c,48)));
+        return b;
+    }
+    static LinearLayout heading(Context c,String title,String help) {
+        LinearLayout row=new LinearLayout(c);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView label=new TextView(c);
+        label.setText(title);
+        label.setTextColor(palette(c).fg);
+        label.setTextSize(15);
+        label.setTypeface(null,Typeface.BOLD);
+        row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        if(help!=null) {
+            row.addView(icon(c,R.drawable.ic_setting_info,title+" information",v->
+                    new Builder(c).setTitle(title).setMessage(help).setPositiveButton(android.R.string.ok,null).show()));
+        } else label.setPadding(0,dp(c,4),0,dp(c,6));
+        return row;
     }
     static void button(Button b,boolean primary,boolean danger){
         Context c=b.getContext();Palette p=palette(c);int fill=primary?(danger?p.danger:p.accent):p.surface;

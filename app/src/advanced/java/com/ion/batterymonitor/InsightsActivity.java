@@ -71,8 +71,9 @@ public final class InsightsActivity extends Activity {
         title.setPadding(dp(12), 0, 0, 0);
         header.addView(title);
         page.addView(header);
-        controls = card(page, "ACCESS");
-        status = text("Read-only snapshots. Your regular monitoring continues independently.", 13, false);
+        controls = card(page, "Read-only access", "ION requests access when you pair or take a snapshot. Regular monitoring runs separately.");
+        status = text("", 13, false);
+        status.setVisibility(View.GONE);
         page.addView(status);
         results = column();
         page.addView(results);
@@ -84,7 +85,7 @@ public final class InsightsActivity extends Activity {
 
     private void showControls() {
         while (controls.getChildCount() > 1) controls.removeViewAt(1);
-        controls.addView(button("Source  ·  " + source.label + "  ▾", false, v ->
+        controls.addView(button(source.label + "  ▾", false, v ->
                 new MinimalStyle.Builder(this).setTitle("Read using")
                         .setSingleChoiceItems(new String[]{"Shizuku","Wireless ADB","Root"},source.ordinal(),(d,i)->{
                             d.dismiss();
@@ -92,7 +93,7 @@ public final class InsightsActivity extends Activity {
                             source = Source.values()[i];
                             baseline = null;
                             results.removeAllViews();
-                            message("Access is requested only when you start a read or pair.");
+                            message("");
                             showControls();
                         }).setNegativeButton(android.R.string.cancel,null).show()));
         if (source == Source.WIRELESS) {
@@ -111,8 +112,8 @@ public final class InsightsActivity extends Activity {
             controls.addView(port);
         } else {
             controls.addView(text(source == Source.ROOT
-                    ? "Approve the superuser prompt to read battery stats, gauge data and available kernel wakeup counts."
-                    : "Start Shizuku and allow ION to read system battery stats and available gauge data.", 14, false));
+                    ? "Allow root to read battery stats and kernel wakeups."
+                    : "Start Shizuku and allow ION to read battery stats.", 14, false));
         }
         controls.addView(button("Read snapshot",true,v->snapshot()));
         if (source == Source.WIRELESS) {
@@ -232,19 +233,17 @@ public final class InsightsActivity extends Activity {
 
     private void render(BatteryReport r, String time) {
         results.removeAllViews();
-        LinearLayout summary = card(results, "ANDROID BATTERY STATS");
+        LinearLayout summary = card(results, "Android battery estimates", "Android tracks its own time period independently of ION sessions. App and component totals overlap.");
         if (Double.isFinite(r.totalMah)) summary.addView(text(format(r.totalMah,"%.1f mAh"),32,true));
-        summary.addView(text("Estimates for Android’s battery statistics window. App and component totals overlap. This window is independent of ION sessions.",13,false));
         if (r.since > 0) row(summary,"Since",DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(r.since)));
         if (Double.isFinite(r.batteryMs)) row(summary,"On battery",minutes(r.batteryMs));
         if (Double.isFinite(r.offMs)) row(summary,"Screen off",minutes(r.offMs));
         if (Double.isFinite(r.offAwakeMs)) row(summary,"Awake with screen off",minutes(r.offAwakeMs));
         if (baseline != null) {
             if (r.comparable(baseline)) {
-                LinearLayout change = card(results, "SINCE " + baselineTime);
+                LinearLayout change = card(results, "Since " + baselineTime, "Only apps present in both snapshots with a positive change are shown.");
                 row(change,"Estimated change",format(r.totalMah-baseline.totalMah,"%.2f mAh"));
                 ranked(change,r,r.changes(baseline),true,false);
-                change.addView(text("Only UIDs present in both snapshots with a positive change are shown.",12,false));
             } else {
                 summary.addView(text("Comparison unavailable. The window changed, totals fell or no battery time elapsed.",13,false));
             }
@@ -260,14 +259,15 @@ public final class InsightsActivity extends Activity {
                 render(r,time);
             }));
         }
-        LinearLayout apps = card(results,"ESTIMATED APP DRAIN");
+        LinearLayout apps = card(results,"Estimated app drain");
         ranked(apps,r,r.apps,true,false);
-        if (!r.components.isEmpty()) ranked(card(results,"DEVICE COMPONENTS"),r,r.components,false,false);
+        if (!r.components.isEmpty()) ranked(card(results,"Device components"),r,r.components,false,false);
         for (String supply:new String[]{"battery","bms","usb"}) {
             LinearLayout sensor = null;
             for (Map.Entry<String,Double> reading:r.sensors.entrySet()) {
                 if (!reading.getKey().startsWith(supply+".")) continue;
-                if (sensor == null) sensor = card(results,supply.toUpperCase(Locale.ROOT)+" · DRIVER READINGS");
+                if (sensor == null) sensor = card(results,supply.toUpperCase(Locale.ROOT)+" readings",
+                        "Driver units and polarity vary. USB limits describe driver settings. These readings never change calibration or charging.");
                 String name = reading.getKey().substring(supply.length()+1);
                 String unit = name.startsWith("voltage") ? "%.3f V" : name.contains("current") ? "%.1f mA"
                         : name.equals("temp") ? "%.1f °C" : name.equals("cycle_count") ? "%.0f" : "%.0f mAh";
@@ -279,17 +279,15 @@ public final class InsightsActivity extends Activity {
                 row(sensor,"Full / design",format(100*full/design,"%.1f%%"));
         }
         if (r.root) {
-            LinearLayout wakes = card(results,"KERNEL WAKEUP COUNTS");
+            LinearLayout wakes = card(results,"Kernel wakeups","These counts may span the entire boot. They do not measure battery drain.");
             ranked(wakes,r,r.wakes,false,true);
-            wakes.addView(text("Available kernel counters may span this boot. They do not measure battery drain.",12,false));
         }
-        results.addView(text("Missing fields are omitted. Driver units and polarity can vary. USB limits describe the driver configuration. These readings never change ION calibration or charging.",13,false));
     }
 
     private void renderBaseline(BatteryReport r, String time) {
         results.removeAllViews();
-        LinearLayout saved = card(results,"BASELINE · " + time);
-        saved.addView(text("Switch to another app and use your phone on battery. Return here and read again. Closing or rotating this page clears the baseline.",14,false));
+        LinearLayout saved = card(results,"Baseline · " + time);
+        saved.addView(text("Use your phone unplugged, then read again. Closing or rotating clears the baseline.",14,false));
         saved.addView(button("Clear baseline",false,v->{ baseline = null; render(r,time); }));
     }
 
@@ -299,9 +297,9 @@ public final class InsightsActivity extends Activity {
             row(box,uid ? report.label(key) : key,format(values.get(key),counts ? "%.0f" : "%.2f mAh"));
     }
 
-    private String minutes(double ms) { return format(ms/60000,"%.1f min"); }
+    private String minutes(double ms) { return ReadingFormat.time(ms); }
     private String format(double n,String pattern) { return String.format(Locale.getDefault(),pattern,n); }
-    private void message(String value) { status.setText(value); }
+    private void message(String value) { status.setText(value); status.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE); }
     private int dp(int value) { return MinimalStyle.dp(this,value); }
     private LinearLayout column() {
         LinearLayout box = new LinearLayout(this);
@@ -327,11 +325,12 @@ public final class InsightsActivity extends Activity {
         button.setLayoutParams(params);
         return button;
     }
-    private LinearLayout card(LinearLayout parent,String title) {
+    private LinearLayout card(LinearLayout parent,String title) { return card(parent,title,null); }
+    private LinearLayout card(LinearLayout parent,String title,String help) {
         LinearLayout box = column();
         box.setBackground(MinimalStyle.card(this));
         box.setPadding(dp(14),dp(10),dp(14),dp(12));
-        box.addView(text(title,12,true));
+        box.addView(MinimalStyle.heading(this,title,help));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
         params.topMargin = dp(8);
         parent.addView(box,params);

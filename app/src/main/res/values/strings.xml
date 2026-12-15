@@ -7,17 +7,17 @@
     <string name="sensor_unavailable">Unavailable</string>
     <string name="charge_counter_value">%1$d µAh</string>
     <string name="battery_diagnostics">Raw current: %1$s\nCharge counter: %2$s\n%3$s\nNegative = discharging; positive = charging.</string>
-    <string name="usage_idle">Read app time and recent device drain on request. No app history is saved.</string>
+    <string name="usage_idle">App history stays in memory.</string>
     <string name="usage_settings">Usage Access settings</string>
     <string name="usage_grant">Grant Usage Access</string>
-    <string name="usage_refresh">Read last hour</string>
+    <string name="usage_refresh">View last hour</string>
     <string name="usage_unavailable">Usage Access settings unavailable.</string>
     <string name="analysis_loading">Loading…</string>
     <string name="design_capacity">Design capacity</string>
     <string name="design_capacity_hint">Capacity in mAh</string>
     <string name="design_capacity_message">Enter the manufacturer’s rated capacity in mAh. Leave blank to clear it.</string>
     <string name="design_capacity_invalid">Enter 500–30,000 mAh or leave blank.</string>
-    <string name="refresh_health">Refresh health</string>
+    <string name="refresh_health">Refresh</string>
     <string name="cycle_count">Reported charge cycles: %1$d</string>
     <string name="cycle_unavailable">Hardware cycle count unavailable.</string>
     <string name="alert_high">Charge target reached.</string>
@@ -48,12 +48,15 @@
     <string name="monitoring_notification">Battery session monitoring</string>
     <string name="monitoring_stop">Stop</string>
     <string name="monitoring_status">%1$s · %2$s · %3$s</string>
-    <string name="session_shown_count">%1$d SAVED SHOWN</string>
+    <string name="session_shown_count">Saved  %1$d</string>
+    <string name="app_activity">App activity</string>
+    <string name="time_to_full">~%1$s until full</string>
+    <string name="time_left">~%1$s left</string>
     <string name="health_unavailable">Capacity history unavailable.</string>
-    <string name="health_need_charge">Record a charge of at least 20 percentage points over 10 minutes with a consistent charge counter.</string>
-    <string name="health_need_design">%1$s · Set rated design capacity to estimate retention.</string>
-    <string name="analysis_show_report">Show full report</string>
-    <string name="analysis_hide_report">Hide full report</string>
+    <string name="health_need_charge">Record a charge of 20% or more to start.</string>
+    <string name="health_need_design">%1$s · Set design capacity to see health.</string>
+    <string name="analysis_show_report">Full report</string>
+    <string name="analysis_hide_report">Hide report</string>
     <string name="analysis_back_glyph" translatable="false">‹</string>
     <string name="theme_title">Appearance</string>
     <string name="theme_system">Follow system</string>

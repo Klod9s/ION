@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 import com.ion.batterymonitor.telemetry.BatteryReader;
+import com.ion.batterymonitor.ReadingFormat;
 import com.ion.batterymonitor.telemetry.BatterySnapshot;
 import com.ion.batterymonitor.telemetry.CurrentCalibration;
 import java.util.List;
@@ -249,7 +250,7 @@ public final class MonitoringEngine {
         if(lastNotice>=0&&s.elapsedMs-lastNotice<30000)return;
         lastNotice=s.elapsedMs;
         String level=Double.isFinite(s.percent)?String.format(java.util.Locale.getDefault(),"%.0f%%",s.percent):"—";
-        String powerText=Double.isFinite(s.watts)?String.format(java.util.Locale.getDefault(),"%+.2f W",s.watts):"—";
+        String powerText=ReadingFormat.power(s.watts);
         String message=context.getString(com.ion.batterymonitor.R.string.monitoring_status,level,s.status,powerText);
         long generation=activeGeneration;
         main.post(()->{

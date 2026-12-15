@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
     private LinearLayout capacityHistory,pinBanner;
     private String pinnedUid;
     private List<SessionEntry> displayedSessions=java.util.Collections.emptyList();
-    private Button usageButton;
+    private Button usageButton,access;
     private int healthGeneration, designMah;
     private LiveGraph currentGraph;
     private final ScrollView[] pages=new ScrollView[4];
@@ -113,12 +113,26 @@ public final class MainActivity extends Activity {
         root.addView(nav);
         setContentView(root);MinimalStyle.systemBars(this);if(Build.VERSION.SDK_INT>=30)root.requestApplyInsets();
         content=body(0);
-        LinearLayout hero=panel("Battery-side power");
-        watts=text("—",52,accent);watts.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));hero.addView(watts);
-        LinearLayout summary=new LinearLayout(this);summary.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        percent=text("—",23,fg);percent.setTypeface(null,Typeface.BOLD);summary.addView(percent,new LinearLayout.LayoutParams(0,-2,1));
-        state=text("Reading…",14,muted);summary.addView(state);hero.addView(summary);
-        projection=text("",13,muted);
+        LinearLayout hero=panel(null);
+        LinearLayout summary=new LinearLayout(this);
+        summary.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        summary.setBaselineAligned(false);
+        android.content.res.Configuration config=getResources().getConfiguration();
+        boolean narrow=config.screenWidthDp/config.fontScale<325;
+        percent=text("—",narrow?36:48,accent);
+        percent.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        summary.addView(percent,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout flow=new LinearLayout(this);
+        flow.setOrientation(LinearLayout.VERTICAL);
+        flow.setGravity(android.view.Gravity.END);
+        state=text("Reading…",14,muted);
+        watts=text("—",narrow?19:24,fg);
+        watts.setTypeface(null,Typeface.BOLD);
+        flow.addView(state);
+        flow.addView(watts);
+        summary.addView(flow,new LinearLayout.LayoutParams(0,-2,1));
+        hero.addView(summary);
+        projection=text("",14,muted);
         projection.setVisibility(View.GONE);
         hero.addView(projection);
         recordButton=button("Start monitoring");MinimalStyle.button(recordButton,true,false);hero.addView(recordButton);recordButton.setOnClickListener(v->toggleRecording());
@@ -141,20 +155,19 @@ public final class MainActivity extends Activity {
         sleepTime=timeCell("Deep sleep");
         usage.addView(screenRow);
         screenRow.setVisibility(View.GONE);
-        LinearLayout chart=panel("Current · last 60 seconds");
+        LinearLayout chart=panel("Current · 60 s");
         current=text("—",28,fg);chart.addView(current);
         currentGraph=new LiveGraph(this,muted,accent);currentGraph.metric(0);
-        chart.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(108)));
+        chart.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(92)));
         LinearLayout electrical=metricRow();
-        voltage=metricTile(electrical,R.drawable.ic_metric_battery,"VOLTAGE",false);
-        temp=metricTile(electrical,R.drawable.ic_metric_temp,"TEMPERATURE",true);
+        voltage=metricTile(electrical,R.drawable.ic_metric_battery,"Voltage",false);
+        temp=metricTile(electrical,R.drawable.ic_metric_temp,"Temperature",true);
         LinearLayout battery=metricRow();
-        counterValue=metricTile(battery,R.drawable.ic_action_capacity,"CHARGE COUNTER",false);
-        calibrationValue=metricTile(battery,R.drawable.ic_action_tune,"CALIBRATION",true);
+        counterValue=metricTile(battery,R.drawable.ic_action_capacity,"Charge counter",false);
+        calibrationValue=metricTile(battery,R.drawable.ic_action_tune,"Calibration",true);
         LinearLayout calibrationCard=(LinearLayout)calibrationValue.getParent();
         calibrationDetail=text("—",12,muted);
         calibrationCard.addView(calibrationDetail);
-        calibrationCard.setOnClickListener(v->showTab(3,true));
         calibrationCard.setFocusable(true);
         content=body(3);
         LinearLayout appearance=panel("Appearance");
@@ -169,41 +182,46 @@ public final class MainActivity extends Activity {
                     getSharedPreferences(MinimalStyle.PREF,MODE_PRIVATE).edit().putInt(MinimalStyle.KEY,i).apply();
                     recreate();
                 }).setNegativeButton(android.R.string.cancel,null).show());
-        LinearLayout diag=settingsGroup("Calibration",R.drawable.ic_action_tune,"Current units and polarity are inferred from supported battery readings. Override only when the device reports an incorrect unit.");diagnostics=text("Waiting for readings…",13,muted);diag.addView(diagnostics);
+        LinearLayout diag=settingsGroup("Calibration",R.drawable.ic_action_tune,
+                "ION infers current units and polarity from battery readings. Override only if the device reports an incorrect unit.",calibrationCard);
+        diagnostics=text("Waiting for readings…",13,muted);
+        diag.addView(diagnostics);
         unitButton=button("");styleSettingRow(unitButton,R.drawable.ic_action_tune,false);diag.addView(unitButton);updateUnitLabel();
         unitButton.setOnClickListener(v->{
             CurrentCalibration.Unit[] units=CurrentCalibration.Unit.values();
             new MinimalStyle.Builder(this).setTitle("Current unit").setSingleChoiceItems(new String[]{"Automatic","Microamps (µA)","Milliamps (mA)"},selected.ordinal(),(d,i)->{selected=units[i];engine.setUnit(selected);updateUnitLabel();d.dismiss();}).setNegativeButton("Cancel",null).show();
         });
         Button reset=button("Reset calibration");styleSettingRow(reset,R.drawable.ic_action_refresh,true);diag.addView(reset);reset.setOnClickListener(v->new MinimalStyle.Builder(this).destructive().setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset",(d,w)->{selected=CurrentCalibration.Unit.AUTO;engine.resetCalibration();updateUnitLabel();}).setNegativeButton("Cancel",null).show());
-        LinearLayout apps=settingsGroup("App activity",R.drawable.nav_monitor,"Usage Access lets ION match app events with recent device drain on request. No package history is saved.");
+        LinearLayout apps=settingsGroup(getString(R.string.app_activity),R.drawable.nav_monitor,"Usage Access lets ION match app events with recent device drain on request. No package history is saved.");
         usageText=text(getString(R.string.usage_idle),13,muted);apps.addView(usageText);
         usageButton=button(getString(R.string.usage_settings));styleSettingRow(usageButton,R.drawable.nav_monitor,false);apps.addView(usageButton);
         usageButton.setOnClickListener(v->readUsage());
-        Button access=button(getString(R.string.usage_settings));styleSettingRow(access,R.drawable.nav_settings,false);apps.addView(access);
+        access=button(getString(R.string.usage_settings));styleSettingRow(access,R.drawable.nav_settings,false);apps.addView(access);
         access.setOnClickListener(v->openUsageSettings());
         content=body(2);
-        LinearLayout health=panel("Estimated capacity retention");
+        LinearLayout health=panel(null);
+        LinearLayout healthHeading=MinimalStyle.heading(this,"Battery health",
+                "ION estimates capacity from the charge counter. A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nHealth compares the median of up to 20 qualifying charges with your design capacity. It is an estimate of remaining capacity.");
+        healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_action_refresh,getString(R.string.refresh_health),v->refreshHealth()));
+        health.addView(healthHeading);
         retentionValue=text("—",52,accent);retentionValue.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));health.addView(retentionValue);
         healthText=text(getString(R.string.analysis_loading),13,muted);health.addView(healthText);
+        rangeValue=text("",13,muted);
+        rangeValue.setVisibility(View.GONE);
+        health.addView(rangeValue);
         designMah=getSharedPreferences("ui",MODE_PRIVATE).getInt("design_mah",0);
         LinearLayout capacityRow=metricRow();
-        capacityEstimate=metricTile(capacityRow,R.drawable.ic_action_capacity,"ESTIMATED CAPACITY",false);
-        designValue=metricTile(capacityRow,R.drawable.ic_metric_battery,"DESIGN CAPACITY",true);
-        View designCard=(View)designValue.getParent();designCard.setOnClickListener(v->editDesignCapacity());designCard.setFocusable(true);
+        capacityEstimate=metricTile(capacityRow,R.drawable.ic_action_capacity,"Estimated capacity",false);
+        designValue=metricTile(capacityRow,R.drawable.ic_metric_battery,"Design capacity",true);
+        View designCard=(View)designValue.getParent();
+        designCard.setOnClickListener(v->editDesignCapacity());
+        designCard.setFocusable(true);
+        designCard.setBackground(MinimalStyle.ripple(this,MinimalStyle.card(this),6));
+        designCard.setTooltipText("Edit design capacity");
         LinearLayout confidenceRow=metricRow();
-        cycleText=metricTile(confidenceRow,R.drawable.ic_action_refresh,"REPORTED CYCLES",false);
-        confidenceValue=metricTile(confidenceRow,R.drawable.nav_health,"QUALIFIED SESSIONS",true);
-        LinearLayout evidence=panel("Estimate quality");
-        rangeValue=text("—",16,fg);evidence.addView(rangeValue);
-        TextView explanation=text("Gauge-based estimate, not a direct measurement of battery degradation.",12,muted);evidence.addView(explanation);
-        LinearLayout actionsHealth=new LinearLayout(this);
-        Button design=button(getString(R.string.design_capacity));Button refreshHealth=button(getString(R.string.refresh_health));
-        actionsHealth.addView(design,new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout.LayoutParams hr=new LinearLayout.LayoutParams(0,-2,1);hr.setMarginStart(dp(8));actionsHealth.addView(refreshHealth,hr);
-        evidence.addView(actionsHealth);
-        design.setOnClickListener(v->editDesignCapacity());refreshHealth.setOnClickListener(v->refreshHealth());
-        capacityHistory=panel("Recent qualified charging sessions");
+        cycleText=metricTile(confidenceRow,R.drawable.ic_action_refresh,"Charge cycles",false);
+        confidenceValue=metricTile(confidenceRow,R.drawable.nav_health,"Charges used",true);
+        capacityHistory=panel("Recent charges");
         content=body(3);
         LinearLayout alertPanel=settingsGroup(getString(R.string.alerts_title),R.drawable.ic_action_bell,"Alerts operate while monitoring is enabled. They do not control charging or wake the device.");
         Button alertsButton=button(getString(R.string.alerts_title));styleSettingRow(alertsButton,R.drawable.ic_action_bell,false);alertPanel.addView(alertsButton);
@@ -220,7 +238,7 @@ public final class MainActivity extends Activity {
         about.addView(text(BuildConfig.ADVANCED?"ION · Optional diagnostics":"ION · Standard mode",14,fg));
         content=body(1);
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView heading=text("SESSIONS",13,fg);heading.setTypeface(null,Typeface.BOLD);heading.setLetterSpacing(.06f);
+        TextView heading=text("Recent",16,fg);heading.setTypeface(null,Typeface.BOLD);
         toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         sessionCount=text("—",10,muted);sessionCount.setTypeface(null,Typeface.BOLD);
         sessionCount.setPadding(dp(10),dp(7),dp(10),dp(7));
@@ -362,11 +380,10 @@ public final class MainActivity extends Activity {
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(14),dp(14));ip.setMarginEnd(dp(6));
         header.addView(icon,ip);
-        TextView labelView=text(label,10,muted);labelView.setTypeface(null,Typeface.BOLD);
-        labelView.setLetterSpacing(.02f);
+        TextView labelView=text(label,12,muted);
         header.addView(labelView,new LinearLayout.LayoutParams(0,-2,1));
         tile.addView(header);
-        TextView value=text("—",24,fg);value.setTypeface(null,Typeface.BOLD);
+        TextView value=text("—",21,fg);value.setTypeface(null,Typeface.BOLD);
         value.setPadding(0,dp(4),0,0);
         // Wrap on narrow screens / large accessibility fonts rather than truncate a reading.
         tile.addView(value,new LinearLayout.LayoutParams(-1,-2));
@@ -483,7 +500,9 @@ public final class MainActivity extends Activity {
         });});dialog.show();
     }
     private void refreshUsageAccess() {
-        usageButton.setText(UsageHistory.allowed(this)?R.string.usage_refresh:R.string.usage_grant);
+        boolean granted=UsageHistory.allowed(this);
+        usageButton.setText(granted?R.string.usage_refresh:R.string.usage_grant);
+        access.setVisibility(granted?View.VISIBLE:View.GONE);
     }
     private void openUsageSettings() {
         try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
@@ -517,18 +536,22 @@ public final class MainActivity extends Activity {
     }
     private void refreshHealth(){
         int generation=++healthGeneration;
-        designValue.setText(designMah>0?fmt(designMah,"%.0f mAh"):"—");
+        designValue.setText(designMah>0?fmt(designMah,"%.0f mAh"):"Set capacity");
         engine.health(designMah,result->{if(active&&generation==healthGeneration)renderHealth(result);});
     }
     private void renderHealth(HealthReport report){
         retentionValue.setText(report==null?"—":fmt(report.retention,"%.1f%%"));
         capacityEstimate.setText(report==null?"—":fmt(report.median,"%.0f mAh"));
         confidenceValue.setText(report==null?"—":fmt(report.count,"%.0f"));
-        rangeValue.setText(report==null||report.count==0?"—":String.format(Locale.getDefault(),"%.0f–%.0f mAh",report.min,report.max));
+        boolean showRange=report!=null&&report.count>1;
+        rangeValue.setVisibility(showRange?View.VISIBLE:View.GONE);
+        if(showRange)rangeValue.setText(String.format(Locale.getDefault(),"Range  %.0f–%.0f mAh",report.min,report.max));
         healthText.setText(report==null?getString(R.string.health_unavailable):report.count==0?
                 getString(R.string.health_need_charge):report.designMah<=0?getString(R.string.health_need_design,report.confidence):report.confidence);
         while(capacityHistory.getChildCount()>1)capacityHistory.removeViewAt(capacityHistory.getChildCount()-1);
-        if(report==null||report.count==0){capacityHistory.addView(text("No qualified estimates yet.",13,muted));return;}
+        boolean hasEstimates=report!=null&&report.count>0;
+        capacityHistory.setVisibility(hasEstimates?View.VISIBLE:View.GONE);
+        if(!hasEstimates)return;
         for(int i=0;i<report.count;i++){
             LinearLayout row=new LinearLayout(this);row.setPadding(0,dp(8),0,dp(8));
             row.addView(text(i==0?"Latest":String.format(Locale.getDefault(),"Previous %d",i),13,muted),new LinearLayout.LayoutParams(0,-2,1));
@@ -536,6 +559,9 @@ public final class MainActivity extends Activity {
         }
     }
     private LinearLayout settingsGroup(String title,int icon,String info){
+        return settingsGroup(title,icon,info,null);
+    }
+    private LinearLayout settingsGroup(String title,int icon,String info,View shortcut){
         LinearLayout outer=new LinearLayout(this);outer.setOrientation(LinearLayout.VERTICAL);
         outer.setBackground(MinimalStyle.card(this));outer.setPadding(dp(14),dp(8),dp(14),dp(8));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);content.addView(outer,lp);
@@ -548,8 +574,18 @@ public final class MainActivity extends Activity {
         android.widget.ImageButton toggle=sessionIcon(R.drawable.ic_setting_chevron,"Expand or collapse "+title,v->{});head.addView(toggle,new LinearLayout.LayoutParams(dp(44),dp(44)));
         outer.addView(head);
         LinearLayout group=new LinearLayout(this);group.setOrientation(LinearLayout.VERTICAL);outer.addView(group);group.setVisibility(View.GONE);
-        toggle.setOnClickListener(v->{boolean open=group.getVisibility()!=View.VISIBLE;group.setVisibility(open?View.VISIBLE:View.GONE);toggle.setRotation(open?180f:0f);toggle.setSelected(open);});
-        if("Calibration".equals(title))toggle.performClick();
+        toggle.setOnClickListener(v->{
+            boolean open=group.getVisibility()!=View.VISIBLE;
+            group.setVisibility(open?View.VISIBLE:View.GONE);
+            toggle.setRotation(open?180f:0f);
+            toggle.setSelected(open);
+            if(open&&diagnostics.getParent()==group&&lastSnapshot!=null)renderValues(lastSnapshot,false);
+        });
+        if(shortcut!=null)shortcut.setOnClickListener(v->{
+            showTab(3,true);
+            if(group.getVisibility()!=View.VISIBLE)toggle.performClick();
+            pages[3].post(()->pages[3].scrollTo(0,outer.getTop()));
+        });
         label.setOnClickListener(v->toggle.performClick());return group;
     }
     private void styleSettingRow(Button button,int icon,boolean destructive){
@@ -572,7 +608,7 @@ public final class MainActivity extends Activity {
             history.removeAllViews();pinBanner.setVisibility(pinnedUid!=null?View.VISIBLE:View.GONE);
             if(rows.isEmpty()){
                 sessionCount.setText(getString(R.string.session_shown_count,0));
-                TextView empty=text("No saved sessions yet.\nStart monitoring on the Monitor tab.",13,muted);
+                TextView empty=text("Start monitoring to see sessions here.",14,muted);
                 empty.setPadding(dp(16),dp(18),dp(16),dp(18));
                 empty.setBackground(MinimalStyle.card(this));
                 history.addView(empty,new LinearLayout.LayoutParams(-1,-2));return;
@@ -602,13 +638,17 @@ public final class MainActivity extends Activity {
             card.setPadding(dp(14),dp(8),dp(10),dp(12));
         }else title.addView(sessionIcon(R.drawable.ic_session_more,"Session options",v->cardMenu(v,entry)),new LinearLayout.LayoutParams(dp(44),dp(44)));
         card.addView(title);
-        TextView mode=text(summary.mode+" · "+summary.state,12,"Recording".equals(summary.state)?accent:muted);
-        mode.setTypeface(null,Typeface.BOLD);card.addView(mode);
-        TextView stats=text(entry.levels+String.format(Locale.getDefault(),"  ·  %.1f min",summary.duration/60000.0),13,fg);
-        stats.setPadding(0,dp(5),0,0);card.addView(stats);
-        String measured=summary.covered>0?String.format(Locale.getDefault(),"%.1f mAh  ·  %.2f W avg  ·  %.0f%% coverage",
-                summary.mah,summary.wh*3600000.0/summary.covered,summary.duration>0?100.0*summary.covered/summary.duration:0):"Sampled energy unavailable";
-        TextView detail=text(measured,11,muted);detail.setPadding(0,dp(5),0,0);card.addView(detail);
+        LinearLayout stats=new LinearLayout(this);
+        stats.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView levels=text(entry.levels,19,fg);
+        levels.setTypeface(null,Typeface.BOLD);
+        stats.addView(levels,new LinearLayout.LayoutParams(0,-2,1));
+        stats.addView(text(ReadingFormat.time(summary.duration),15,fg));
+        card.addView(stats);
+        String status="Completed".equals(summary.state)?summary.mode:summary.mode+" · "+summary.state;
+        TextView mode=text(status,13,"Recording".equals(summary.state)?accent:muted);
+        mode.setPadding(0,dp(4),0,0);
+        card.addView(mode);
         card.setOnClickListener(v->sessionDetails(entry));card.setFocusable(true);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
         history.addView(card,lp);
@@ -624,9 +664,15 @@ public final class MainActivity extends Activity {
     private LinearLayout panel(String label){
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(14),dp(14),dp(14));
         l.setBackground(MinimalStyle.card(this));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);content.addView(l,lp);TextView heading=text(label,14,muted);heading.setTypeface(null,Typeface.BOLD);l.addView(heading);return l;
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);content.addView(l,lp);
+        if(label!=null){
+            TextView heading=text(label,14,muted);
+            heading.setTypeface(null,Typeface.BOLD);
+            l.addView(heading);
+        }
+        return l;
     }
-    private static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.US,f,v):"Unavailable";}
+    private static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.getDefault(),f,v):"—";}
     private void render(BatterySnapshot s){lastSnapshot=s;renderValues(s,true);}
     private static void changedText(TextView view,String value){
         if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);
@@ -657,7 +703,7 @@ public final class MainActivity extends Activity {
         if(old==null||!old.calibration.equals(s.calibration)){
             int separator=s.calibration.indexOf(" · ");
             changedText(calibrationValue,separator<0?s.calibration:s.calibration.substring(0,separator));
-            changedText(calibrationDetail,separator<0?"":s.calibration.substring(separator+3));
+            changedText(calibrationDetail,separator<0?"":s.calibration.substring(separator+3).replace("Android default (unverified)","Unverified"));
         }
         if(old==null||!same(old.percent,s.percent))changedText(percent,fmt(s.percent,"%.0f%%"));
         if(old==null||!old.status.equals(s.status))changedText(state,s.status);
@@ -667,22 +713,22 @@ public final class MainActivity extends Activity {
             shownTimes=times;
             screenRow.setVisibility(times==null ? View.GONE : View.VISIBLE);
             if(times!=null){
-                changedText(onTime,BatteryUsageActivity.time(times.on*60000));
-                changedText(offTime,BatteryUsageActivity.time(times.off*60000));
-                changedText(sleepTime,BatteryUsageActivity.time(times.sleep*60000));
+                changedText(onTime,ReadingFormat.time(times.on*60000));
+                changedText(offTime,ReadingFormat.time(times.off*60000));
+                changedText(sleepTime,ReadingFormat.time(times.sleep*60000));
             }
         }
         long eta=engine.projectedMinutes();
         if(old==null||eta!=shownEta||!old.status.equals(s.status)){
             shownEta=eta;
             projection.setVisibility(eta>0?View.VISIBLE:View.GONE);
-            if(eta>0)projection.setText(String.format(Locale.getDefault(),"~%d h %02d min to %s · session average",
-                    eta/60,eta%60,"Charging".equals(s.status)?"full":"empty"));
+            if(eta>0)projection.setText(getString("Charging".equals(s.status)?R.string.time_to_full:R.string.time_left,
+                    ReadingFormat.time(eta*60000L)));
         }
         if(recording!=renderedRecording){renderedRecording=recording;recordButton.setText(recording?"Stop monitoring":"Start monitoring");MinimalStyle.button(recordButton,true,recording);}
         if(recording&&starting){starting=false;recordButton.setEnabled(true);}
-        if(old==null||!same(old.milliamps,s.milliamps))changedText(current,fmt(s.milliamps,"%+.1f mA"));
-        if(old==null||!same(old.watts,s.watts))changedText(watts,fmt(s.watts,"%+.2f W"));
+        if(old==null||!same(old.milliamps,s.milliamps))changedText(current,ReadingFormat.current(s.milliamps));
+        if(old==null||!same(old.watts,s.watts))changedText(watts,ReadingFormat.power(s.watts));
         if(old==null||!same(old.volts,s.volts))changedText(voltage,fmt(s.volts,"%.3f V"));
         if(old==null||!same(old.celsius,s.celsius))changedText(temp,fmt(s.celsius,"%.1f °C"));
 
