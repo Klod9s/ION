@@ -40,6 +40,11 @@ final class UsageTimeline {
             } else if (screenKnown) {
                 for (String pkg:services.keySet()) row(pkg).serviceOffMs+=dt;
             }
+            // A foreground service can run while another app is visible, or while the screen is off.
+            // Never infer unreported jobs/process time, or classify unknown screen intervals.
+            if(screenKnown)for(String pkg:services.keySet()){
+                if(!interactive||!active.containsKey(pkg))row(pkg).backgroundServiceMs+=dt;
+            }
         }
         previous=at;
     }
