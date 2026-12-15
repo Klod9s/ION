@@ -71,6 +71,28 @@ public final class AnalysisChecks {
         BatterySnapshot differentUnit=new BatterySnapshot(4000,0,1997000,50,-500,4,30,"Discharging","test","µA · Manual");
         correctedAnalysis.add(stable,differentUnit,4000,true,false);
         check(correctedAnalysis.peakWatts==2);
+        BatterySnapshot offA=s(1000,4000000,80,"Discharging"),offB=s(3601000,3900000,78,"Discharging");
+        BatteryAnalysis off=new BatteryAnalysis(offA,1000,false);
+        off.add(offA,offB,2000,true,3601000L);
+        check(off.offCounterMs==3600000&&off.offMah==100&&off.onCounterMs==0);
+        BatteryAnalysis mixedWake=new BatteryAnalysis(offA,1000,false);
+        mixedWake.add(offA,offB,2000,true,3600500L);
+        check(mixedWake.offCounterMs==0&&mixedWake.onCounterMs==0);
+        DashboardUsage flow=new DashboardUsage("Discharging");
+        flow.add(60000,60000,0,60000,-1,10);flow.addUnknown(5000);
+        check(flow.duration(DashboardUsage.TOTAL)==65000&&flow.duration(DashboardUsage.ON)==60000);
+        check(Double.isNaN(flow.mah(DashboardUsage.TOTAL))&&flow.usedMah()==10);
+        DashboardUsage charging=new DashboardUsage("Charging");charging.carryFrom(flow);
+        charging.add(60000,0,60000,60000,1,20);
+        check(charging.mixed()&&Double.isNaN(charging.rate())&&charging.gainedMah()==20&&charging.usedMah()==10);
+        DrainWindows writer=new DrainWindows();
+        DrainWindows.Window saved=writer.add("session",1000,31000,30000,1000);
+        check(saved!=null&&saved.duration==30000&&saved.uah==1000);
+        DrainWindows reader=new DrainWindows();reader.restore(saved);
+        UsageTimeline timeline=new UsageTimeline(1000,31000,true,reader.new Cursor("session"));
+        timeline.event(1000,1,"example","main");
+        AppUsage.Row app=timeline.finish("session",true).rows.get(0);
+        check(app.coverage()==30000&&app.observedMah()==1);
         System.out.println("Analysis checks passed: "+checks);
     }
     public static void main(String[] args){run();}
