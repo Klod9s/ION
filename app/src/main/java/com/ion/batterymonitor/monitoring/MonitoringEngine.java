@@ -52,7 +52,9 @@ public final class MonitoringEngine {
 
     public long projectedMinutes() { return recordingVisible ? projectedMinutes : -1; }
     private long lastNotice=-1;
+    // Main-thread only: cache successful notification posts, never failed attempts.
     private String lastNoticeText;
+    private long lastNoticeGeneration=-1;
     private volatile long recordingGeneration;
     private long activeGeneration;
     private final java.util.concurrent.atomic.AtomicReference<Delivery> latestDelivery=new java.util.concurrent.atomic.AtomicReference<>();
@@ -121,7 +123,7 @@ public final class MonitoringEngine {
             activeGeneration=generation;
             if (recording == enabled) {refreshTile();return;}
             try {
-                if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); lastNotice=-1; lastNoticeText=null; screenBoundary=-1; }
+                if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=-1; }
                 else if (store != null) {
                     // Capture background samples even if the Monitor tab was detached.
                     DashboardUsage last=store.dashboard();
@@ -290,9 +292,9 @@ public final class MonitoringEngine {
                         try{
                             if(recording||recordingVisible){archiveDone(callback,"Turn monitoring off before restoring.");return;}
                             ensureStore();
-                            try(java.io.InputStream in=new java.io.BufferedInputStream(new java.io.FileInputStream(file))){
-                                int count=store.restoreFrom(in);archiveDone(callback,"Imported sessions: "+count);
-                            }
+                            int count;
+                            try(java.io.InputStream in=new java.io.BufferedInputStream(new java.io.FileInputStream(file))){count=store.restoreFrom(in);}
+                            archiveDone(callback,"Imported sessions: "+count);
                         }catch(java.io.IOException|org.json.JSONException|RuntimeException e){archiveFailed(callback,e);}
                         finally{file.delete();}
                     });
@@ -341,13 +343,12 @@ public final class MonitoringEngine {
         String level=Double.isFinite(s.percent)?String.format(java.util.Locale.getDefault(),"%.0f%%",s.percent):"—";
         String powerText=ReadingFormat.power(s.watts);
         String message=context.getString(com.ion.batterymonitor.R.string.monitoring_status,level,s.status,powerText);
-        if(message.equals(lastNoticeText))return;
-        lastNoticeText=message;
         long generation=activeGeneration;
         main.post(()->{
             if(!recordingVisible||generation!=recordingGeneration)return;
+            if(lastNoticeGeneration==generation&&message.equals(lastNoticeText))return;
             android.app.NotificationManager nm=context.getSystemService(android.app.NotificationManager.class);
-            if(nm!=null)try{nm.notify(100,BatteryMonitorService.notification(context,message));}
+            if(nm!=null)try{nm.notify(100,BatteryMonitorService.notification(context,message));lastNoticeGeneration=generation;lastNoticeText=message;}
             catch(RuntimeException e){Log.w("IonMonitor","Notification update failed",e);}
         });
     }
