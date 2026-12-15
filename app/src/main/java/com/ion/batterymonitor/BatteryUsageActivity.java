@@ -33,6 +33,7 @@ public final class BatteryUsageActivity extends Activity {
     private MonitoringEngine engine;
     private int generation, range, sort;
     private boolean apps;
+    private double matchedTotal;
     private ImageButton refresh;
 
     static void openApps(Activity host, SessionSummary session, boolean day) {
@@ -226,6 +227,13 @@ public final class BatteryUsageActivity extends Activity {
             sort=index==options.length-1 ? 2 : index;
             showApps(result);
         });
+        matchedTotal=0;
+        for(AppUsage.Row r:result.rows)if(Double.isFinite(r.observedMah()))matchedTotal+=r.observedMah();
+        if(sort==2){
+            boolean percent=DrainDisplay.percent(this);
+            body.addView(new ChoiceStrip(this,new String[]{"mAh","%"},percent?1:0,i->{DrainDisplay.setPercent(this,i==1);showApps(result);}));
+            if(percent)body.addView(text("% of matched phone drain",12,false));
+        }
         String title=sort==2?"Phone drain during use":sort==1?"Screen-off services":"Foreground time";
         String help=sort==2?"This is whole-phone drain while the app was in front. Other apps can contribute. Tap an app to see how much time matched recent readings in memory."
                 :sort==1?"Time with a foreground service running while the screen was off. Android hides other background work."
@@ -254,7 +262,7 @@ public final class BatteryUsageActivity extends Activity {
             app.setMaxLines(2);
             app.setEllipsize(android.text.TextUtils.TruncateAt.END);
             line.addView(app,weight(1));
-            TextView amount=text(sort==2?format(value(r),"%.2f mAh","—"):time((long)value(r)),14,true);
+            TextView amount=text(sort==2?DrainDisplay.format(value(r),matchedTotal,DrainDisplay.percent(this)):time((long)value(r)),14,true);
             amount.setPadding(dp(8),0,0,0);
             line.addView(amount);
             list.addView(line);
@@ -276,18 +284,7 @@ public final class BatteryUsageActivity extends Activity {
     private String current(DrainSummary d,boolean on) { return format(d.screenRate(on),"%.1f mA","—"); }
     private String used(DrainSummary d,boolean on,double capacity) { return format(d.charge(on)*100/capacity,"%.1f%%","—"); }
     private void segments(String[] labels,int selected,java.util.function.IntConsumer onSelect) {
-        LinearLayout row=line();
-        row.setPadding(0,dp(10),0,0);
-        for(int i=0;i<labels.length;i++) {
-            int index=i;
-            Button choice=button(labels[i],i==selected,v->{ if(index!=selected)onSelect.accept(index); });
-            choice.setSelected(i==selected);
-            choice.setPadding(dp(3),dp(3),dp(3),dp(3));
-            LinearLayout.LayoutParams lp=weight(1);
-            if(i>0) lp.setMarginStart(dp(6));
-            row.addView(choice,lp);
-        }
-        body.addView(row);
+        body.addView(new ChoiceStrip(this,labels,selected,onSelect));
     }
     private void split(LinearLayout box,long on,long off,long duration){
         if(duration>0)bar(box,(double)on/duration,(double)off/duration);
