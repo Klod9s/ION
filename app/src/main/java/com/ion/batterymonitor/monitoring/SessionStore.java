@@ -58,8 +58,10 @@ final class SessionStore extends SQLiteOpenHelper {
         return SessionMode.of(s.status);
     }
     void accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, long screenBoundary) {
+        acceptAt(s,plannedDelay,uptime,interactive,screenBoundary,System.currentTimeMillis());
+    }
+    void acceptAt(BatterySnapshot s,long plannedDelay,long uptime,boolean interactive,long screenBoundary,long now){
         String next = mode(s);
-        long now=System.currentTimeMillis();
         DashboardUsage prior=null;
         if (id >= 0 && !mode.equals(next)) {
             prior=analysis.dashboard;
@@ -117,13 +119,16 @@ final class SessionStore extends SQLiteOpenHelper {
         lastWall=wall;finish(reason);
     }
     DashboardUsage stopWithSample(BatterySnapshot s,long delay,long uptime,boolean interactive,long boundary){
+        return stopAt(s,delay,uptime,interactive,boundary,System.currentTimeMillis());
+    }
+    DashboardUsage stopAt(BatterySnapshot s,long delay,long uptime,boolean interactive,long boundary,long now){
         if(id<0)return null;
         if(!mode.equals(mode(s))){
             DashboardUsage d=analysis.dashboard;
-            finishAt("Stopped",s.elapsedMs,System.currentTimeMillis());
+            finishAt("Stopped",s.elapsedMs,now);
             return new DashboardUsage(d);
         }
-        accept(s,delay,uptime,interactive,boundary);
+        acceptAt(s,delay,uptime,interactive,boundary,now);
         DashboardUsage d=dashboard();finish("Stopped");return d;
     }
     void finish(String reason) {
