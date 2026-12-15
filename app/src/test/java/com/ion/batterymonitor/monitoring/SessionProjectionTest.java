@@ -29,7 +29,7 @@ public final class SessionProjectionTest {
 
     private static SessionEntry entry(String mode,String state,double end) {
         SessionSummary summary=new SessionSummary(1,mode,state,0,600000,0,0,0,"test");
-        return new SessionEntry(summary,"",50,end,0,0,0,0,0,0,0,0,0,0,0,Double.NaN);
+        return new SessionEntry(summary,"",50,end,0,0,0,0,0,0,0,0,0,0,0,Double.NaN,null);
     }
 
     private static BatterySnapshot sample(long time, long q) {
