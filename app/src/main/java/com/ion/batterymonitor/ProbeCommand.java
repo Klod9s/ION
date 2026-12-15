@@ -18,8 +18,42 @@ final class ProbeCommand {
             + "voltage_max current_max input_current_limit temp charge_counter; do "
             + "f=/sys/class/power_supply/$d/$n; if [ -r \"$f\" ]; then "
             + "v=; read -r v 2>/dev/null < \"$f\"; echo \"$d.$n=$v\"; fi; done; done; "
-            + "dumpsys -t 8 batterystats -c --charged 2>/dev/null "
-            + "| grep -E '^[0-9]+,[0-9]+,(i,uid|l,(bt|pws|pwi)),' | head -c 98304; echo; "
+            + "(dumpsys -t 8 batterystats -c --charged 2>/dev/null || echo ION_STATS_FAILED) "
+            + "| grep -E '^[0-9]+,[0-9]+,(i,uid|l,(bt|pws|pwi)),|^ION_STATS_FAILED"
+            + "if [ \"$u\" = 0 ]; then for f in /sys/kernel/debug/wakeup_sources /d/wakeup_sources; do "
+            + "if [ -r \"$f\" ]; then echo ION_WAKE; cat \"$f\" 2>/dev/null; break; fi; done; fi; "
+            + "echo; echo " + END;
+
+    private ProbeCommand() {}
+
+    static String read() throws Exception {
+        ProcessBuilder builder = new ProcessBuilder("su", "-c", SCRIPT);
+        Process process = builder.redirectErrorStream(true).start();
+        try (InputStream input = process.getInputStream()) {
+            process.getOutputStream().close();
+            long start = System.nanoTime();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            while (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(25)) {
+                int ready = input.available();
+                if (ready == 0) {
+                    if (!process.isAlive() && input.available() == 0) break;
+                    Thread.sleep(25);
+                    continue;
+                }
+                int n = input.read(buffer, 0, Math.min(buffer.length, ready));
+                if (n <= 0) break;
+                if (output.size() + n > LIMIT) throw new IOException("Snapshot limit exceeded");
+                output.write(buffer, 0, n);
+            }
+            if (process.isAlive() || process.exitValue() != 0) throw new IOException("Probe failed");
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+}
+; echo; "
             + "if [ \"$u\" = 0 ]; then for f in /sys/kernel/debug/wakeup_sources /d/wakeup_sources; do "
             + "if [ -r \"$f\" ]; then echo ION_WAKE; head -c 24576 \"$f\" 2>/dev/null; break; fi; done; fi; "
             + "echo; echo " + END;
