@@ -53,7 +53,10 @@ public final class ChargeCurve {
             if(i<=previous||i>100)throw new IllegalArgumentException("Invalid curve level");
             double w=number(f[1],0,300),t=number(f[2],-40,120);
             if(!Double.isFinite(w)&&!Double.isFinite(t))throw new IllegalArgumentException("Empty observation");
-            c.seen[i]=true;c.power[i]=w;c.temperature[i]=t;c.count++;previous=i;
+            c.seen[i]=true;
+            c.power[i]=Double.isFinite(w)?Math.round(w*100)/100.0:Double.NaN;
+            c.temperature[i]=Double.isFinite(t)?Math.round(t*10)/10.0:Double.NaN;
+            c.count++;previous=i;
         }
         return c;
     }
