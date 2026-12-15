@@ -23,10 +23,15 @@ public final class AppUsage {
     public final List<Row> rows;
     public final long screenOn, screenOff, unknown;
     public final boolean screenEvents, serviceEvents, available;
+    private final long eligibleMs,eligibleUah,matchedMs,matchedUah;
 
     AppUsage(String title, Map<String,Row> apps, long on, long off, long duration,
              boolean screenEvents, boolean serviceEvents) {
+        this(title,apps,on,off,duration,screenEvents,serviceEvents,0,0);
+    }
+    AppUsage(String title,Map<String,Row> apps,long on,long off,long duration,boolean screenEvents,boolean serviceEvents,long eligibleMs,long eligibleUah){
         this.title = title;
+        this.eligibleMs=eligibleMs;this.eligibleUah=eligibleUah;
         available = duration > 0;
         this.screenOn = on;
         this.screenOff = off;
@@ -35,6 +40,9 @@ public final class AppUsage {
         this.serviceEvents = serviceEvents;
         rows = new ArrayList<>(apps.values());
         rows.removeIf(r -> r.onMs == 0 && r.serviceOffMs == 0 && r.backgroundServiceMs == 0);
+        long ms=0,charge=0;
+        for(Row r:rows){ms+=r.coveredMs;charge+=r.drainUah;}
+        matchedMs=ms;matchedUah=charge;
         rows.sort((a,b) -> {
             int order = Long.compare(b.onMs,a.onMs);
             if (order == 0) order = Long.compare(b.serviceOffMs,a.serviceOffMs);
@@ -42,6 +50,11 @@ public final class AppUsage {
         });
     }
 
+    public double eligibleMah(){return eligibleMs>0?eligibleUah/1000.0:Double.NaN;}
+    public double unassignedMah(){return eligibleMs>0&&matchedUah<=eligibleUah?(eligibleUah-matchedUah)/1000.0:Double.NaN;}
+    public double attributionCoverage(){return eligibleMs>0&&matchedMs<=eligibleMs?100.0*matchedMs/eligibleMs:Double.NaN;}
+    public long eligibleDuration(){return eligibleMs;}
+    public long matchedDuration(){return matchedMs;}
     static AppUsage unavailable(String message) {
         return new AppUsage(message,java.util.Collections.emptyMap(),0,0,0,false,false);
     }
