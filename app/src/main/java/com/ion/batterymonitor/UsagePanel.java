@@ -64,6 +64,7 @@ final class UsagePanel extends LinearLayout {
         if(first!=4)row.setPadding(0,dp(8),0,0);
         addView(row);
     }
+    private static void changed(TextView view,String value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
     private static boolean same(double a,double b){return Double.compare(a,b)==0;}
     private static String format(double n,String pattern){
         return Double.isFinite(n)?String.format(Locale.getDefault(),pattern,n):"—";
@@ -73,7 +74,7 @@ final class UsagePanel extends LinearLayout {
         DashboardUsage old=previous;
         previous=d;
         if(old==null||!same(old.gainedMah(),d.gainedMah())||!same(old.usedMah(),d.usedMah())){
-            directionTotals.setText("Charge gained  "+format(d.gainedMah(),"%.1f mAh")+"   ·   Used  "+format(d.usedMah(),"%.1f mAh"));
+            changed(directionTotals,"Charge gained  "+format(d.gainedMah(),"%.1f mAh")+"   ·   Used  "+format(d.usedMah(),"%.1f mAh"));
         }
 
         for(int i=0;i<6;i++){
@@ -90,16 +91,16 @@ final class UsagePanel extends LinearLayout {
             if(i==1){
                 if(timeChanged)values[i].setText(ReadingFormat.time(d.duration(k)));
                 if(old==null||old.duration(OFF)==0||!same(old.sleepShare(),d.sleepShare()))
-                    details[i].setText(format(d.sleepShare(),"%.0f%% of screen off"));
+                    changed(details[i],format(d.sleepShare(),"%.0f%% of screen off"));
                 continue;
             }
             if(old==null||old.duration(k)==0||old.mixed()!=d.mixed()||!same(old.points(k),d.points(k)))
-                values[i].setText(d.mixed()?"—":format(d.points(k),i==0?"%.1f%%":"~%.1f%%"));
+                changed(values[i],d.mixed()?"—":format(d.points(k),i==0?"%.1f%%":"~%.1f%%"));
             if(timeChanged||old==null||old.mixed()!=d.mixed()||!same(old.observedMah(k),d.observedMah(k))||!same(old.counterCoverage(k),d.counterCoverage(k))){
                 String duration=ReadingFormat.time(d.duration(k));
                 String note=Double.isFinite(d.observedMah(k))?format(d.observedMah(k),i==0?"%.1f mAh":"~%.1f mAh")+" · "+duration:duration+" · mAh —";
                 if(Double.isFinite(d.observedMah(k))&&d.counterCoverage(k)<100)note+=" · "+format(d.counterCoverage(k),"%.0f%% covered");
-                details[i].setText(d.mixed()?duration:note);
+                changed(details[i],d.mixed()?duration:note);
             }
         }
     }
