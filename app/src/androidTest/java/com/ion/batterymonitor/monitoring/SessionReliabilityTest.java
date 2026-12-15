@@ -137,6 +137,38 @@ public final class SessionReliabilityTest {
             }
         }finally{c.deleteDatabase(db);}
     }
+    @Test public void promptAwakeScreenOffClosesWholePhoneSampleOnly(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-awake-transition-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.acceptAt(sample(16000,3996000,80,"Discharging"),30000,16000,false,15900,wall+15000);
+            store.stopAt(sample(26000,3995000,80,"Discharging"),-1,16000,false,-1,wall+25000);
+            SessionEntry e=store.history().get(0);
+            assertEquals(15000,e.summary.covered);
+            assertEquals(0,e.onCovered,0);
+            assertEquals(10000,e.offCovered,0);
+            AppUsage.Row row=new AppUsage.Row("app");
+            store.readWindows(e.summary,false).new Cursor(e.summary.uid).assign(wall,wall+25000,row);
+            assertEquals(0,row.coverage());
+        }finally{c.deleteDatabase(db);}
+    }
+    @Test public void exactScreenOffEndpointPreservesShortWindow(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-exact-boundary-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.acceptAt(sample(16000,3996000,80,"Discharging"),30000,16000,false,16000,wall+15000);
+            store.stopAt(sample(26000,3995000,80,"Discharging"),-1,16000,false,-1,wall+25000);
+            SessionEntry e=store.history().get(0);
+            assertEquals(15000,e.onCovered,0);
+            AppUsage.Row row=new AppUsage.Row("app");
+            store.readWindows(e.summary,false).new Cursor(e.summary.uid).assign(wall,wall+15000,row);
+            assertEquals(15000,row.coverage());assertEquals(4,row.observedMah(),0);
+        }finally{c.deleteDatabase(db);}
+    }
     @Test public void counterResetHidesUnreliableNetChargeButRetainsSampledPower(){
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String db="ion-counter-"+java.util.UUID.randomUUID()+".db";
