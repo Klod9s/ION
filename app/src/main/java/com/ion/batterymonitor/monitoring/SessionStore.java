@@ -95,7 +95,7 @@ final class SessionStore extends SQLiteOpenHelper {
         analysis.add(previous,s,uptime,interactive,screenBoundary);
         if (interactive && screenBoundary == -1 && "Discharging".equals(mode)
                 && analysis.onCounterMs > beforeOn) {
-            if (windows == null) windows = new DrainWindows();
+            if (windows == null) windows = new DrainWindows(false);
             DrainWindows.Window completed=windows.add(activeUid,lastWall,now,s.elapsedMs-previous.elapsedMs,previous.chargeUah-s.chargeUah);
             if(completed!=null)pendingWindows.add(completed);
         } else if (windows != null) windows.boundary();
@@ -133,8 +133,8 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     void finish(String reason) {
         if (id < 0) return;
+        if(windows!=null){DrainWindows.Window tail=windows.flush();if(tail!=null)pendingWindows.add(tail);}
         save(reason);
-        if (windows!=null) windows.boundary();
         id = -1; previous = null; analysis=null;chargeCurve=null;closingElapsed=-1;
     }
     private void save(String state){
