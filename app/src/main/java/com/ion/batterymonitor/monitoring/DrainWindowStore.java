@@ -24,9 +24,10 @@ final class DrainWindowStore {
         }
         prune(db);
     }
-    static void prune(SQLiteDatabase db){
+    static void prune(SQLiteDatabase db){prune(db,32768);}
+    static void prune(SQLiteDatabase db,int limit){
         long count=android.database.DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM drain_windows",null);
-        long excess=count-32768;
+        long excess=count-limit;
         if(excess>0)db.execSQL("DELETE FROM drain_windows WHERE _id IN (SELECT _id FROM drain_windows ORDER BY start_wall,_id LIMIT ?)",new Object[]{excess});
     }
     static DrainWindows read(SQLiteDatabase db,SessionSummary session,boolean day,List<DrainWindows.Window> pending,String origin){
