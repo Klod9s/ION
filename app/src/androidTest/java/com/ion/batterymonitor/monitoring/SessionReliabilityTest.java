@@ -37,6 +37,51 @@ public final class SessionReliabilityTest {
             }
         }finally{store.close();c.deleteDatabase(db);}
     }
+    @Test public void partialWindowSurvivesBackupAndRestoreWithoutDuplicates() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-backup-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.stopAt(sample(11000,3999000,79,"Discharging"),10000,11000,true,-1,wall+10000);
+            SessionSummary saved=store.summaries().get(0);
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            store.exportTo(out,false);byte[] archive=out.toByteArray();
+            org.json.JSONObject json=new org.json.JSONObject(out.toString("UTF-8"));
+            assertEquals(1,json.getJSONArray("drain_windows").length());
+            assertTrue(store.deleteSession(saved.uid));
+            assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(archive)));
+            assertEquals(0,store.restoreFrom(new java.io.ByteArrayInputStream(archive)));
+            DrainWindows windows=store.readWindows(saved,false);
+            AppUsage.Row row=new AppUsage.Row("app");
+            windows.new Cursor(saved.uid).assign(wall,wall+10000,row);
+            assertEquals(10000,row.coverage());assertEquals(1,row.observedMah(),0);
+            try(Cursor count=store.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM drain_windows",null)){
+                assertTrue(count.moveToFirst());assertEquals(1,count.getInt(0));
+            }
+            json.getJSONArray("drain_windows").getJSONArray(0).put(3,Long.MAX_VALUE);
+            assertTrue(store.deleteSession(saved.uid));
+            try{
+                store.restoreFrom(new java.io.ByteArrayInputStream(json.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                fail("Invalid drain window accepted");
+            }catch(org.json.JSONException expected){}
+            assertTrue(store.summaries().isEmpty());
+        }finally{c.deleteDatabase(db);}
+    }
+    @Test public void counterResetHidesUnreliableNetChargeButRetainsSampledPower(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-counter-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.acceptAt(sample(2000,1000000,80,"Discharging"),1000,2000,true,-1,wall+1000);
+            store.stopAt(sample(3000,999000,79,"Discharging"),1000,3000,true,-1,wall+2000);
+            SessionEntry e=store.history().get(0);
+            assertTrue(Double.isNaN(e.counterChange));
+            assertEquals(2000,e.summary.covered);
+            assertTrue(e.summary.mah>0);
+        }finally{c.deleteDatabase(db);}
+    }
     @Test public void modeChangeClosesUnknownGapWithoutAssigningEnergy(){
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String db="ion-boundary-"+java.util.UUID.randomUUID()+".db";
