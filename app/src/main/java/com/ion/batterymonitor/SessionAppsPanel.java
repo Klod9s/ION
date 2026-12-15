@@ -108,11 +108,13 @@ final class SessionAppsPanel extends LinearLayout {
         }else{
             if(!UsageHistory.allowed(host)){addView(button("Allow Usage Access",this::permission));return;}
             if(local==null||!local.available){addView(text(local==null?"App usage unavailable":local.title,false));return;}
-            addView(text(local.title+" · % of matched phone drain",false));
+            addView(text(local.title+" · % of retained measured screen-on drain",false));
+            total=local.eligibleMah();
+            renderCoverage(local,total);
             backgroundAvailable=local.serviceEvents;
             for(AppUsage.Row r:local.rows){
                 rows.add(new Entry(r.packageName,r,r.observedMah()));
-                if(Double.isFinite(r.observedMah()))total+=r.observedMah();
+
             }
         }
         rows.sort((a,b)->{
@@ -123,6 +125,19 @@ final class SessionAppsPanel extends LinearLayout {
         });
         if(rows.isEmpty()){addView(text("No app usage available",false));return;}
         LinearLayout list=new LinearLayout(host);list.setOrientation(VERTICAL);addView(list);append(list,rows,0,total,backgroundAvailable);
+    }
+    private void renderCoverage(AppUsage usage,double total){
+        if(usage.eligibleDuration()<=0){
+            addView(text("No retained eligible drain measurements",false));return;
+        }
+        double coverage=usage.attributionCoverage();
+        addView(text("Attribution coverage: "+(Double.isFinite(coverage)?String.format(Locale.getDefault(),"%.1f%%",coverage):"—")
+                +" · "+ReadingFormat.time(usage.matchedDuration())+" / "+ReadingFormat.time(usage.eligibleDuration()),false));
+        double unassigned=usage.unassignedMah();
+        addView(text("Measured screen-on drain: "+ReadingFormat.counterChange(total)
+                +" · Unassigned: "+ReadingFormat.counterChange(unassigned)
+                +" ("+DrainDisplay.format(unassigned,total,true)+")",false));
+        addView(text("Retained eligible intervals only; missing samples and expired history are excluded. Includes system and background drain.",false));
     }
     private void permission(){
         try{host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));}
