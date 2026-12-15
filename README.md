@@ -1,25 +1,19 @@
 # ION · Battery monitor
 
-This experimental branch has two builds. **Standard** is the default and works without elevated access. **Advanced** adds an optional diagnostics page. Both use the same minimal light and dark themes, package ID, local database and recording engine. Install with the same signing key to switch builds in place. Stop recording before updating the APK.
+ION has one APK with two access modes: **Standard** (default) and **Root**, selected in Settings. Both use the same monitoring engine, minimal themes, package ID and database. Root adds optional, read-only diagnostics without changing the sampling engine. Stop recording before updating the APK and use the same signing key.
 
 ## Build and test
 
 Use Android SDK 37, Gradle 9.6.0 and AGP 9.5.1. The Gradle daemon requests JDK 25. Set `sdk.dir` locally if the committed development path differs. This checkout contains wrapper properties only. Use your existing wrapper JAR or replace `java -jar gradle\wrapper\gradle-wrapper.jar` with an installed `gradle` command.
 
-From the ION directory in PowerShell, build Standard with
+From the ION directory in PowerShell:
 
 ```powershell
-java -jar gradle\wrapper\gradle-wrapper.jar testDebugUnitTest lintDebug lintRelease assembleDebug assembleRelease
-```
-
-To test Advanced, run
-
-```powershell
-java -jar gradle\wrapper\gradle-wrapper.jar -PionAdvanced=true testDebugUnitTest lintDebug lintRelease assembleDebug assembleRelease
+java -jar gradle\wrapper\gradle-wrapper.jar clean testDebugUnitTest lintDebug lintRelease assembleDebug assembleRelease
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Both commands use the same output paths. When switching from Advanced to Standard, run `clean` before `assembleDebug` to avoid unused space in the incremental debug APK. Install the desired APK before switching builds. The release APK is unsigned. Standard excludes the elevated source set, Shizuku provider, ADB libraries and Internet permission. Advanced uses a restricted JitPack repository for libadb and SPAKE2. See [dependency notices](THIRD_PARTY_NOTICES.md).
+The release APK is unsigned. There are no privileged transport libraries or Internet permission in the unified runtime. Use **Settings → Access mode** to change modes without reinstalling.
 
 ## Standard monitoring
 
@@ -61,19 +55,11 @@ Drain uses the existing charge counter. A memory-only ring holds up to 2,048 rec
 4. Run `connectedDebugAndroidTest` on a test device to check the switch, tab navigation, current unit controls and activity recreation. The test uses a separate switch for simulated service responses.
 5. For power comparisons, match the battery range, brightness, radios, refresh rate and workload. Test each monitor separately, including a baseline without monitoring. Check long screen-off runs as well as interactive use.
 
-## Optional battery insights
+## Optional Root battery insights
 
-In Advanced, open **Settings → Battery insights** or **App activity → System battery attribution → Open battery insights**. The latter is also available without Usage Access. Choose a source and tap **Read snapshot**. Each read is independent. Access failures do not switch to another source or stop recording.
+Choose **Settings → Access mode → Root**, then open **Battery insights** from Settings or App Activity. Select **Read snapshot** to request superuser authorization. No root command runs merely by opening the app, choosing Root mode or recording a session. Root denial, an unavailable superuser binary or an unsupported driver produces an unavailable report, not a monitoring failure. Return to Standard whenever desired.
 
-| Source | Setup and behavior |
-| --- | --- |
-| Shizuku | Start Shizuku and grant ION access on request. ION uses a temporary user service for one fixed read, then unbinds. |
-| Wireless ADB | Android 11 or later. Tap **Pair this phone**, open **Wireless debugging → Pair device with pairing code**, keep the dialog open and reply to the ION notification with the six digits. Return to ION and tap **Read snapshot**. |
-| Root | Select Root explicitly and approve the superuser request. Kernel wakeup counts are shown when the kernel exposes a supported table. Root-backed Shizuku or ADB can provide these too. |
-
-Advanced uses ONYX’s notification flow with ION’s own local key. Pair ION separately. Discovery runs only on request and pairing expires after two minutes. Android 17 and newer may ask for local network access. If notifications or discovery are unavailable, use **Manual pairing** in split screen. Enter the pairing port and six digits, then the separate connection port from the main Wireless debugging page. Leaving the connection port blank enables automatic lookup.
-
-Wireless ADB is restricted to `127.0.0.1`. The local identity is encrypted with Android Keystore and stored outside backups. To revoke it, forget the local key in ION and remove ION from Android's paired devices. The pairing code and snapshot data are not written to session storage. Reinstalling Standard alone does not revoke pairing. Advanced lint flags trust-manager implementations in libadb and Bouncy Castle. Do not extend this client to remote hosts without a separate transport review.
+The app uses a bounded, fixed read-only root command, verifies UID 0 and does not accept arbitrary shell commands. No Shizuku service, wireless pairing, network discovery or ADB transport is included. Usage Access remains the ordinary app activity source in both modes. If upgrading from an experimental Wireless ADB build, remove ION's old paired device in Android Wireless debugging and revoke its old Shizuku authorization manually; this APK does not use those credentials.
 
 The app reads Android's current BatteryStats window with `dumpsys -t 8 batterystats -c --charged`. Estimated per-UID drain and component estimates overlap. Sampled ION energy and system estimates can have very different time windows. Shared UIDs stay grouped. Unknown UIDs retain their numeric labels. Output is bounded, so unusually large reports may omit entries. See [Android battery diagnostics](https://developer.android.com/tools/dumpsys#battery).
 
@@ -83,11 +69,11 @@ Available battery, BMS and USB values use standard Linux power-supply units. Dri
 
 ### On-device checks before merging
 
-1. Start a Standard recording, lock and unlock the phone, and check screen-off duration. Stop, open the session and test Usage Access granted, denied and revoked. Check the discharge summary and an existing backup.
-2. Install Advanced over Standard. Confirm old sessions and settings survive. With monitoring running, deny Shizuku and root, use an incorrect port, then confirm the recording still progresses.
-3. Read with each available method. Compare against Android's battery usage view over the same time period. Repeat after a workload, verify the baseline comparison and check unsupported fields. Disconnect each source and retry.
-4. Forget the ADB key, remove the pairing on Android, then pair again. Rotate during a read and leave the screen. Check that the old result cannot appear on the new screen.
-5. Reinstall Standard with the same signer. Confirm normal monitoring and history still work. Compare idle drain in matched screen-off runs without simultaneous monitoring apps.
+1. Verify Standard works on an unrooted phone, with optional Usage Access and without root prompts. Confirm session history survives the upgrade.
+2. While recording, select Root. Confirm there is no superuser request until Read snapshot. Deny the request and verify recording continues; retry and grant on a rooted phone.
+3. Compare the read-only battery report with Android battery usage, including baseline comparisons, missing fields and vendor-specific sensors. Verify timeouts and rotation/back navigation.
+4. Switch back to Standard during monitoring; confirm Root entry points disappear and settings survive recreation. Root mode does not change monitoring cadence.
+5. Benchmark matching screen-off and visible monitoring runs. Run connectedDebugAndroidTest for the mode-gating, database migration and existing UI tests.
 
 ## Architecture
 
@@ -100,7 +86,7 @@ Available battery, BMS and USB values use standard Linux power-supply units. Dri
 - `SessionStore`: SQLite summaries, 30-second periodic checkpoints and screen-off checkpoints; charging/discharging segmentation while recording is enabled; interrupted rows marked on reopening. Charging sessions save at most 101 observed state-of-charge points; discharge sessions do not save a per-sample history. Session boundaries use observed readings.
 - `EnergyInterval`: gap and calibration-boundary rejection; sampled energy and coverage instead of extrapolated screen-off watts. Charge-counter endpoint difference is raw net change, not verified capacity.
 
-The calibration approach is informed by reviewing ONYX but implemented independently for public APIs only. The optional Advanced build separately adapts ONYX pairing and identity handling. The repository includes the GPL-3.0 license. No release distribution yet.
+The calibration approach is informed by reviewing ONYX but implemented independently for public APIs only. Historical transport experiments remain in the experimental/battery-insights branch. The repository includes the GPL-3.0 license. No release distribution yet.
 
 ## Device checklist
 
@@ -154,7 +140,7 @@ This branch preserves the latest four-tab layout, structured session analysis, p
 ## Charging observations and final feature additions (development)
 
 - Charging session details show level gain per hour, net gauge charge gained, average and peak battery-side power, maximum temperature and separate sparse power/temperature charts. Each chart retains the first valid observation for each integer battery level (up to 101 points). Unverified power is omitted; a unit/polarity correction clears earlier power observations, not temperature. No interpolation, additional sensor reads, or screen-off timer. Saved history before this version has no retroactively invented curve.
-- Database v4 adds one nullable column without dropping sessions. JSON backups preserve valid curves and remain compatible with v1 archives lacking them. CSV retains the existing summary columns. The existing 12 MiB archive size limit still applies. Back up before upgrading; older v3 APKs cannot open the upgraded database in place. Standard and Advanced built from the same revision share the v4 database.
+- Database v4 adds one nullable column without dropping sessions. JSON backups preserve valid curves and remain compatible with v1 archives lacking them. CSV retains the existing summary columns. The existing 12 MiB archive size limit still applies. Back up before upgrading; older v3 APKs cannot open the upgraded database in place. Standard and Root share the same v4 database.
 - Health displays a trend of up to 20 qualified estimates ordered by session date; the confidence label describes consistency rather than directly measured wear. Dashboard charge totals expose observed subtotals and partial coverage. Estimated mixed-screen allocations remain separate from measured saved session counters; long wake transitions can therefore have different coverage.
-- App Activity links to optional Advanced per-UID estimates with an explicit distinction between the Android BatteryStats window and ION's selected time period. Usage Access is enough for ordinary activity tracking. No elevated access is needed for Standard. The new bounded report worker exists only for requested reports and does not run periodic work. Existing read-only transport restrictions remain unchanged.
-- New regression coverage: curve bounds and encoding, calibration corrections, partial coverage and mixed charging/discharging, copied drain windows, Advanced baseline comparisons and isolated Android v3-to-v4 migration/backup validation. The new full Gradle and Android tests have been added but not executed here. A separate SDK-free Java smoke harness passed 32 assertions against five source copies whose Git blob hashes matched the latest repository files (charging observations, archive encoding, calibration and partial/mixed dashboard accounting). Build and verify both APK variants, migration, permissions, long screen-off monitoring and all three Advanced transports before tagging a release. Version/signing remain unchanged pending these checks.
+- In Root mode, App Activity links to optional per-UID estimates with an explicit distinction between the Android BatteryStats window and ION's selected time period. Usage Access is enough for ordinary activity tracking. No elevated access is needed for Standard. The new bounded report worker exists only for requested reports and does not run periodic work. Root access remains explicitly requested and read-only.
+- New regression coverage: curve bounds and encoding, calibration corrections, partial coverage and mixed charging/discharging, copied drain windows, Root BatteryStats baseline comparisons and isolated Android v3-to-v4 migration/backup validation. The new full Gradle and Android tests have been added but not executed here. A separate SDK-free Java smoke harness passed 32 assertions against five source copies whose Git blob hashes matched the latest repository files (charging observations, archive encoding, calibration and partial/mixed dashboard accounting). Build the unified APK and verify both access modes, migration, permissions, long screen-off monitoring and root denial/grant before tagging a release. Version/signing remain unchanged pending these checks.
