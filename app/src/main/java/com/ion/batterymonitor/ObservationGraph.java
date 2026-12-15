@@ -1,0 +1,51 @@
+package com.ion.batterymonitor;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.View;
+import java.util.Locale;
+
+/** Read-only sparse observations. Never interpolates unobserved levels or charging intervals. */
+final class ObservationGraph extends View {
+    private final double[] x,y;
+    private final double xmin,xmax,ymin,ymax;
+    private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final MinimalStyle.Palette p;
+    private final float density,sp;
+    private final String unit,xLabel;
+    private final boolean connect;
+    ObservationGraph(Context c,double[] x,double[] y,double xmin,double xmax,String unit,String xLabel,boolean connect){
+        super(c);this.x=x.clone();this.y=y.clone();this.xmin=xmin;this.xmax=xmax;this.unit=unit;this.xLabel=xLabel;this.connect=connect;
+        p=MinimalStyle.palette(c);density=getResources().getDisplayMetrics().density;sp=getResources().getDisplayMetrics().scaledDensity;
+        double lo=Double.POSITIVE_INFINITY,hi=Double.NEGATIVE_INFINITY;
+        int count=0;
+        for(double v:y)if(Double.isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v);count++;}
+        if(count==0){lo=0;hi=1;}else if(hi-lo<.1){lo-=.5;hi+=.5;}
+        ymin=lo;ymax=hi;
+        setContentDescription(count+" observations, "+unit+", "+xLabel);
+    }
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);
+        float left=52*density,right=getWidth()-8*density,top=12*density,bottom=getHeight()-26*density;
+        if(right<=left||bottom<=top)return;
+        paint.setTextSize(10*sp);paint.setStrokeWidth(density);
+        paint.setTextAlign(Paint.Align.RIGHT);
+        for(int i=0;i<3;i++){
+            float yy=bottom-(bottom-top)*i/2;
+            paint.setColor(p.line);c.drawLine(left,yy,right,yy,paint);
+            paint.setColor(p.muted);c.drawText(String.format(Locale.getDefault(),"%.1f",ymin+(ymax-ymin)*i/2),left-4*density,yy+3*density,paint);
+        }
+        paint.setTextAlign(Paint.Align.CENTER);paint.setColor(p.muted);
+        c.drawText(xLabel,(left+right)/2,getHeight()-5*density,paint);
+        paint.setColor(p.fg);paint.setStrokeWidth(1.5f*density);
+        float px=0,py=0;boolean previous=false;
+        for(int i=0;i<y.length;i++){
+            if(!Double.isFinite(x[i])||!Double.isFinite(y[i])){previous=false;continue;}
+            float xx=left+(right-left)*(float)((x[i]-xmin)/Math.max(1e-9,xmax-xmin));
+            float yy=bottom-(bottom-top)*(float)((y[i]-ymin)/(ymax-ymin));
+            if(previous&&connect)c.drawLine(px,py,xx,yy,paint);
+            c.drawCircle(xx,yy,2.6f*density,paint);px=xx;py=yy;previous=true;
+        }
+    }
+}
