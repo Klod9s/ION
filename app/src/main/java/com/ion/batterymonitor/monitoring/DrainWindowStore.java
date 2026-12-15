@@ -22,15 +22,20 @@ final class DrainWindowStore {
             v.put("uid",w.uid);v.put("start_wall",w.start);v.put("duration",w.duration);v.put("uah",w.uah);
             db.insertOrThrow("drain_windows",null,v);
         }
-        // Indexed high-water pruning; gaps from deleted sessions do not increase the bound.
-        db.execSQL("DELETE FROM drain_windows WHERE _id <= (SELECT MAX(_id)-32768 FROM drain_windows)");
+        prune(db);
     }
-    static DrainWindows read(SQLiteDatabase db,SessionSummary session,boolean day,List<DrainWindows.Window> pending){
+    static void prune(SQLiteDatabase db){
+        long count=android.database.DatabaseUtils.longForQuery(db,"SELECT COUNT(*) FROM drain_windows",null);
+        long excess=count-32768;
+        if(excess>0)db.execSQL("DELETE FROM drain_windows WHERE _id IN (SELECT _id FROM drain_windows ORDER BY start_wall,_id LIMIT ?)",new Object[]{excess});
+    }
+    static DrainWindows read(SQLiteDatabase db,SessionSummary session,boolean day,List<DrainWindows.Window> pending,String origin){
+        if(origin==null)return new DrainWindows();
         long end=session==null?System.currentTimeMillis():session.start+session.duration;
         long start=session==null?end-(day?86400000L:3600000L):Math.max(session.start,end-86400000L);
-        String where="start_wall>=? AND start_wall<?"+(session==null?"":" AND uid=?");
-        String[] args=session==null?new String[]{Long.toString(start),Long.toString(end)}:
-                new String[]{Long.toString(start),Long.toString(end),session.uid};
+        String where="start_wall>=? AND start_wall<? AND uid IN (SELECT uid FROM sessions WHERE usage_origin=?)"+(session==null?"":" AND uid=?");
+        String[] args=session==null?new String[]{Long.toString(start),Long.toString(end),origin}:
+                new String[]{Long.toString(start),Long.toString(end),origin,session.uid};
         List<DrainWindows.Window> rows=new ArrayList<>();
         try(Cursor c=db.query("drain_windows",new String[]{"uid","start_wall","duration","uah"},where,args,null,null,"start_wall DESC,_id DESC","2048")){
             while(c.moveToNext())rows.add(new DrainWindows.Window(c.getString(0),c.getLong(1),c.getInt(2),c.getInt(3)));
