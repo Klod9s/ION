@@ -186,8 +186,16 @@ public final class MainActivity extends Activity {
         LinearLayout alertPanel=settingsGroup(getString(R.string.alerts_title),R.drawable.ic_action_bell,"Alerts operate while monitoring is enabled. They do not control charging or wake the device.");
         Button alertsButton=button(getString(R.string.alerts_title));styleSettingRow(alertsButton,R.drawable.ic_action_bell,false);alertPanel.addView(alertsButton);
         alertsButton.setOnClickListener(v->editAlerts());
+        if(BuildConfig.ADVANCED){
+            LinearLayout insights=panel("Advanced");
+            Button open=button("Battery insights");
+            styleSettingRow(open,R.drawable.nav_health,false);
+            insights.addView(open);
+            open.setOnClickListener(v->startActivity(new Intent().setClassName(this,
+                    getPackageName()+".InsightsActivity")));
+        }
         LinearLayout about=settingsGroup("About ION",R.drawable.nav_settings,"Standard mode uses public Android APIs. No root, Shizuku or wireless ADB is required.");
-        about.addView(text("ION · Standard mode",14,fg));
+        about.addView(text(BuildConfig.ADVANCED?"ION · Optional diagnostics":"ION · Standard mode",14,fg));
         content=body(1);
         LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView heading=text("SESSIONS",13,fg);heading.setTypeface(null,Typeface.BOLD);heading.setLetterSpacing(.06f);

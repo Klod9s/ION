@@ -1,8 +1,20 @@
 plugins { id("com.android.application") }
+// Keep the default APK and its permissions independent of privileged transports.
+val advanced = providers.gradleProperty("ionAdvanced").orNull == "true"
 android {
+    buildFeatures { aidl = advanced; buildConfig = true }
+    if (advanced) {
+        sourceSets["main"].java.directories.add("src/advanced/java")
+        sourceSets["main"].aidl.directories.add("src/advanced/aidl")
+        sourceSets["test"].java.directories.add("src/testAdvanced/java")
+        for (variant in listOf("debug", "release")) {
+            sourceSets[variant].manifest.srcFile("src/advanced/AndroidManifest.xml")
+        }
+    }
     namespace = "com.ion.batterymonitor"
     compileSdk { version = release(37) }
     defaultConfig {
+        buildConfigField("boolean", "ADVANCED", advanced.toString())
         applicationId = "com.ion.batterymonitor"
         minSdk = 26
         targetSdk = 37
@@ -14,4 +26,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 }
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    if (advanced) {
+        implementation("dev.rikka.shizuku:api:13.1.5")
+        implementation("dev.rikka.shizuku:provider:13.1.5")
+        implementation("androidx.annotation:annotation:1.9.1")
+        implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+        implementation("org.conscrypt:conscrypt-android:2.5.3")
+        implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
+    }
+}
+
+// bcpkix uses version ranges. Resolve the entire provider family together.
+if (advanced) {
+    configurations.configureEach {
+        resolutionStrategy.force("org.bouncycastle:bcutil-jdk15to18:1.81",
+            "org.bouncycastle:bcprov-jdk15to18:1.81")
+    }
+}
