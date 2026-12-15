@@ -161,7 +161,7 @@ public final class BatteryUsageActivity extends Activity {
             metric(box,"Deep sleep",time(data.sleep())+format(data.sleepPercent(),"  ·  %.0f%%",""));
             metric(box,"Average drain",format(data.levelRate(),"%.2f%%/h","—"));
         } else {
-            box.addView(text(range==0?"Start monitoring while unplugged.":"No discharge sessions in this period.",14,false));
+            box.addView(text(range==0?"Turn on monitoring while unplugged.":"No discharge sessions in this period.",14,false));
         }
 
         LinearLayout actions=line();

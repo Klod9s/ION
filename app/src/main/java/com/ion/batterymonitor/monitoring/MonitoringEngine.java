@@ -90,15 +90,33 @@ public final class MonitoringEngine {
         }
     }
     public boolean isRecording() { return recordingVisible; }
+
+    // Main thread only. Service and notification actions update the switch without polling.
+    private Runnable recordingObserver;
+    public void observeRecording(Runnable observer) { recordingObserver=observer; }
+    public void removeRecordingObserver(Runnable observer) {
+        if(recordingObserver==observer)recordingObserver=null;
+    }
+    private void publishRecording(boolean enabled) {
+        recordingVisible=enabled;
+        if(!enabled){projectedMinutes=-1;times=null;}
+        if(recordingObserver!=null)recordingObserver.run();
+    }
     public void attach(Consumer<BatterySnapshot> l) {
         worker.execute(() -> { listener = l; reschedule(true); });
     }
     public void detach(Consumer<BatterySnapshot> l) {
-        worker.execute(() -> { if (listener == l) { listener = null; latestDelivery.set(null); reschedule(false); } });
+        worker.execute(() -> {
+            if(listener!=l)return;
+            listener=null;
+            latestDelivery.set(null);
+            // Finish an already scheduled recording interval before using the slower cadence.
+            // Never cancel an event sample queued for a screen transition.
+            if(!recording)reschedule(false);
+        });
     }
     public void setRecording(boolean enabled) {
-        recordingVisible = enabled;
-        if (!enabled) { projectedMinutes = -1; times = null; }
+        publishRecording(enabled);
         final long generation=++recordingGeneration;
         worker.execute(() -> {
             activeGeneration=generation;
@@ -127,7 +145,7 @@ public final class MonitoringEngine {
         }
         main.post(()->{
             if(generation!=recordingGeneration)return;
-            recordingVisible=false;
+            publishRecording(false);
             refreshTile();
             context.stopService(new android.content.Intent(context,BatteryMonitorService.class));
         });
@@ -195,13 +213,14 @@ public final class MonitoringEngine {
             main.post(() -> callback.accept(value));
         });
     }
-    public void health(int designMah, Consumer<HealthReport> callback) {
+    public void health(int designMah, java.util.function.BiConsumer<HealthReport,Integer> callback) {
         worker.execute(() -> {
             HealthReport result;
             try { ensureStore(); result=store.health(designMah); }
             catch (RuntimeException e) { Log.e("IonMonitor","Health unavailable",e);result=null; }
             final HealthReport value=result;
-            main.post(() -> callback.accept(value));
+            int cycles=reader==null ? -1 : reader.readCycleCount();
+            main.post(() -> callback.accept(value,cycles));
         });
     }
     public void summaries(Consumer<List<SessionSummary>> callback) {
@@ -226,7 +245,7 @@ public final class MonitoringEngine {
             try{
                 ensureStore();
                 if(restore){
-                    if(recording)throw new IllegalStateException("Stop monitoring before restoring.");
+                    if(recording)throw new IllegalStateException("Turn monitoring off before restoring.");
                     try(java.io.InputStream in=context.getContentResolver().openInputStream(uri)){
                         if(in==null)throw new java.io.IOException("Input unavailable");
                         int count=store.restoreFrom(in);

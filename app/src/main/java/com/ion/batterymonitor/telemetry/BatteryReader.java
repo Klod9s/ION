@@ -45,9 +45,17 @@ public final class BatteryReader {
         try { int v = manager.getIntProperty(id); return v == Integer.MIN_VALUE ? CurrentCalibration.MISSING : v; }
         catch (RuntimeException e) { return CurrentCalibration.MISSING; }
     }
+    private Intent batteryIntent() {
+        try { return context.registerReceiver(null, filter); }
+        catch (RuntimeException e) { return null; }
+    }
+    private static int cycles(Intent b) {
+        return b!=null && Build.VERSION.SDK_INT>=34 ? b.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT,-1) : -1;
+    }
+    /** Health refresh reads the sticky broadcast once without sampling current or calibration. */
+    public int readCycleCount() { return Build.VERSION.SDK_INT>=34 ? cycles(batteryIntent()) : -1; }
     public BatterySnapshot read() {
-        Intent b;
-        try { b = context.registerReceiver(null, filter); } catch (RuntimeException e) { b = null; }
+        Intent b=batteryIntent();
         long raw = property(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
         long q = property(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
         if (q <= 0 || q > 100_000_000) q = CurrentCalibration.MISSING;
@@ -74,8 +82,6 @@ public final class BatteryReader {
             calibrationLabel=(effective==CurrentCalibration.Unit.MILLIAMP?"mA":"µA")+" · "+calibration.confidence()+(inverted?" · inverted sign":"");
             labelUnit=effective;labelManual=manual;labelLearned=learned;labelInverted=inverted;
         }
-        int cycles = b != null && Build.VERSION.SDK_INT >= 34
-                ? b.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT,-1) : -1;
-        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", calibrationLabel,cycles);
+        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", calibrationLabel);
     }
 }

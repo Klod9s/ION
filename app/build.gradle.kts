@@ -16,6 +16,7 @@ android {
     defaultConfig {
         buildConfigField("boolean", "ADVANCED", advanced.toString())
         applicationId = "com.ion.batterymonitor"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 37
         versionCode = 4
@@ -28,6 +29,14 @@ android {
 }
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    constraints {
+        androidTestImplementation("androidx.lifecycle:lifecycle-common:2.6.1")
+        androidTestImplementation("androidx.annotation:annotation-experimental:1.3.0")
+        androidTestImplementation("androidx.annotation:annotation:1.9.1")
+        androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.10")
+    }
     if (advanced) {
         implementation("dev.rikka.shizuku:api:13.1.5")
         implementation("dev.rikka.shizuku:provider:13.1.5")

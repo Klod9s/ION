@@ -29,8 +29,8 @@ final class MinimalStyle {
             this.accent=accent;this.onAccent=onAccent;this.selection=selection;this.danger=danger;this.ripple=ripple;
         }
     }
-    private static final Palette DAY=new Palette(0xfffafafa,0xffffffff,0xff161616,0xff5e5e5e,0xffdedede,0xff202020,0xffffffff,0xffededed,0xffb3261e,0x16000000);
-    private static final Palette NIGHT=new Palette(0xff101010,0xff191919,0xfff4f4f4,0xffa6a6a6,0xff333333,0xffeeeeee,0xff151515,0xff2c2c2c,0xffff9292,0x22ffffff);
+    private static final Palette DAY=new Palette(0xffffffff,0xfffafafa,0xff000000,0xff595959,0xffd4d4d4,0xff000000,0xffffffff,0xffe6e6e6,0xffb3261e,0x16000000);
+    private static final Palette NIGHT=new Palette(0xff101010,0xff191919,0xffffffff,0xffb0b0b0,0xff353535,0xffffffff,0xff101010,0xff282828,0xffff9292,0x22ffffff);
     static int choice(Context c){int value=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getInt(KEY,SYSTEM);return value>=SYSTEM&&value<=DARK?value:SYSTEM;}
     static boolean requestedLight(Context c){int choice=choice(c);return choice==LIGHT||(choice==SYSTEM&&(c.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)!=Configuration.UI_MODE_NIGHT_YES);}
     static void apply(Activity a){a.setTheme(requestedLight(a)?R.style.Theme_ION_Light:R.style.Theme_ION);}
@@ -91,12 +91,12 @@ final class MinimalStyle {
         return row;
     }
     static void button(Button b,boolean primary,boolean danger){
-        Context c=b.getContext();Palette p=palette(c);int fill=primary?(danger?p.danger:p.accent):p.surface;
-        int fg=primary?(danger?(p==DAY?Color.WHITE:0xff161616):p.onAccent):danger?p.danger:p.fg;
+        Context c=b.getContext();Palette p=palette(c);int fill=primary?(danger?p.danger:p.selection):p.surface;
+        int fg=primary?(danger?(p==DAY?Color.WHITE:0xff161616):p.accent):danger?p.danger:p.fg;
         b.setAllCaps(false);b.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{p.muted,fg}));
         b.setTextSize(13);b.setTypeface(Typeface.DEFAULT,primary?Typeface.BOLD:Typeface.NORMAL);b.setLetterSpacing(0);
         b.setBackgroundTintList(null);b.setStateListAnimator(null);b.setElevation(0);
-        b.setBackground(ripple(c,solid(c,fill,primary?0:p.line,6),6));
+        b.setBackground(ripple(c,solid(c,fill,primary?(danger?p.danger:p.accent):p.line,6),6));
         b.setMinHeight(dp(c,48));b.setMinimumHeight(dp(c,48));b.setPadding(dp(c,12),dp(c,8),dp(c,12),dp(c,8));
     }
     static void settingsAction(Button b,int iconRes,boolean destructive){
