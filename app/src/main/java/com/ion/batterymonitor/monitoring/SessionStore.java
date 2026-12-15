@@ -49,7 +49,7 @@ final class SessionStore extends SQLiteOpenHelper {
     private static String mode(BatterySnapshot s) {
         return SessionMode.of(s.status);
     }
-    void accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, boolean screenBoundary) {
+    void accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, long screenBoundary) {
         String next = mode(s);
         if (id >= 0 && !mode.equals(next)) finish("Completed");
         if (id < 0) {
@@ -73,6 +73,10 @@ final class SessionStore extends SQLiteOpenHelper {
         analysis.add(previous,s,uptime,interactive,screenBoundary);
         previous = s; lastWall = System.currentTimeMillis();
         if (s.elapsedMs - lastSaved >= 30000) checkpoint();
+    }
+    long projectedMinutes() {
+        return previous == null ? -1 : SessionProjection.minutes(mode, startLevel, previous.percent,
+                previous.elapsedMs - startElapsed);
     }
     void checkpoint() {
         if (id < 0 || lastSaved == previous.elapsedMs) return;

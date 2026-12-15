@@ -29,14 +29,25 @@ final class BatteryAnalysis {
             maxTemp = Double.isFinite(maxTemp) ? Math.max(maxTemp, s.celsius) : s.celsius;
     }
     void add(BatterySnapshot a, BatterySnapshot b, long uptime, boolean interactive, boolean screenBoundary) {
+        add(a, b, uptime, interactive, screenBoundary ? -2L : -1L);
+    }
+    void add(BatterySnapshot a, BatterySnapshot b, long uptime, boolean interactive, long boundaryMs) {
         long dt = b.elapsedMs - a.elapsedMs, du = uptime - lastUptime;
         if (dt > 0 && du >= 0 && du <= dt + 5) {
             long awake = Math.min(dt, du);
             awakeMs += awake; sleepMs += dt - awake;
         }
-        boolean sameScreen = !screenBoundary && interactive == lastInteractive;
-        if (dt > 0 && sameScreen) {
-            if (interactive) onMs += dt; else offMs += dt;
+        boolean sameScreen = boundaryMs == -1 && interactive == lastInteractive;
+        // With no periodic screen-off polling, the next sample may be screen-on.
+        // Split time at receipt of a single matching broadcast. Mixed counter deltas
+        // remain unassigned unless the boundary coincides with the endpoint.
+        boolean split = interactive != lastInteractive && boundaryMs >= a.elapsedMs
+                && boundaryMs <= b.elapsedMs;
+        if (dt > 0 && (sameScreen || split)) {
+            long before = split ? boundaryMs - a.elapsedMs : dt;
+            long on = lastInteractive ? before : dt - before;
+            onMs += on;
+            offMs += dt - on;
         }
         int flow = SessionMode.direction(b.status);
         long delta = validCounter(a.chargeUah) && validCounter(b.chargeUah)
@@ -46,9 +57,9 @@ final class BatteryAnalysis {
                 && Math.abs((double)delta) <= 30000.0 * dt / 3600.0 + 5000
                 && flow != 0 && (flow > 0 ? delta >= 0 : delta <= 0);
         if (!valid) counterReliable = false;
-        if (valid && sameScreen) {
+        if (valid && (sameScreen || (split && boundaryMs == b.elapsedMs))) {
             double mah = Math.abs(delta) / 1000.0;
-            if (interactive) { onMah += mah; onCounterMs += dt; }
+            if (lastInteractive) { onMah += mah; onCounterMs += dt; }
             else { offMah += mah; offCounterMs += dt; }
         }
         if (!CalibrationAccounting.sameScaleAndSign(a.calibration,b.calibration)) peakWatts=Double.NaN;

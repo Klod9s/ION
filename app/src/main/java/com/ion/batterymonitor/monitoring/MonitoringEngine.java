@@ -34,7 +34,11 @@ public final class MonitoringEngine {
     private boolean recording;
     private volatile boolean recordingVisible;
     private long plannedDelay = -1;
-    private boolean intervalValid, screenBoundary;
+    private boolean intervalValid;
+    private long screenBoundary = -1;
+    private volatile long projectedMinutes = -1;
+
+    public long projectedMinutes() { return recordingVisible ? projectedMinutes : -1; }
     private long lastNotice=-1;
     private volatile long recordingGeneration;
     private long activeGeneration;
@@ -78,13 +82,14 @@ public final class MonitoringEngine {
     }
     public void setRecording(boolean enabled) {
         recordingVisible = enabled;
+        if (!enabled) projectedMinutes = -1;
         final long generation=++recordingGeneration;
         worker.execute(() -> {
             activeGeneration=generation;
             if (recording == enabled) {refreshTile();return;}
             intervalValid = false;
             try {
-                if (enabled) { ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=false; }
+                if (enabled) { ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=-1; }
                 else if (store != null) store.finish("Stopped");
                 recording = enabled;
             } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); failRecording(generation); }
@@ -98,7 +103,7 @@ public final class MonitoringEngine {
     }
     /** Worker-only cleanup. A stale failure must not stop a newer recording request. */
     private void failRecording(long generation){
-        recording=false;intervalValid=false;plannedDelay=-1;screenBoundary=false;
+        recording=false;intervalValid=false;plannedDelay=-1;screenBoundary=-1;
         if(store!=null){
             SessionStore failed=store;store=null;
             try{failed.finish("Interrupted");}catch(RuntimeException e){Log.w("IonMonitor","Finish failed",e);}
@@ -111,10 +116,12 @@ public final class MonitoringEngine {
             context.stopService(new android.content.Intent(context,BatteryMonitorService.class));
         });
     }
-    public void event(boolean screenTransition) {
+    public void event(long screenEventMs) {
         worker.execute(() -> {
             if (!recording && listener == null) return;
-            if (screenTransition) { screenBoundary = true; intervalValid = false; plannedDelay = -1; reader.pauseEvidence(); }
+            if (screenEventMs >= 0) {
+                // Multiple transitions before a sample have no reliable split.
+                screenBoundary = screenBoundary == -1 ? screenEventMs : -2; intervalValid = false; plannedDelay = -1; reader.pauseEvidence(); }
             reschedule(true);
         });
     }
@@ -139,9 +146,12 @@ public final class MonitoringEngine {
         });
     }
     public void usageHistory(Consumer<String> callback) {
+        usageHistory(null, callback);
+    }
+    public void usageHistory(SessionSummary session, Consumer<String> callback) {
         worker.execute(() -> {
             String result;
-            try { result = UsageHistory.read(context); }
+            try { result = UsageHistory.read(context, session); }
             catch (RuntimeException e) { result = "Usage events unavailable."; }
             final String value=result;
             main.post(() -> callback.accept(value));
@@ -235,7 +245,8 @@ public final class MonitoringEngine {
                 try {
                     store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
                             interactive,screenBoundary);
-                    screenBoundary = false;
+                    projectedMinutes = store.projectedMinutes();
+                    screenBoundary = -1;
                     try { alerts.observe(s); updateNotification(s); } catch (RuntimeException e) { Log.w("IonMonitor","Notification unavailable",e); }
                     if (!interactive) store.checkpoint();
                 } catch (RuntimeException storageError) {

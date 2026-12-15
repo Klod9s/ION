@@ -1,0 +1,49 @@
+package com.ion.batterymonitor.monitoring;
+
+import com.ion.batterymonitor.telemetry.BatterySnapshot;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public final class SessionProjectionTest {
+    @Test public void usesObservedRateOnlyWhenDirectionAndEvidenceAgree() {
+        assertEquals(90, SessionProjection.minutes("Charging", 50, 55, 600000));
+        assertEquals(90, SessionProjection.minutes("Discharging", 50, 45, 600000));
+        assertEquals(-1, SessionProjection.minutes("Charging", 50, 45, 600000));
+        assertEquals(-1, SessionProjection.minutes("Full", 95, 100, 600000));
+        assertEquals(-1, SessionProjection.minutes("Charging", 50, 55, 599999));
+        assertEquals(-1, SessionProjection.minutes("Discharging", 50, 48, 600000));
+        assertEquals(-1, SessionProjection.minutes("Charging", 50, Double.NaN, 600000));
+        assertEquals(-1, SessionProjection.minutes("Charging", 50, 100, 600000));
+        assertEquals(-1, SessionProjection.minutes("Discharging", 100, 97, 86400000));
+    }
+
+    private static BatterySnapshot sample(long time, long q) {
+        return new BatterySnapshot(time,-500000,q,50,-500,4,30,"Discharging","test","µA");
+    }
+
+    @Test public void longIdleUntilWakeSplitsAtObservedBoundaryWithoutInventingEnergy() {
+        BatterySnapshot a=sample(1000,2000000), b=sample(3601500,1900000);
+        BatteryAnalysis x=new BatteryAnalysis(a,1000,false);
+        x.add(a,b,2500,true,3601000L);
+        assertEquals(3600000, x.offMs);
+        assertEquals(500, x.onMs);
+        assertEquals(3599000, x.sleepMs);
+        assertEquals(0, x.offCounterMs+x.onCounterMs);
+        assertFalse(x.counterReliable);
+    }
+
+    @Test public void ambiguousTransitionsAreUnassignedAndEndpointIsCountedOnce() {
+        BatterySnapshot a=sample(1000,2000000), b=sample(61000,1990000);
+        for(long boundary:new long[]{-2,-1,500,65000}){
+            BatteryAnalysis x=new BatteryAnalysis(a,1000,false);
+            x.add(a,b,2000,true,boundary);
+            assertEquals(0, x.offMs+x.onMs);
+        }
+        BatteryAnalysis x=new BatteryAnalysis(a,1000,false);
+        x.add(a,b,2000,true,61000L);
+        assertEquals(60000, x.offMs);
+        assertEquals(60000, x.offCounterMs);
+        assertEquals(10, x.offMah,0);
+        assertEquals(0, x.onMs+x.onCounterMs);
+    }
+}

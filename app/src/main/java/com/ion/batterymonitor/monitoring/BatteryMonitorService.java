@@ -37,7 +37,7 @@ public final class BatteryMonitorService extends Service {
                 if (status == lastStatus && level == lastLevel && plug == lastPlug && !tempCross && !cooled) return;
                 lastStatus = status; lastLevel = level; lastPlug = plug;
             }
-            MonitoringEngine.get(c).event(screen);
+            MonitoringEngine.get(c).event(screen ? android.os.SystemClock.elapsedRealtime() : -1);
         }
     };
     @Override public int onStartCommand(Intent intent,int flags,int startId) {

@@ -25,11 +25,20 @@ public final class UsageHistory {
                     == AppOpsManager.MODE_ALLOWED;
         } catch (RuntimeException e) { return false; }
     }
-    static String read(Context c) {
+    static String read(Context c, SessionSummary session) {
         if (!allowed(c)) return "Usage Access not granted.";
         UsageStatsManager service=c.getSystemService(UsageStatsManager.class);
         if(service==null) return "Usage events unavailable.";
-        long end=System.currentTimeMillis(), start=end-3600000L;
+        long now=System.currentTimeMillis();
+        long end=now, start=end-3600000L;
+        String window="Last hour";
+        if(session!=null) {
+            if(session.duration<=0 || session.start<0 || session.start>now
+                    || session.duration>now-session.start) return "Session time unavailable on this device.";
+            end=session.start+session.duration;
+            start=Math.max(session.start,end-86_400_000L);
+            window=start==session.start?"Session time":"Last 24 hours of session";
+        }
         UsageEvents events=service.queryEvents(start,end);
         if(events==null) return "Usage events unavailable.";
         UsageEvents.Event e=new UsageEvents.Event();
@@ -45,8 +54,8 @@ public final class UsageHistory {
         Map<String,Long> totals=timeline.totals();
         List<Map.Entry<String,Long>> rows=new ArrayList<>(totals.entrySet());
         rows.sort((a,b)->Long.compare(b.getValue(),a.getValue()));
-        if(rows.isEmpty()) return "No complete observed foreground intervals in the last hour.";
-        StringBuilder out=new StringBuilder("Last hour · observed activity only");
+        if(rows.isEmpty()) return "No observed foreground intervals for this time on this device.";
+        StringBuilder out=new StringBuilder(window).append(" · this device only");
         if(Build.VERSION.SDK_INT<28) out.append("\nScreen state unavailable on this Android version.");
         for(int i=0;i<Math.min(15,rows.size());i++){
             Map.Entry<String,Long> row=rows.get(i);

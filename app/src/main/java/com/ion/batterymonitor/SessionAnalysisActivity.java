@@ -97,6 +97,27 @@ public final class SessionAnalysisActivity extends Activity {
         if(Double.isFinite(share)){ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);bar.setProgress((int)Math.round(Math.max(0,Math.min(1,share))*100));sleep.addView(bar);}
         if(Double.isFinite(e.capacity))row(card("CAPACITY ESTIMATE"),"Gauge estimate",fmt(e.capacity,"%.0f mAh"));
+        LinearLayout activity=card("APP ACTIVITY");
+        TextView usage=text("Show foreground time on this device during the session, up to 24 hours. Requires Usage Access. App time does not measure energy use.",13,palette.muted,false);
+        activity.addView(usage);
+        Button read=new Button(this);
+        read.setText(UsageHistory.allowed(this)?"Show app activity":"Open Usage Access");
+        MinimalStyle.button(read,false,false);
+        activity.addView(read);
+        read.setOnClickListener(v->{
+            if(!UsageHistory.allowed(this)){
+                try { startActivity(new android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+                catch(RuntimeException unavailable){usage.setText("Usage Access settings unavailable.");}
+                return;
+            }
+            int ticket=generation;
+            read.setEnabled(false);
+            MonitoringEngine.get(this).usageHistory(e.summary,result->{
+                if(ticket!=generation||isFinishing()||isDestroyed())return;
+                read.setEnabled(true);
+                usage.setText(UsageHistory.allowed(this)?result:"Usage Access revoked.");
+            });
+        });
         LinearLayout raw=card("MEASUREMENT DETAILS");
         TextView details=text(e.detail,13,palette.muted,false);details.setVisibility(View.GONE);
         Button expand=new Button(this);expand.setText(R.string.analysis_show_report);MinimalStyle.button(expand,false,false);raw.addView(expand);raw.addView(details);

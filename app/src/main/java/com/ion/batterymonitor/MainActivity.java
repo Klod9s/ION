@@ -42,7 +42,8 @@ public final class MainActivity extends Activity {
     private LinearLayout content,history;
     private TextView sessionCount;
     private int historyGeneration;
-    private TextView percent,state,current,watts,voltage,temp,diagnostics;
+    private long shownEta = -1;
+    private TextView projection,percent,state,current,watts,voltage,temp,diagnostics;
     private Button unitButton,recordButton;
     private TextView usageText,healthText,cycleText,retentionValue,capacityEstimate,designValue,confidenceValue,rangeValue;
     private LinearLayout capacityHistory,pinBanner;
@@ -114,6 +115,9 @@ public final class MainActivity extends Activity {
         LinearLayout summary=new LinearLayout(this);summary.setGravity(android.view.Gravity.CENTER_VERTICAL);
         percent=text("—",23,fg);percent.setTypeface(null,Typeface.BOLD);summary.addView(percent,new LinearLayout.LayoutParams(0,-2,1));
         state=text("Reading…",14,muted);summary.addView(state);hero.addView(summary);
+        projection=text("",13,muted);
+        projection.setVisibility(View.GONE);
+        hero.addView(projection);
         recordButton=button("Start monitoring");MinimalStyle.button(recordButton,true,false);hero.addView(recordButton);recordButton.setOnClickListener(v->toggleRecording());
         LinearLayout chart=panel("Current · last 60 seconds");
         current=text("—",28,fg);chart.addView(current);
@@ -624,6 +628,13 @@ public final class MainActivity extends Activity {
         if(old==null||!same(old.percent,s.percent))changedText(percent,fmt(s.percent,"%.0f%%"));
         if(old==null||!old.status.equals(s.status))changedText(state,s.status);
         boolean recording=engine.isRecording();
+        long eta=engine.projectedMinutes();
+        if(old==null||eta!=shownEta||!old.status.equals(s.status)){
+            shownEta=eta;
+            projection.setVisibility(eta>0?View.VISIBLE:View.GONE);
+            if(eta>0)projection.setText(String.format(Locale.getDefault(),"~%d h %02d min to %s · session average",
+                    eta/60,eta%60,"Charging".equals(s.status)?"full":"empty"));
+        }
         if(recording!=renderedRecording){renderedRecording=recording;recordButton.setText(recording?"Stop monitoring":"Start monitoring");MinimalStyle.button(recordButton,true,recording);}
         if(recording&&starting){starting=false;recordButton.setEnabled(true);}
         if(old==null||!same(old.milliamps,s.milliamps))changedText(current,fmt(s.milliamps,"%+.1f mA"));
