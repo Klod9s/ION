@@ -11,6 +11,10 @@ final class DrainWindows {
     private final int[] duration = new int[SIZE], uah = new int[SIZE];
     private int next, count;
     private long pendingStart, pendingEnd, pendingCharge;
+    private String pendingUid;
+    private final boolean keepHistory;
+    DrainWindows(){this(true);}
+    DrainWindows(boolean keepHistory){this.keepHistory=keepHistory;}
 
     /** Copy only on an explicit app report, before transferring work off the sampler. */
     DrainWindows snapshot(){
@@ -22,7 +26,7 @@ final class DrainWindows {
         copy.next=next;copy.count=count;
         return copy;
     }
-    void boundary() { pendingStart = pendingEnd = pendingCharge = 0; }
+    void boundary() { pendingStart = pendingEnd = pendingCharge = 0; pendingUid=null; }
 
     static final class Window {
         final String uid;final long start;final int duration,uah;
@@ -39,19 +43,24 @@ final class DrainWindows {
             int last = (next + SIZE - 1) % SIZE;
             if (from < start[last] + duration[last]) { next = count = 0; boundary(); }
         }
-        if (pendingEnd != from) {
+        if (pendingEnd != from || !java.util.Objects.equals(pendingUid,uid)) {
             pendingStart = from;
+            pendingUid=uid;
             pendingCharge = 0;
         }
         pendingCharge += drop;
         pendingEnd = to;
         if (to - pendingStart < 30000) return null;
-        Window completed=new Window(uid,pendingStart,(int)(to-pendingStart),(int)pendingCharge);
-        restore(completed);
+        return flush();
+    }
+    Window flush(){
+        if(pendingUid==null||pendingEnd<=pendingStart)return null;
+        Window completed=new Window(pendingUid,pendingStart,(int)(pendingEnd-pendingStart),(int)pendingCharge);
+        if(keepHistory)restore(completed);
         boundary();return completed;
     }
     void restore(Window w){
-        if(w.uid==null||w.start<=0||w.duration<30000||w.duration>65000||w.uah<0)return;
+        if(w.uid==null||w.start<=0||w.duration<=0||w.duration>65000||w.uah<0)return;
         if(count>0){int last=(next+SIZE-1)%SIZE;if(w.start<start[last]+duration[last]){next=count=0;}}
         session[next]=w.uid;start[next]=w.start;duration[next]=w.duration;uah[next]=w.uah;
         next = (next + 1) % SIZE;
