@@ -24,6 +24,8 @@ public final class ChargeCurveMigrationTest {
                 old.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL,on_ms INTEGER,off_ms INTEGER,sleep_ms INTEGER,awake_ms INTEGER,on_counter_ms INTEGER,off_counter_ms INTEGER,on_mah REAL,off_mah REAL,peak_w REAL,max_temp REAL,capacity_mah REAL,uid TEXT)");
                 old.execSQL("CREATE UNIQUE INDEX session_uid ON sessions(uid)");
                 old.execSQL("INSERT INTO sessions (_id,uid,mode,state,start_wall,end_wall,duration_ms,start_level,end_level,covered_ms,mah,wh) VALUES (1,'0123456789abcdef0123456789abcdef','Charging','Stopped',1000,61000,60000,20,21,0,0,0)");
+                // Legacy awake/asleep subtotals can be shorter than the sampled interval.
+                old.execSQL("UPDATE sessions SET covered_ms=60000,awake_ms=50000,sleep_ms=0 WHERE _id=1");
                 old.setVersion(3);
             }
             store=new SessionStore(context,name);
@@ -41,6 +43,7 @@ public final class ChargeCurveMigrationTest {
             assertEquals(1,store.restoreFrom(new ByteArrayInputStream(bytes)));
             assertEquals(0,store.restoreFrom(new ByteArrayInputStream(bytes)));
             SessionEntry entry=store.history("0123456789abcdef0123456789abcdef",null).get(0);
+            assertEquals(60000,entry.summary.levelMs);
             assertEquals(2,entry.chargeCurve().count());assertEquals(4,entry.chargeCurve().power(20),0);
             JSONObject invalid=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
             invalid.getJSONArray("sessions").getJSONObject(0).put("charge_curve","20:999:31");

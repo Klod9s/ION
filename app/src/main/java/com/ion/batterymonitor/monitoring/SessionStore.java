@@ -66,7 +66,7 @@ final class SessionStore extends SQLiteOpenHelper {
         db.execSQL("ALTER TABLE sessions ADD COLUMN level_ms INTEGER");
         db.execSQL("CREATE INDEX session_time ON sessions(start_wall,_id)");
         // Older sessions already kept awake + sleep up to the last gauge reading.
-        db.execSQL("UPDATE sessions SET level_ms=awake_ms+sleep_ms WHERE awake_ms>=0 AND sleep_ms>=0 AND awake_ms+sleep_ms<=duration_ms");
+        db.execSQL("UPDATE sessions SET level_ms=awake_ms+sleep_ms WHERE awake_ms>=0 AND sleep_ms>=0 AND awake_ms+sleep_ms BETWEEN covered_ms AND duration_ms");
     }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");

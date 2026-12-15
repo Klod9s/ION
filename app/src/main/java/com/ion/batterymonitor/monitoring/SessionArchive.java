@@ -165,7 +165,10 @@ final class SessionArchive {
                 case NULL:reader.nextNull();row.put(key,JSONObject.NULL);break;
                 case NUMBER:row.put(key,reader.nextDouble());break;
                 case STRING:row.put(key,reader.nextString());break;
-                default:reader.skipValue();
+                default:
+                    if(key.equals("usage_origin")||key.equals("charge_curve")||key.equals("charge_times")
+                            ||key.equals("level_ms"))throw bad();
+                    reader.skipValue();
             }
         }
         reader.endObject();
