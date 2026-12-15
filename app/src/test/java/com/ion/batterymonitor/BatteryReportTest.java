@@ -113,6 +113,16 @@ public final class BatteryReportTest {
         assertEquals(42,report.sensors.get("battery.cycle_count"),0);
         assertThrows(IOException.class,()->parse(STATS+"ION_STATS_FAILED\n"));
     }
+    @Test public void healthProbeReadsOnlyCapacityAndCycleNodes(){
+        String script=ProbeCommand.HARDWARE_SCRIPT;
+        assertTrue(script.contains("for d in battery bms;"));
+        assertTrue(script.contains("for n in charge_full charge_full_design cycle_count;"));
+        assertTrue(script.contains("case $u in 0)"));
+        assertFalse(script.contains("dumpsys"));
+        assertFalse(script.contains("wakeup_sources"));
+        assertFalse(script.contains("current_now"));
+        assertTrue(script.endsWith("echo "+ProbeCommand.END));
+    }
     @Test public void requestIsFixedAndUsesCurrentStatsWithoutClearingHistory() {
         String script=ProbeCommand.SCRIPT;
         assertTrue(script.contains("batterystats -c --charged"));
