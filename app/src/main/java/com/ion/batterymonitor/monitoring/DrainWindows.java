@@ -24,12 +24,16 @@ final class DrainWindows {
     }
     void boundary() { pendingStart = pendingEnd = pendingCharge = 0; }
 
-    void add(String uid, long from, long to, long elapsed, long drop) {
+    static final class Window {
+        final String uid;final long start;final int duration,uah;
+        Window(String uid,long start,int duration,int uah){this.uid=uid;this.start=start;this.duration=duration;this.uah=uah;}
+    }
+    Window add(String uid, long from, long to, long elapsed, long drop) {
         long dt = to - from;
         if (from <= 0 || elapsed <= 0 || elapsed > 35000 || dt <= 0
                 || Math.abs(dt - elapsed) > 1000 || drop < 0 || drop > 30000.0 * elapsed / 3600 + 5000) {
             boundary();
-            return;
+            return null;
         }
         if (count > 0) {
             int last = (next + SIZE - 1) % SIZE;
@@ -41,14 +45,17 @@ final class DrainWindows {
         }
         pendingCharge += drop;
         pendingEnd = to;
-        if (to - pendingStart < 30000) return;
-        session[next] = uid;
-        start[next] = pendingStart;
-        duration[next] = (int)(to - pendingStart);
-        uah[next] = (int)pendingCharge;
+        if (to - pendingStart < 30000) return null;
+        Window completed=new Window(uid,pendingStart,(int)(to-pendingStart),(int)pendingCharge);
+        restore(completed);
+        boundary();return completed;
+    }
+    void restore(Window w){
+        if(w.uid==null||w.start<=0||w.duration<30000||w.duration>65000||w.uah<0)return;
+        if(count>0){int last=(next+SIZE-1)%SIZE;if(w.start<start[last]+duration[last]){next=count=0;}}
+        session[next]=w.uid;start[next]=w.start;duration[next]=w.duration;uah[next]=w.uah;
         next = (next + 1) % SIZE;
         if (count < SIZE) count++;
-        boundary();
     }
 
     /** Traverse once in timestamp order. Intervals crossing an app switch stay unassigned. */
