@@ -21,6 +21,7 @@ final class SessionAppsPanel extends LinearLayout {
     private AppUsage result;
     private int sort;
     private int request;
+    private double matchedTotal;
     SessionAppsPanel(Activity host,SessionSummary session,BooleanSupplier valid){
         super(host);this.host=host;this.session=session;this.valid=valid;palette=MinimalStyle.palette(host);
         setOrientation(VERTICAL);
@@ -50,19 +51,23 @@ final class SessionAppsPanel extends LinearLayout {
         });
     }
     private double value(AppUsage.Row r){return sort==2?r.observedMah():sort==1?r.serviceWhileOff():r.foreground();}
-    private String amount(AppUsage.Row r){return sort==2?ReadingFormat.counterChange(r.observedMah()):ReadingFormat.time(value(r));}
+    private String amount(AppUsage.Row r){return sort==2?DrainDisplay.format(r.observedMah(),matchedTotal,DrainDisplay.percent(host)):ReadingFormat.time(value(r));}
     private void render(){
         removeAllViews();
         if(result==null||!result.available){addView(text(result==null?"App usage unavailable":result.title,false));addView(button("Refresh",this::load));return;}
         if(!result.serviceEvents&&sort==1)sort=0;
         String[] options=result.serviceEvents?new String[]{"Screen on","Screen off","Phone drain"}:new String[]{"Foreground","Phone drain"};
         int index=sort==2?options.length-1:sort;
+        addView(new ChoiceStrip(host,options,index,i->{sort=i==options.length-1?2:i;render();}));
         LinearLayout controls=new LinearLayout(host);controls.setGravity(Gravity.CENTER_VERTICAL);
-        Button select=button(options[index]+"  ▾",()->new MinimalStyle.Builder(host).setTitle("App usage")
-                .setSingleChoiceItems(options,index,(d,i)->{d.dismiss();sort=i==options.length-1?2:i;render();})
-                .setNegativeButton(android.R.string.cancel,null).show());
-        controls.addView(select,new LayoutParams(0,-2,1));
+        matchedTotal=0;
+        for(AppUsage.Row r:result.rows)if(Double.isFinite(r.observedMah()))matchedTotal+=r.observedMah();
+        if(sort==2){
+            boolean percent=DrainDisplay.percent(host);
+            controls.addView(new ChoiceStrip(host,new String[]{"mAh","%"},percent?1:0,i->{DrainDisplay.setPercent(host,i==1);render();}),new LayoutParams(0,-2,1));
+        }else controls.addView(new android.view.View(host),new LayoutParams(0,1,1));
         controls.addView(MinimalStyle.icon(host,R.drawable.ic_action_refresh,"Refresh app usage",v->load()));addView(controls);
+        if(sort==2&&DrainDisplay.percent(host))addView(text("% of matched phone drain",false));
         List<AppUsage.Row> rows=new ArrayList<>(result.rows);
         rows.removeIf(r->sort==2?r.coverage()==0:value(r)<=0);
         rows.sort((a,b)->Double.compare(value(b),value(a)));
