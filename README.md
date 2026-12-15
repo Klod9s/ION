@@ -1,18 +1,61 @@
-# ION — Standard mode | 0.4.0-dev
+# ION · Battery monitor
 
-I0–I9: native Android battery reader, Minimal Light/Dark, one current graph, user-started foreground recording and SQLite session summaries. No root, Shizuku, WADB, companion dependencies, internet permission or wake lock. Not a completed battery monitor yet.
+This experimental branch has two builds. **Standard** is the default and works without elevated access. **Advanced** adds an optional diagnostics page. Both use the same minimal light and dark themes, package ID, local database and recording engine. Install with the same signing key to switch builds in place. Stop recording before updating the APK.
 
-## Build (Windows)
+## Build and test
 
-The project matches the AGP 9.5.1 / Gradle 9.6.0 / API 37 setup inspected in ONYX's master branch; use the same installed JDK and Android SDK. Java source level 11, minSdk 26. The wrapper properties are included, but the binary wrapper JAR and launch scripts are NOT in this archive. Copy them from your existing ONYX checkout (do not copy app/build files or signing secrets). In Command Prompt, from the extracted ION directory:
+Use Android SDK 37, Gradle 9.6.0 and AGP 9.5.1. The Gradle daemon requests JDK 25. Set `sdk.dir` locally if the committed development path differs. This checkout contains wrapper properties only. Use your existing wrapper JAR or replace `java -jar gradle\wrapper\gradle-wrapper.jar` with an installed `gradle` command.
 
-```cmd
-copy "C:\Users\Seren\AndroidStudioProjects\MyApplication final test legion\gradle\wrapper\gradle-wrapper.jar" gradle\wrapper\gradle-wrapper.jar
-java -jar gradle\wrapper\gradle-wrapper.jar testDebugUnitTest lintDebug assembleDebug
+From the ION directory in PowerShell, build Standard with
+
+```powershell
+java -jar gradle\wrapper\gradle-wrapper.jar testDebugUnitTest lintDebug lintRelease assembleDebug assembleRelease
+```
+
+To test Advanced, run
+
+```powershell
+java -jar gradle\wrapper\gradle-wrapper.jar -PionAdvanced=true testDebugUnitTest lintDebug lintRelease assembleDebug assembleRelease
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-If Android Studio needs SDK location, open the project and configure its SDK, or set `sdk.dir` in local.properties. The jar path above assumes the previous ONYX checkout location; adapt if it moved. Alternatively use installed Gradle 9.6.0 to generate the wrapper. Debug signing only, no release key. Android build/device testing not performed in the packaging environment (no SDK or Gradle). Use `tools/test-core.sh` (JDK 11+) to run calibration, monitoring and new analysis checks. The new checks have not been executed in this environment. Android build, UI, service lifecycle, SQLite and overhead still require device verification.
+Both commands use the same output paths. Install the desired APK before switching builds. The release APK is unsigned. Standard excludes the elevated source set, Shizuku provider, ADB libraries and Internet permission. Advanced uses a restricted JitPack repository for libadb and SPAKE2. See [dependency notices](THIRD_PARTY_NOTICES.md).
+
+## Standard monitoring
+
+- **Monitor** shows signed battery-side power, current, voltage, temperature, charge counter and calibration. Start monitoring to record with a visible notification. When a charging or discharging session spans at least 10 minutes and three percentage points in the expected direction, a rough time to full or empty appears under the level. Changes in load or charging speed affect this estimate.
+- **Sessions** contains history, comparisons, export and restore. The menu's **Discharge summary** covers the last 24 hours and seven days. Only completed or stopped discharge sessions wholly inside each window with consistent timestamps count. Screen rates use valid counter coverage. Results can omit parts of the day.
+- **Session analysis → App activity** optionally queries Usage Access on demand. It looks up this phone's activity during the session time, limited to the last 24 hours of the session and 20,000 events. Imported sessions still query this phone. Foreground minutes can overlap and do not measure energy. No package history is stored.
+- **Health** estimates capacity from qualified charging sessions and a user-entered design capacity. It can take several sessions to build evidence.
+- **Settings** contains theme, calibration, optional usage access and threshold alerts. Screen transitions now split elapsed time at an observed broadcast. Multiple or unobserved transitions remain unassigned. Mixed counter deltas are excluded. There is no timer during screen-off, reboot autostart or wake lock. Android can delay broadcasts and alerts.
+
+The database stays at version 3. There is no persistent per-sample charging curve. Device testing is still required for notification delivery, sensor accuracy, session continuity and overhead.
+
+## Optional battery insights
+
+In Advanced, open **Settings → Advanced → Battery insights**. Choose a source and tap **Read snapshot**. Each read is independent. Access failures do not switch to another source or stop recording.
+
+| Source | Setup and behavior |
+| --- | --- |
+| Shizuku | Start Shizuku and grant ION access on request. ION uses a temporary user service for one fixed read, then unbinds. |
+| Wireless ADB | On Android 11 or newer, use split screen with Developer options → Wireless debugging. Open **Pair device with pairing code**. Enter the pairing port and six digits in ION. After pairing, enter the separate **connection port** shown on the main Wireless debugging page. Update it when Android changes ports. |
+| Root | Select Root explicitly and approve the superuser request. Kernel wakeup counts are shown when the kernel exposes a supported table. Root-backed Shizuku or ADB can provide these too. |
+
+Wireless ADB is restricted to `127.0.0.1`. The local identity is encrypted with Android Keystore and stored outside backups. To revoke it, forget the local key in ION and remove ION from Android's paired devices. The pairing code and snapshot data are not written to session storage. Reinstalling Standard alone does not revoke pairing. Advanced lint flags trust-manager implementations in libadb and Bouncy Castle. Do not extend this client to remote hosts without a separate transport review.
+
+The app reads Android's current BatteryStats window with `dumpsys -t 8 batterystats -c --charged`. Estimated per-UID drain and component estimates overlap. Sampled ION energy and system estimates can have very different time windows. Shared UIDs stay grouped. Unknown UIDs retain their numeric labels. Output is bounded, so unusually large reports may omit entries. See [Android battery diagnostics](https://developer.android.com/tools/dumpsys#battery).
+
+Tap **Use as baseline**, use the phone while unplugged and return to read again. Comparisons require the same statistics start time, more time on battery and a nondecreasing total. The ranking shows increases only for UIDs with matching labels in both reads. Closing or recreating the screen, including rotation, clears the in-memory baseline.
+
+Available battery, BMS and USB values use standard Linux power-supply units. Drivers can disagree or use other units. Full/design ratios are separate from Standard health estimates. USB limits do not measure wall power. Kernel wakeup counts may span the current boot. These tools issue no charging, kernel or BatteryStats reset commands.
+
+### On-device checks before merging
+
+1. Start a Standard recording, lock and unlock the phone, and check screen-off duration. Stop, open the session and test Usage Access granted, denied and revoked. Check the discharge summary and an existing backup.
+2. Install Advanced over Standard. Confirm old sessions and settings survive. With monitoring running, deny Shizuku and root, use an incorrect port, then confirm the recording still progresses.
+3. Read with each available method. Compare against Android's battery usage view over the same time period. Repeat after a workload, verify the baseline comparison and check unsupported fields. Disconnect each source and retry.
+4. Forget the ADB key, remove the pairing on Android, then pair again. Rotate during a read and leave the screen. Check that the old result cannot appear on the new screen.
+5. Reinstall Standard with the same signer. Confirm normal monitoring and history still work. Compare idle drain in matched screen-off runs without simultaneous monitoring apps.
 
 ## Architecture
 
@@ -25,7 +68,7 @@ If Android Studio needs SDK location, open the project and configure its SDK, or
 - `SessionStore`: SQLite summaries, 30-second periodic checkpoints and screen-off checkpoints; charging/discharging segmentation while recording is enabled; interrupted rows marked on reopening. No persistent per-sample graph history yet. Session boundaries use observed readings.
 - `EnergyInterval`: gap and calibration-boundary rejection; sampled energy and coverage instead of extrapolated screen-off watts. Charge-counter endpoint difference is raw net change, not verified capacity.
 
-The calibration approach is informed by reviewing ONYX but implemented independently for public APIs only. No direct source copied, no shared dependencies. The repository includes the GPL-3.0 license. No release distribution yet.
+The calibration approach is informed by reviewing ONYX but implemented independently for public APIs only. The optional Advanced build separately adapts ONYX pairing and identity handling. The repository includes the GPL-3.0 license. No release distribution yet.
 
 ## Device checklist
 
@@ -39,7 +82,7 @@ The calibration approach is informed by reviewing ONYX but implemented independe
 ## I5–I7 analysis
 
 - App activity: optional Usage Access, read on explicit request only, last hour of observed resumed-activity events. No app-power attribution or permanent app history; incomplete intervals, split-screen and OEM event behavior limit accuracy. No polling or additional worker.
-- Session analysis: sampled average power/current, peak watts (only with consistent calibration), maximum temperature, level change per hour, rough active-session projection, screen-on/off counter rates and coverage durations, deep sleep estimated from elapsed time minus uptime. Ambiguous screen transitions remain unassigned.
+- Session analysis: sampled average power/current, peak watts (only with consistent calibration), maximum temperature, level change per hour, rough active-session projection, screen-on/off counter rates and coverage durations, deep sleep estimated from elapsed time minus uptime. Multiple or unobserved screen transitions remain unassigned.
 - Health: user-provided rated design capacity; median of up to 20 qualified completed/stopped charging sessions. Requires at least 20 percentage points over 10 minutes, plausible monotonic charge-counter readings without large gaps, and plausible capacity. Estimates are gauge-based; displayed confidence describes repeatability, not accuracy. Cycle count is available on Android 14+ only if reported.
 - SQLite version 2 adds nullable columns without dropping existing sessions. Older sessions have no retroactive health or screen statistics. No continuous charging curve or persistent app timeline yet.
 - Verify upgrade without data loss; grant/deny/revoke Usage Access; record unplugged screen-on then screen-off; charge over a 20-point range; check capacity and missing sensor handling.
@@ -50,35 +93,23 @@ The calibration approach is informed by reviewing ONYX but implemented independe
 - Optional charge target (50–100%), low battery (5–40%) and temperature (35–60 °C) alerts; enter 0 to disable. Alerts require active monitoring and enabled notifications. Independent alert hysteresis avoids repeated notifications; changing one threshold does not rearm unrelated alerts. No charging controls, exact alarms, wake locks or separate sampling loop. The monitor notification updates at most every 30 seconds when a sample is available.
 - Quick Settings tile starts through the visible activity with confirmation and stops the running monitor. Add it from the Android tile editor.
 - Compare or delete finished sessions from the latest 100 rows. CSV exports and JSON backups include all finished sessions up to 10,000 records/12 MiB, not settings or active sessions. Restore merges by stable identifier without overwriting an existing record; invalid archives roll back. Restored capacity estimates must agree with their original charging endpoints. Restore only your own device history if using battery health estimates. Stop monitoring before restoring. Files are chosen through Android's document picker.
-- Database version 3 adds stable session IDs while preserving prior history. New alert and session-mode regression tests are in the normal Gradle test suite; execution and Android device verification are pending.
+- Database version 3 adds stable session IDs while preserving prior history. Alert and session-mode regression tests run in the Gradle test suite.
 - Test at 100% while plugged in, start/stop via the tile and notification, configure an alert, compare two finished sessions, export CSV, and restore the same JSON twice. Verify no duplicate rows and no history loss.
-
-## Next milestones
-
-I10 refinement; I11 device/overhead tests; I12 release. Privileged access and companion integration excluded from Standard mode.
-
-## Experimental signature theme
-
-This branch replaces the Minimalist appearance with a dark ONYX-inspired signature palette (#EAFF00 accent), gradient cards, static glass-style actions and cached graph glow. All app-owned alert dialogs share a themed builder; validated capacity and alert dialogs retain their custom positive-button handlers. Destructive confirmations use red. System permission dialogs, document pickers, keyboard, notifications and Quick Settings remain system-controlled. No sampler or database changes. Android rendering and lint must be verified on a device.
-
-## Experimental ONYX monitor layout
-
-Four persistent tabs (Monitor, Sessions, Health, Settings), a large signed battery-side wattage hero, one 60-second current chart, and numeric live stats. Calibration and usage controls live in Settings; full session details open from compact history rows. The glass drawable adapts ONYX's actual Monitor glass shader construction, with translucent fills, lower-corner glow and gradient strokes cached on bounds changes. All app dialogs retain shared signature styling, with inset surfaces and padded capacity input. This is a visual/UI branch; no changes to telemetry, service or database. Compile/lint and device rendering still require verification.
 
 ### I10 analysis, health and settings refinement
 
-Session cards open an internal read-only analysis screen; use Compare with… to pin session A and tap another finished session B. Both screens query stored session data on the existing worker. Comparisons display coverage and missing measurements explicitly; they do not infer charger input efficiency. Health uses the same qualified capacity estimates in a median/range report, with a design-capacity retention hero and up to 20 estimates. Settings uses collapsible groups and information dialogs. Existing schema and sampling policy are unchanged. History and analysis retain the most recent 100 rows limit. New HealthReport unit tests require running the Gradle test task; device UI and lint verification are pending.
+Session cards open an internal read-only analysis screen; use Compare with… to pin session A and tap another finished session B. Both screens query stored session data on the existing worker. Comparisons display coverage and missing measurements explicitly; they do not infer charger input efficiency. Health uses the same qualified capacity estimates in a median/range report, with a design-capacity retention hero and up to 20 estimates. Settings uses collapsible groups and information dialogs. Existing schema and sampling policy are unchanged. History and analysis retain the most recent 100 rows limit. HealthReport unit tests run in the Gradle test suite.
 
 ## Minimal theme experiment
 
-This branch preserves the latest four-tab layout, structured session analysis, pinned comparison, health reports, and monitoring behavior from `experimental/onyx-monitor-layout`. The Signature branch remains separate. Settings → Appearance offers Follow system (default), Minimal light, and Minimal dark. Both palettes use flat monochrome surfaces, compact 6dp corners, contrast-aware icons and dialogs, and one non-glowing current graph. Theme changes recreate only the activity; the process-wide monitoring service and stored sessions remain independent. Android build, lint, and visual verification are pending.
+This branch preserves the latest four-tab layout, structured session analysis, pinned comparison, health reports, and monitoring behavior from `experimental/onyx-monitor-layout`. The Signature branch remains separate. Settings → Appearance offers Follow system (default), Minimal light, and Minimal dark. Both palettes use flat monochrome surfaces, compact 6dp corners, contrast-aware icons and dialogs, and one non-glowing current graph. Theme changes recreate only the activity; the process-wide monitoring service and stored sessions remain independent. Visual verification on a device is pending.
 
 ## I11 — accuracy, lifecycle and efficiency audit
 
 - Sampled energy and peak power now exclude the unverified Android-default current unit. If effective unit or sign changes, earlier sampled totals/peak in the current session are discarded rather than mixing potentially incorrect scales. Counter-based statistics, elapsed duration and capacity qualification are independent. A confidence-label change alone does not reset accumulated totals. Users may see reduced coverage or unavailable energy until automatic inference succeeds or the correct unit is selected manually. Historical finished sessions are not rewritten.
 - Avoid duplicate checkpoints, per-sample calibration label allocations, unchanged UI text formatting/updates, notification IPC when all alerts are disabled, repeated screen-state reads, and JSON objects during CSV exports. UI sample delivery is latest-only under main-thread congestion; recording still accounts for each worker sample. Analysis opens using a targeted query for one or two stable session UIDs; deletion and pinning also use those UIDs rather than reusable SQLite row IDs.
 - Foreground start is idempotent, blocked monitoring notifications prevent startup, and stale storage failures cannot stop a newer recording request. Failed storage is closed and recovered on the next open. Archive validation rejects impossible sampled totals and peaks; restore remains transactional. No schema migration, new permissions, new worker, wake lock, or sampling cadence change.
-- Verification: 80 SDK-free Java assertions passed (24 calibration, 31 monitoring, 25 analysis), using copies verified against the Git blob hashes of the checked-in sources. Android Gradle build, lint, actual SQLite/SAF and foreground-service behavior, OEM compatibility, and physical battery-overhead testing remain pending.
+- Verification: 80 SDK-free Java assertions passed (24 calibration, 31 monitoring, 25 analysis), using copies verified against the Git blob hashes of the checked-in sources. On-device SQLite and document picker behavior, foreground-service behavior, OEM compatibility and physical battery overhead still need verification.
 
 ### I11 device verification
 
