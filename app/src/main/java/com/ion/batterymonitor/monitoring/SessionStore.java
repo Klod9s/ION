@@ -103,7 +103,7 @@ final class SessionStore extends SQLiteOpenHelper {
             id = getWritableDatabase().insertOrThrow("sessions", null, v);
             return;
         }
-        EnergyInterval interval = SessionMode.direction(mode) == 0 ? EnergyInterval.empty() : EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
+        EnergyInterval interval = SessionMode.direction(mode) == 0 || !analysis.canSampleInterval(previous,s,uptime,interactive,screenBoundary) ? EnergyInterval.empty() : EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
         // A correction may mean earlier integrated power used the wrong scale/sign.
         // Keep duration and counter analysis, but discard the questionable sampled totals.
         if (!CalibrationAccounting.sameScaleAndSign(previous.calibration,s.calibration)) {
@@ -114,12 +114,13 @@ final class SessionStore extends SQLiteOpenHelper {
         covered += interval.durationMs; mah += interval.mah; wh += interval.wh;
         long beforeOn = analysis.onCounterMs;
         analysis.add(previous,s,uptime,interactive,screenBoundary);
-        if (interactive && screenBoundary == -1 && "Discharging".equals(mode)
-                && analysis.onCounterMs > beforeOn) {
-            if (windows == null) windows = new DrainWindows(false);
+        if ("Discharging".equals(mode) && s.elapsedMs>previous.elapsedMs
+                && analysis.onCounterMs-beforeOn == s.elapsedMs-previous.elapsedMs) {
+            if (windows == null) windows = new DrainWindows(0,5000);
             DrainWindows.Window completed=windows.add(activeUid,lastWall,now,s.elapsedMs-previous.elapsedMs,previous.chargeUah-s.chargeUah);
             if(completed!=null)pendingWindows.add(completed);
         } else if (windows != null) flushDrainTail();
+        if(!interactive)flushDrainTail();
         previous = s; lastWall = now;
         if (s.elapsedMs - lastSaved >= 30000) checkpoint();
     }
