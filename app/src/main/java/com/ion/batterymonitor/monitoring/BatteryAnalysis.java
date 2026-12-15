@@ -10,13 +10,13 @@ final class BatteryAnalysis {
     long onMs, offMs, onCounterMs, offCounterMs, sleepMs, awakeMs;
     double onMah, offMah, peakWatts = Double.NaN, maxTemp = Double.NaN;
     final DashboardUsage dashboard;
-    boolean counterReliable = true;
+    boolean counterReliable = true, endpointReliable = true;
     private long lastUptime;
     private boolean lastInteractive;
     BatteryAnalysis(BatterySnapshot first, long uptime, boolean interactive) {
         dashboard=new DashboardUsage(first.status);
         lastUptime = uptime; lastInteractive = interactive;
-        counterReliable = validCounter(first.chargeUah);
+        counterReliable = endpointReliable = validCounter(first.chargeUah);
         observePeak(first);
     }
     static boolean validCounter(long q) {
@@ -70,6 +70,7 @@ final class BatteryAnalysis {
         boolean wakeEndpoint=split && !lastInteractive && flow<0 && dt>MAX_COUNTER_GAP
                 && dt<=12*3600000L && delta!=Long.MIN_VALUE && delta<=0
                 && -delta<=30000.0*dt/3600+5000;
+        if (!valid && !idleEndpoints && !wakeEndpoint) endpointReliable=false;
         dashboard.add(dt,onMs-oldOn,offMs-oldOff,du,b.percent-a.percent,
                 valid||idleEndpoints||wakeEndpoint ? Math.abs(delta)/1000.0 : Double.NaN);
         if (idleEndpoints || (valid && sameScreen) || ((valid || wakeEndpoint) && split && boundaryMs == b.elapsedMs)) {
