@@ -62,7 +62,7 @@ final class DrainWindows {
         boundary();return completed;
     }
     void restore(Window w){
-        if(!keepHistory||w.uid==null||w.start<=0||w.duration<=0||w.duration>65000||w.uah<0)return;
+        if(!keepHistory||w.uid==null||w.start<=0||w.duration<=0||w.duration>66000||w.uah<0)return;
         if(count>0){int last=(next+SIZE-1)%SIZE;if(w.start<start[last]+duration[last]){next=count=0;}}
         session[next]=w.uid;start[next]=w.start;duration[next]=w.duration;uah[next]=w.uah;
         next = (next + 1) % SIZE;
