@@ -21,7 +21,7 @@ final class SessionArchive {
     static void write(SQLiteDatabase db,OutputStream out,boolean csv)throws IOException,JSONException{
         BoundedOutput sink=new BoundedOutput(out);
         sink.text(csv?SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
-        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
+        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve,usage_origin")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
             int count=0;
             while(c.moveToNext()){
                 if(++count>MAX_ROWS)throw new IOException("Archive limit exceeded");
@@ -35,6 +35,7 @@ final class SessionArchive {
                 if(csv)sink.text(line.append('\n').toString());
                 else {
                     if(!c.isNull(FIELDS.length))row.put("charge_curve",c.getString(FIELDS.length));
+                    if(!c.isNull(FIELDS.length+1))row.put("usage_origin",c.getString(FIELDS.length+1));
                     if(count>1)sink.text(",");
                     sink.text(row.toString());
                 }
@@ -124,7 +125,7 @@ final class SessionArchive {
             values.put("uid",uid);values.put("start_wall",start);values.put("duration",duration);values.put("uah",uah);
             db.insertOrThrow("drain_windows",null,values);
         }
-        if(windows.length()>0)db.execSQL("DELETE FROM drain_windows WHERE _id <= (SELECT MAX(_id)-32768 FROM drain_windows)");
+        if(windows.length()>0)DrainWindowStore.prune(db);
     }
     private static void validateScreenCharge(Long duration,Double charge)throws JSONException{
         if(charge==null)return;
@@ -185,6 +186,11 @@ final class SessionArchive {
             if(startLevel==null||endLevel==null||startQ==null||endQ==null)throw bad();
             double calculated=BatteryAnalysis.capacity(startLevel,endLevel,startQ,endQ,duration,true);
             if(!Double.isFinite(calculated)||Math.abs(calculated-capacity)>0.01)throw bad();
+        }
+        if(row.has("usage_origin")&&!row.isNull("usage_origin")){
+            Object token=row.get("usage_origin");
+            if(!(token instanceof String)||!((String)token).matches("[0-9a-f]{32}"))throw bad();
+            v.put("usage_origin",(String)token);
         }
         if(row.has("charge_curve")&&!row.isNull("charge_curve")){
             Object curve=row.get("charge_curve");
