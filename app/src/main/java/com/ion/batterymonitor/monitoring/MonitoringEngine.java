@@ -25,6 +25,8 @@ public final class MonitoringEngine {
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
     // No resident reporting thread: one on-demand worker, one queued report, idle timeout.
     private final LatestReportQueue reports=new LatestReportQueue();
+    private final java.util.concurrent.ThreadPoolExecutor archiveIo=new java.util.concurrent.ThreadPoolExecutor(0,1,10,TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1));
+    private final java.util.concurrent.atomic.AtomicBoolean archiveBusy=new java.util.concurrent.atomic.AtomicBoolean();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final PowerManager power;
     private final Application context;
@@ -268,30 +270,69 @@ public final class MonitoringEngine {
         });
     }
     public void archive(android.net.Uri uri,boolean restore,boolean csv,Consumer<String> callback){
-        worker.execute(()->{
-            String message;
-            try{
-                ensureStore();
-                if(restore){
-                    if(recording)throw new IllegalStateException("Turn monitoring off before restoring.");
-                    try(java.io.InputStream in=context.getContentResolver().openInputStream(uri)){
+        if(!archiveBusy.compareAndSet(false,true)){
+            main.post(()->callback.accept("Another archive operation is running."));return;
+        }
+        if(restore){
+            if(recordingVisible){archiveDone(callback,"Turn monitoring off before restoring.");return;}
+            archiveIo.execute(()->{
+                java.io.File staged=null;
+                try{
+                    staged=java.io.File.createTempFile("ion-restore-",".tmp",context.getCacheDir());
+                    try(java.io.InputStream in=context.getContentResolver().openInputStream(uri);
+                        java.io.OutputStream out=new java.io.BufferedOutputStream(new java.io.FileOutputStream(staged))){
                         if(in==null)throw new java.io.IOException("Input unavailable");
-                        int count=store.restoreFrom(in);
-                        message="Imported sessions: "+count;
+                        copyArchive(in,out);
                     }
-                }else{
-                    try(java.io.OutputStream out=context.getContentResolver().openOutputStream(uri,"wt")){
-                        if(out==null)throw new java.io.IOException("Output unavailable");
+                    java.io.File file=staged;
+                    worker.execute(()->{
+                        try{
+                            if(recording||recordingVisible){archiveDone(callback,"Turn monitoring off before restoring.");return;}
+                            ensureStore();
+                            try(java.io.InputStream in=new java.io.BufferedInputStream(new java.io.FileInputStream(file))){
+                                int count=store.restoreFrom(in);archiveDone(callback,"Imported sessions: "+count);
+                            }
+                        }catch(java.io.IOException|org.json.JSONException|RuntimeException e){archiveFailed(callback,e);}
+                        finally{file.delete();}
+                    });
+                }catch(java.io.IOException|RuntimeException e){if(staged!=null)staged.delete();archiveFailed(callback,e);}
+            });
+        }else{
+            worker.execute(()->{
+                java.io.File staged=null;
+                try{
+                    ensureStore();
+                    staged=java.io.File.createTempFile("ion-export-",".tmp",context.getCacheDir());
+                    try(java.io.OutputStream out=new java.io.BufferedOutputStream(new java.io.FileOutputStream(staged))){
                         store.exportTo(out,csv);
-                        message="Export completed. Only finished sessions are included.";
                     }
-                }
-            }catch(java.io.IOException|org.json.JSONException|RuntimeException e){
-                Log.w("IonMonitor","Archive operation failed",e);
-                message="Archive operation failed. Check file format, size, access and monitoring state.";
-            }
-            final String result=message;main.post(()->callback.accept(result));
-        });
+                    java.io.File file=staged;
+                    archiveIo.execute(()->{
+                        try(java.io.InputStream in=new java.io.BufferedInputStream(new java.io.FileInputStream(file));
+                            java.io.OutputStream out=context.getContentResolver().openOutputStream(uri,"wt")){
+                            if(out==null)throw new java.io.IOException("Output unavailable");
+                            copyArchive(in,out);out.flush();
+                        }catch(java.io.IOException|RuntimeException e){archiveFailed(callback,e);return;}
+                        finally{file.delete();}
+                        archiveDone(callback,"Export completed. Only finished sessions are included.");
+                    });
+                }catch(java.io.IOException|org.json.JSONException|RuntimeException e){if(staged!=null)staged.delete();archiveFailed(callback,e);}
+            });
+        }
+    }
+    private static void copyArchive(java.io.InputStream in,java.io.OutputStream out)throws java.io.IOException{
+        byte[] buffer=new byte[8192];int n,total=0;
+        while((n=in.read(buffer))!=-1){
+            if(n>12*1024*1024-total)throw new java.io.IOException("Archive exceeds size limit");
+            out.write(buffer,0,n);total+=n;
+        }
+    }
+    private void archiveDone(Consumer<String> callback,String result){
+        archiveBusy.set(false);main.post(()->callback.accept(result));
+    }
+    private void archiveFailed(Consumer<String> callback,Exception e){
+        Log.w("IonMonitor","Archive operation failed",e);
+        archiveDone(callback,"Archive operation failed. Check file format, size, access and monitoring state.");
     }
     private void updateNotification(BatterySnapshot s) {
         if(lastNotice>=0&&s.elapsedMs-lastNotice<30000)return;
