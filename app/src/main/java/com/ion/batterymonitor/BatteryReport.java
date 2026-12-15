@@ -24,13 +24,18 @@ final class BatteryReport {
         report.root = data.startsWith("ION_UID=0\n");
         if ((!report.root && (requireRoot || !data.startsWith("ION_UID=2000\n")))
                 || !data.endsWith("\n" + ProbeCommand.END)) throw new IOException("Incomplete probe");
-        boolean wake = false;
+        boolean wake = false,statsFailed=false;
         for (String line : data.split("\n")) {
             if (line.length() > 512 || line.isEmpty()) continue;
+            if (line.equals("ION_STATS_FAILED")) {statsFailed=true;continue;}
             if (line.equals("ION_WAKE")) { wake = report.root; continue; }
             if (wake) report.wakeup(line);
             else if (line.indexOf(',') >= 0) report.stat(line.split(",", -1));
             else report.sensor(line);
+        }
+        if(statsFailed){
+            report.apps.clear();report.components.clear();report.names.clear();
+            report.totalMah=report.batteryMs=report.offMs=report.offAwakeMs=Double.NaN;report.since=-1;
         }
         if (report.apps.isEmpty() && report.components.isEmpty() && report.sensors.isEmpty()
                 && report.wakes.isEmpty() && !Double.isFinite(report.totalMah)
