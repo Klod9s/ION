@@ -42,12 +42,19 @@ final class SessionArchive {
         }
         if(!csv){
             sink.text("],\"drain_windows\":[");
+            java.util.Map<String,Long> lastEnd=new java.util.HashMap<>();
             try(Cursor c=db.rawQuery("SELECT w.uid,w.start_wall,w.duration,w.uah FROM drain_windows w JOIN sessions s ON s.uid=w.uid WHERE s.state<>'Recording' AND w.start_wall>=s.start_wall AND w.start_wall+w.duration<=s.end_wall ORDER BY w.start_wall,w._id",null)){
                 int count=0;
                 while(c.moveToNext()){
+                    String uid=c.getString(0);long start=c.getLong(1);int duration=c.getInt(2),uah=c.getInt(3);
+                    Long last=lastEnd.get(uid);
+                    // Older v5 data may contain overlapping windows after a clock adjustment.
+                    // Only nonoverlapping, physically plausible intervals can be safely restored.
+                    if(start<=0||duration<=0||duration>66000||uah<0||uah>70000.0*duration/3600+5000||last!=null&&start<last)continue;
+                    lastEnd.put(uid,start+duration);
                     if(++count>32768)throw new IOException("Window limit exceeded");
                     if(count>1)sink.text(",");
-                    sink.text(new JSONArray().put(c.getString(0)).put(c.getLong(1)).put(c.getInt(2)).put(c.getInt(3)).toString());
+                    sink.text(new JSONArray().put(uid).put(start).put(duration).put(uah).toString());
                 }
             }
             sink.text("]}");
