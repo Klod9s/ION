@@ -7,25 +7,31 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.widget.*;
 import com.ion.batterymonitor.monitoring.*;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 import java.util.function.BooleanSupplier;
+import java.text.DateFormat;
+import java.lang.ref.WeakReference;
 
-/** Session app usage embedded in analysis. One bounded query per open/refresh; no polling. */
+/** One AOSP-style list for either local activity or a separately labeled system window. */
 final class SessionAppsPanel extends LinearLayout {
     private final Activity host;
     private final SessionSummary session;
     private final BooleanSupplier valid;
+    private final boolean day;
     private final MinimalStyle.Palette palette;
-    private AppUsage result;
-    private int sort;
+    private AppUsage local,systemActivity;
+    private RootSnapshots.Result root;
+    private boolean system,loading;
+    private String error;
     private int request;
-    private double matchedTotal;
-    SessionAppsPanel(Activity host,SessionSummary session,BooleanSupplier valid){
-        super(host);this.host=host;this.session=session;this.valid=valid;palette=MinimalStyle.palette(host);
-        setOrientation(VERTICAL);
-        load();
+    private static final class Entry {
+        final String name; final AppUsage.Row activity; final double mah;
+        Entry(String name,AppUsage.Row activity,double mah){this.name=name;this.activity=activity;this.mah=mah;}
+    }
+    SessionAppsPanel(Activity host,SessionSummary session,BooleanSupplier valid){this(host,session,false,valid);}
+    SessionAppsPanel(Activity host,SessionSummary session,boolean day,BooleanSupplier valid){
+        super(host);this.host=host;this.session=session;this.day=day;this.valid=valid;palette=MinimalStyle.palette(host);
+        setOrientation(VERTICAL);loadLocal();
     }
     private int dp(int n){return MinimalStyle.dp(host,n);}
     private TextView text(String s,boolean bold){
@@ -35,59 +41,117 @@ final class SessionAppsPanel extends LinearLayout {
     private Button button(String label,Runnable action){
         Button b=new Button(host);b.setText(label);MinimalStyle.button(b,false,false);b.setOnClickListener(v->action.run());return b;
     }
-    private void load(){
-        int ticket=++request;removeAllViews();result=null;
-        if(!UsageHistory.allowed(host)){
-            addView(button("Allow Usage Access",()->{
-                try{host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));}
-                catch(RuntimeException missing){removeAllViews();addView(text("Usage Access unavailable",false));}
-            }));return;
-        }
-        addView(text("Loading…",false));
-        MonitoringEngine.get(host).appUsage(session,false,report->{
-            if(ticket!=request||!valid.getAsBoolean())return;
-            if(!UsageHistory.allowed(host)){load();return;}
-            result=report;render();
+    private boolean current(int ticket){return ticket==request&&valid.getAsBoolean();}
+    private void loadLocal(){
+        int ticket=++request;local=null;error=null;loading=false;
+        if(!UsageHistory.allowed(host)){render();return;}
+        loading=true;render();
+        MonitoringEngine.get(host).appUsage(session,day,report->{
+            if(!current(ticket))return;
+            loading=false;local=UsageHistory.allowed(host)?report:null;render();
         });
     }
-    private double value(AppUsage.Row r){return sort==2?r.observedMah():sort==1?r.serviceWhileOff():r.foreground();}
-    private String amount(AppUsage.Row r){return sort==2?DrainDisplay.format(r.observedMah(),matchedTotal,DrainDisplay.percent(host)):ReadingFormat.time(value(r));}
+    private void loadSystem(boolean refresh){
+        int ticket=++request;error=null;systemActivity=null;loading=true;render();
+        RootSnapshots.Result cached=RootSnapshots.cached();
+        if(!refresh&&cached!=null&&cached.report!=null){acceptRoot(ticket,cached);return;}
+        if(!refresh){loading=false;root=null;render();return;}
+        WeakReference<SessionAppsPanel> ref=new WeakReference<>(this);
+        RootSnapshots.read(host,result->{SessionAppsPanel p=ref.get();if(p!=null)p.acceptRoot(ticket,result);});
+    }
+    private void acceptRoot(int ticket,RootSnapshots.Result result){
+        if(!current(ticket)||!AccessMode.root(host))return;
+        root=result;
+        if(result.report==null){loading=false;error=result.error;render();return;}
+        long start=result.report.since,end=result.time;
+        if(!UsageHistory.allowed(host)||start<=0||end<=start||end-start>86400000L){loading=false;render();return;}
+        MonitoringEngine.get(host).systemAppUsage(start,end,report->{
+            if(!current(ticket)||!AccessMode.root(host))return;
+            loading=false;systemActivity=UsageHistory.allowed(host)?report:null;render();
+        });
+    }
+    private void select(boolean next){
+        if(system==next)return;
+        system=next;request++;loading=false;error=null;
+        if(system)loadSystem(false);else if(local==null)loadLocal();else render();
+    }
     private void render(){
         removeAllViews();
-        if(result==null||!result.available){addView(text(result==null?"App usage unavailable":result.title,false));addView(button("Refresh",this::load));return;}
-        if(!result.serviceEvents&&sort==1)sort=0;
-        String[] options=result.serviceEvents?new String[]{"Screen on","Screen off","Phone drain"}:new String[]{"Foreground","Phone drain"};
-        int index=sort==2?options.length-1:sort;
-        addView(new ChoiceStrip(host,options,index,i->{sort=i==options.length-1?2:i;render();}));
+        boolean rootEnabled=AccessMode.root(host);
+        if(!rootEnabled)system=false;
+        if(rootEnabled)addView(new ChoiceStrip(host,new String[]{session!=null?"Session":"App usage","System"},system?1:0,i->select(i==1)));
         LinearLayout controls=new LinearLayout(host);controls.setGravity(Gravity.CENTER_VERTICAL);
-        matchedTotal=0;
-        for(AppUsage.Row r:result.rows)if(Double.isFinite(r.observedMah()))matchedTotal+=r.observedMah();
-        if(sort==2){
-            boolean percent=DrainDisplay.percent(host);
-            controls.addView(new ChoiceStrip(host,new String[]{"mAh","%"},percent?1:0,i->{DrainDisplay.setPercent(host,i==1);render();}),new LayoutParams(0,-2,1));
-        }else controls.addView(new android.view.View(host),new LayoutParams(0,1,1));
-        controls.addView(MinimalStyle.icon(host,R.drawable.ic_action_refresh,"Refresh app usage",v->load()));addView(controls);
-        if(sort==2&&DrainDisplay.percent(host))addView(text("% of matched phone drain",false));
-        List<AppUsage.Row> rows=new ArrayList<>(result.rows);
-        rows.removeIf(r->sort==2?r.coverage()==0:value(r)<=0);
-        rows.sort((a,b)->Double.compare(value(b),value(a)));
-        if(rows.isEmpty()){addView(text("No matching usage",false));return;}
-        LinearLayout list=new LinearLayout(host);list.setOrientation(VERTICAL);addView(list);append(list,rows,0);
-    }
-    private void append(LinearLayout list,List<AppUsage.Row> rows,int start){
-        int end=Math.min(rows.size(),start+8);
-        for(int i=start;i<end;i++){
-            AppUsage.Row r=rows.get(i);LinearLayout line=new LinearLayout(host);line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setMinimumHeight(dp(48));line.setBackground(MinimalStyle.ripple(host,null,6));
-            TextView name=text(r.packageName,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            AppIcons.add(line,r.packageName,name);line.addView(name,new LayoutParams(0,-2,1));
-            TextView metric=text(amount(r),true);metric.setPadding(dp(8),0,0,0);line.addView(metric);
-            line.setOnClickListener(v->new MinimalStyle.Builder(host).setTitle(r.packageName)
-                    .setMessage("Foreground: "+ReadingFormat.time(r.foreground())+"\nScreen-off service: "+ReadingFormat.time(r.serviceWhileOff())+
-                            "\nPhone drain: "+ReadingFormat.counterChange(r.observedMah())+"\nMatched duration: "+ReadingFormat.time(r.coverage()))
-                    .setPositiveButton(android.R.string.ok,null).show());list.addView(line);
+        boolean percent=DrainDisplay.percent(host);
+        controls.addView(new ChoiceStrip(host,new String[]{"mAh","%"},percent?1:0,i->{DrainDisplay.setPercent(host,i==1);render();}),new LayoutParams(0,-2,1));
+        controls.addView(MinimalStyle.icon(host,R.drawable.ic_action_refresh,"Refresh app usage",v->{if(system)loadSystem(true);else loadLocal();}));addView(controls);
+        if(loading){addView(text("Loading…",false));return;}
+        List<Entry> rows=new ArrayList<>();
+        double total=0;
+        boolean backgroundAvailable=false;
+        if(system){
+            if(error!=null){addView(text(error,false));return;}
+            if(root==null||root.report==null){addView(text("Tap refresh to read system estimates.",false));return;}
+            BatteryReport report=root.report;total=report.totalMah;
+            addView(text(report.since>0?"System · "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(report.since)):"System window unavailable",false));
+            addView(text("Read "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(root.time)),false));
+            Map<String,AppUsage.Row> activity=new HashMap<>();
+            if(systemActivity!=null&&systemActivity.available){
+                backgroundAvailable=systemActivity.serviceEvents;
+                for(AppUsage.Row r:systemActivity.rows)activity.put(r.packageName,r);
+            }
+            // Match only a unique exact package label. Shared UIDs and unknown names stay unassigned.
+            Map<String,Integer> labels=new HashMap<>();
+            for(String uid:report.apps.keySet())labels.merge(report.label(uid),1,Integer::sum);
+            for(String uid:report.apps.keySet()){
+                String name=report.label(uid);
+                rows.add(new Entry(name,labels.get(name)==1?activity.get(name):null,report.apps.get(uid)));
+            }
+            addView(text(percent?"% of system drain":"Android-estimated drain",false));
+            if(!UsageHistory.allowed(host))addView(button("Allow Usage Access",this::permission));
+            else if(systemActivity==null||!systemActivity.available)addView(text("Activity time unavailable for this system window.",false));
+        }else{
+            if(!UsageHistory.allowed(host)){addView(button("Allow Usage Access",this::permission));return;}
+            if(local==null||!local.available){addView(text(local==null?"App usage unavailable":local.title,false));return;}
+            addView(text(local.title+" · "+(percent?"% of matched phone drain":"Matched phone drain"),false));
+            backgroundAvailable=local.serviceEvents;
+            for(AppUsage.Row r:local.rows){
+                rows.add(new Entry(r.packageName,r,r.observedMah()));
+                if(Double.isFinite(r.observedMah()))total+=r.observedMah();
+            }
         }
-        if(end<rows.size()){Button more=new Button(host);more.setText("Show more");MinimalStyle.button(more,false,false);
-            more.setOnClickListener(v->{list.removeView(more);append(list,rows,end);});list.addView(more);}
+        rows.sort((a,b)->{
+            int order=Double.compare(Double.isFinite(b.mah)?b.mah:-1,Double.isFinite(a.mah)?a.mah:-1);
+            if(order!=0)return order;
+            long at=a.activity==null?0:a.activity.foreground(),bt=b.activity==null?0:b.activity.foreground();
+            order=Long.compare(bt,at);return order!=0?order:a.name.compareTo(b.name);
+        });
+        if(rows.isEmpty()){addView(text("No app usage available",false));return;}
+        LinearLayout list=new LinearLayout(host);list.setOrientation(VERTICAL);addView(list);append(list,rows,0,total,backgroundAvailable,percent);
+    }
+    private void permission(){
+        try{host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));}
+        catch(RuntimeException missing){addView(text("Usage Access unavailable",false));}
+    }
+    private void append(LinearLayout list,List<Entry> rows,int start,double total,boolean backgroundAvailable,boolean percent){
+        int end=Math.min(rows.size(),start+12);
+        for(int i=start;i<end;i++){
+            Entry r=rows.get(i);LinearLayout line=new LinearLayout(host);line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(dp(9),dp(8),dp(9),dp(8));line.setMinimumHeight(dp(68));
+            line.setBackground(MinimalStyle.ripple(host,MinimalStyle.card(host),6));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(4);
+            TextView name=text(r.name,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            AppIcons.add(line,r.name,name);
+            LinearLayout times=new LinearLayout(host);times.setOrientation(VERTICAL);times.addView(name);
+            String foreground=r.activity==null?"—":ReadingFormat.time(r.activity.foreground());
+            String background=r.activity==null||!backgroundAvailable?"—":ReadingFormat.time(r.activity.background());
+            times.addView(text("Foreground: "+foreground,false));times.addView(text("Background: "+background,false));
+            line.addView(times,new LayoutParams(0,-2,1));
+            TextView metric=text(DrainDisplay.format(r.mah,total,percent),true);metric.setPadding(dp(8),0,0,0);line.addView(metric);
+            line.setOnClickListener(v->new MinimalStyle.Builder(host).setTitle(r.name)
+                    .setMessage("Foreground: "+foreground+"\nBackground: "+background+"\n"+(system?"Estimated drain: ":"Matched phone drain: ")+ReadingFormat.counterChange(r.mah)
+                            +(system?"": "\nMatched duration: "+(r.activity==null?"—":ReadingFormat.time(r.activity.coverage()))))
+                    .setPositiveButton(android.R.string.ok,null).show());list.addView(line,lp);
+        }
+        if(end<rows.size())list.addView(button("Show more",()->{list.removeViewAt(list.getChildCount()-1);append(list,rows,end,total,backgroundAvailable,percent);}));
     }
 }
