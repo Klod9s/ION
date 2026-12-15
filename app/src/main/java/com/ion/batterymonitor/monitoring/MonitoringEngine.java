@@ -189,10 +189,13 @@ public final class MonitoringEngine {
         });
     }
     public void batteryUsage(Consumer<BatteryUsage> callback) {
+        batteryUsage(-1,callback);
+    }
+    public void batteryUsage(int designOverride,Consumer<BatteryUsage> callback) {
         worker.execute(() -> {
             try {
                 ensureStore();
-                int design = context.getSharedPreferences("ui",Context.MODE_PRIVATE).getInt("design_mah",0);
+                int design = designOverride>=0?designOverride:context.getSharedPreferences("ui",Context.MODE_PRIVATE).getInt("design_mah",0);
                 double level = latest==null ? Double.NaN : latest.percent;
                 if (latest==null || android.os.SystemClock.elapsedRealtime()-latest.elapsedMs>30000) {
                     android.os.BatteryManager manager=context.getSystemService(android.os.BatteryManager.class);
