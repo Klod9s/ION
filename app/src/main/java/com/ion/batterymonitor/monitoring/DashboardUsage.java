@@ -9,6 +9,8 @@ public final class DashboardUsage {
 
     public static final DashboardUsage EMPTY=new DashboardUsage("Idle");
     private boolean mixed;
+    private double chargeGained,chargeUsed;
+    private long chargingCovered,dischargingCovered;
     public boolean mixed(){return mixed;}
 
     DashboardUsage(String status){direction=SessionMode.direction(status);}
@@ -19,6 +21,8 @@ public final class DashboardUsage {
 
     // Only dashboard totals cross session boundaries. The next interval uses its own direction.
     void carryFrom(DashboardUsage other){
+        chargeGained=other.chargeGained;chargeUsed=other.chargeUsed;
+        chargingCovered=other.chargingCovered;dischargingCovered=other.dischargingCovered;
         mixed=other.mixed || (other.duration[TOTAL]>0 && other.direction!=direction);
         for(int i=0;i<duration.length;i++){
             duration[i]=other.duration[i];covered[i]=other.covered[i];levelTime[i]=other.levelTime[i];
@@ -29,6 +33,10 @@ public final class DashboardUsage {
     void add(long dt,long on,long off,long uptime,double points,double mah){
         if(dt<=0)return;
         include(TOTAL,dt,dt,points,mah);
+        if(Double.isFinite(mah)&&mah>=0){
+            if(direction>0){chargeGained+=mah;chargingCovered+=dt;}
+            else if(direction<0){chargeUsed+=mah;dischargingCovered+=dt;}
+        }
         if(on<0||off<0||on+off!=dt)return;
         include(ON,on,dt,points,mah);
         include(OFF,off,dt,points,mah);
@@ -52,6 +60,10 @@ public final class DashboardUsage {
         }
     }
     public long duration(int i){return duration[i];}
+    public double observedMah(int i){return covered[i]>0?charge[i]:Double.NaN;}
+    public double counterCoverage(int i){return duration[i]>0?100.0*covered[i]/duration[i]:Double.NaN;}
+    public double gainedMah(){return chargingCovered>0?chargeGained:Double.NaN;}
+    public double usedMah(){return dischargingCovered>0?chargeUsed:Double.NaN;}
     public double mah(int i){return covered[i]>0&&covered[i]==duration[i]?charge[i]:Double.NaN;}
     public double points(int i){return levelTime[i]>0&&levelTime[i]==duration[i]&&change[i]>=0?change[i]:Double.NaN;}
     public double rate(){return duration[TOTAL]>=60000?points(TOTAL)*3600000/duration[TOTAL]:Double.NaN;}
