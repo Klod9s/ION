@@ -17,23 +17,51 @@ final class SessionArchive {
     private static boolean decimal(String k){
         return k.equals("start_level")||k.equals("end_level")||k.equals("mah")||k.equals("wh")||k.equals("on_mah")||k.equals("off_mah")||k.equals("peak_w")||k.equals("max_temp")||k.equals("capacity_mah");
     }
+    /** Stream into a bounded staging file; callers publish only a complete archive. */
     static void write(SQLiteDatabase db,OutputStream out,boolean csv)throws IOException,JSONException{
-        JSONArray rows=new JSONArray();StringBuilder table=csv?new StringBuilder(SELECT).append('\n'):null;
+        BoundedOutput sink=new BoundedOutput(out);
+        sink.text(csv?SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
         try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
-            if(c.getCount()>MAX_ROWS)throw new IOException("Archive limit exceeded");
+            int count=0;
             while(c.moveToNext()){
+                if(++count>MAX_ROWS)throw new IOException("Archive limit exceeded");
                 JSONObject row=csv?null:new JSONObject();
+                StringBuilder line=csv?new StringBuilder():null;
                 for(int i=0;i<FIELDS.length;i++){
                     Object value=c.isNull(i)?JSONObject.NULL:i<3?c.getString(i):decimal(FIELDS[i])?Double.valueOf(c.getDouble(i)):(Object)Long.valueOf(c.getLong(i));
-                    if(csv){if(i>0)table.append(',');if(value!=JSONObject.NULL)table.append(value);}
+                    if(csv){if(i>0)line.append(',');if(value!=JSONObject.NULL)line.append(value);}
                     else row.put(FIELDS[i],value);
                 }
-                if(csv)table.append('\n');else {if(!c.isNull(FIELDS.length))row.put("charge_curve",c.getString(FIELDS.length));rows.put(row);}
+                if(csv)sink.text(line.append('\n').toString());
+                else {
+                    if(!c.isNull(FIELDS.length))row.put("charge_curve",c.getString(FIELDS.length));
+                    if(count>1)sink.text(",");
+                    sink.text(row.toString());
+                }
             }
         }
-        byte[] bytes=(csv?table.toString():new JSONObject().put("format","ION-sessions").put("version",1).put("sessions",rows).toString()).getBytes(StandardCharsets.UTF_8);
-        if(bytes.length>MAX_BYTES)throw new IOException("Archive exceeds size limit");
-        out.write(bytes);out.flush();
+        if(!csv){
+            sink.text("],\"drain_windows\":[");
+            try(Cursor c=db.rawQuery("SELECT w.uid,w.start_wall,w.duration,w.uah FROM drain_windows w JOIN sessions s ON s.uid=w.uid WHERE s.state<>'Recording' ORDER BY w.start_wall,w._id",null)){
+                int count=0;
+                while(c.moveToNext()){
+                    if(++count>32768)throw new IOException("Window limit exceeded");
+                    if(count>1)sink.text(",");
+                    sink.text(new JSONArray().put(c.getString(0)).put(c.getLong(1)).put(c.getInt(2)).put(c.getInt(3)).toString());
+                }
+            }
+            sink.text("]}");
+        }
+        out.flush();
+    }
+    private static final class BoundedOutput {
+        final OutputStream out;int count;
+        BoundedOutput(OutputStream out){this.out=out;}
+        void text(String value)throws IOException{
+            byte[] bytes=value.getBytes(StandardCharsets.UTF_8);
+            if(bytes.length>MAX_BYTES-count)throw new IOException("Archive exceeds size limit");
+            out.write(bytes);count+=bytes.length;
+        }
     }
     private static JSONException bad(){return new JSONException("Invalid ION session archive");}
     static int restore(SQLiteDatabase db,InputStream input)throws IOException,JSONException{
@@ -42,17 +70,64 @@ final class SessionArchive {
         JSONObject root=new JSONObject(data.toString("UTF-8"));
         if(!"ION-sessions".equals(root.optString("format"))||root.optInt("version")!=1)throw bad();
         JSONArray rows=root.getJSONArray("sessions");if(rows.length()>MAX_ROWS)throw bad();
+        JSONArray windows=root.has("drain_windows")?root.getJSONArray("drain_windows"):new JSONArray();
+        if(windows.length()>32768)throw bad();
+        java.util.Map<String,ContentValues> accepted=new java.util.HashMap<>();
         int imported=0;
         db.beginTransaction();
         try{
             for(int i=0;i<rows.length();i++){
                 ContentValues v=validate(rows.getJSONObject(i));
+                String uid=v.getAsString("uid");
+                if(accepted.put(uid,v)!=null)throw bad();
                 // Stable session identifier makes repeated restore idempotent.
                 if(db.insertWithOnConflict("sessions",null,v,SQLiteDatabase.CONFLICT_IGNORE)!=-1)imported++;
             }
+            restoreWindows(db,windows,accepted);
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
         return imported;
+    }
+    private static void restoreWindows(SQLiteDatabase db,JSONArray windows,java.util.Map<String,ContentValues> sessions)throws JSONException{
+        java.util.Map<String,Long> lastEnd=new java.util.HashMap<>();
+        ContentValues values=new ContentValues(4);
+        for(int i=0;i<windows.length();i++){
+            JSONArray row=windows.getJSONArray(i);
+            if(row.length()!=4||!(row.get(0) instanceof String))throw bad();
+            String uid=row.getString(0);
+            long start=whole(row.get(1)),duration=whole(row.get(2)),uah=whole(row.get(3));
+            ContentValues session=sessions.get(uid);
+            if(session==null||!"Discharging".equals(session.getAsString("mode"))||start<=0||duration<=0||duration>65000
+                    ||uah<0||uah>70000.0*duration/3600+5000)throw bad();
+            long first=session.getAsLong("start_wall"),length=session.getAsLong("duration_ms");
+            if(start<first||start-first>length||duration>length-(start-first))throw bad();
+            Long last=lastEnd.put(uid,start+duration);
+            if(last!=null&&start<last)throw bad();
+            // Existing sessions must match the archived time range. Never attach data to a conflicting UID.
+            try(Cursor c=db.rawQuery("SELECT mode,start_wall,duration_ms FROM sessions WHERE uid=?",new String[]{uid})){
+                if(!c.moveToFirst()||!"Discharging".equals(c.getString(0))||c.getLong(1)!=first||c.getLong(2)!=length)throw bad();
+            }
+            try(Cursor c=db.rawQuery("SELECT start_wall,duration,uah FROM drain_windows WHERE uid=? AND start_wall<? AND start_wall+duration>?",
+                    new String[]{uid,Long.toString(start+duration),Long.toString(start)})){
+                if(c.moveToFirst()){
+                    if(c.getLong(0)!=start||c.getLong(1)!=duration||c.getLong(2)!=uah||c.moveToNext())throw bad();
+                    continue;
+                }
+            }
+            values.put("uid",uid);values.put("start_wall",start);values.put("duration",duration);values.put("uah",uah);
+            db.insertOrThrow("drain_windows",null,values);
+        }
+        db.execSQL("DELETE FROM drain_windows WHERE _id <= (SELECT MAX(_id)-32768 FROM drain_windows)");
+    }
+    private static void validateScreenCharge(Long duration,Double charge)throws JSONException{
+        if(charge==null)return;
+        if(charge<0||duration==null&&charge>0||duration!=null&&(duration==0&&charge>0||charge>70000.0*duration/3600000+5))throw bad();
+    }
+    private static long whole(Object value)throws JSONException{
+        if(!(value instanceof Number))throw bad();
+        double d=((Number)value).doubleValue();
+        if(!Double.isFinite(d)||Math.abs(d)>9e15||d!=Math.rint(d))throw bad();
+        return ((Number)value).longValue();
     }
     private static ContentValues validate(JSONObject row)throws JSONException{
         ContentValues v=new ContentValues();
@@ -93,6 +168,8 @@ final class SessionArchive {
         if(on!=null&&off!=null&&on+off>duration||awake!=null&&sleep!=null&&awake+sleep>duration)throw bad();
         Long onCount=v.getAsLong("on_counter_ms"),offCount=v.getAsLong("off_counter_ms");
         if(onCount!=null&&(on==null||onCount>on)||offCount!=null&&(off==null||offCount>off))throw bad();
+        validateScreenCharge(onCount,v.getAsDouble("on_mah"));
+        validateScreenCharge(offCount,v.getAsDouble("off_mah"));
         Double capacity=v.getAsDouble("capacity_mah");
         if(capacity!=null){
             if(!"Charging".equals(v.getAsString("mode"))||"Interrupted".equals(v.getAsString("state")))throw bad();
