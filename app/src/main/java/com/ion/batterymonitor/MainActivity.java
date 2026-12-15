@@ -48,7 +48,9 @@ public final class MainActivity extends Activity {
     private long shownEta = -1;
     private UsagePanel usagePanel;
     private LinearLayout settingsCard;
-    private TextView hardwareFull,hardwareDesign,hardwareCycles,hardwareHealth,hardwareStatus;
+    private TextView hardwareFull,hardwareHealth;
+    private int publicCycles=-1;
+    private boolean hardwareAttempted;
     private boolean hardwarePending;
     private TextView average,averageLabel;
     private double lastRate=Double.NaN;
@@ -237,7 +239,7 @@ public final class MainActivity extends Activity {
         LinearLayout healthHeading=tabHeader("HEALTH");
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_setting_info,"Battery health information",
                 v->new MinimalStyle.Builder(this).setTitle("Battery health")
-                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nHealth compares the median of up to 20 qualifying charges with your design capacity.")
+                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nHealth compares the median of up to 20 qualifying charges with your design capacity.\n\nFull capacity and hardware health require Root and supported drivers. Design capacity uses your manual entry first, otherwise the hardware value. Charge cycles use Android's public reading first, otherwise the hardware value.")
                         .setPositiveButton(android.R.string.ok,null).show()));
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_action_refresh,getString(R.string.refresh_health),v->{refreshHealth();if(AccessMode.root(this))refreshHardwareHealth();}));
         LinearLayout health=panel("Battery health");
@@ -258,16 +260,9 @@ public final class MainActivity extends Activity {
         LinearLayout confidenceRow=metricRow();
         cycleText=metricTile(confidenceRow,R.drawable.ic_action_refresh,"Charge cycles",false);
         confidenceValue=metricTile(confidenceRow,R.drawable.nav_health,"Charges used",true);
-        LinearLayout hardwareHeading=tabHeader("HARDWARE HEALTH");
-        hardwareHeading.addView(MinimalStyle.icon(this,R.drawable.ic_setting_info,"Hardware health information",v->
-                info("Hardware health","Driver-reported capacity and cycles require Root and compatible sensors. Refresh Health to read them. Values use a single driver source and are separate from ION's estimates.")));
-        LinearLayout hardwareCapacity=metricRow();
-        hardwareFull=metricTile(hardwareCapacity,R.drawable.ic_action_capacity,"Full capacity",false);
-        hardwareDesign=metricTile(hardwareCapacity,R.drawable.ic_metric_battery,"Hardware design",true);
-        LinearLayout hardwareExtra=metricRow();
-        hardwareCycles=metricTile(hardwareExtra,R.drawable.ic_action_refresh,"Hardware cycles",false);
-        hardwareHealth=metricTile(hardwareExtra,R.drawable.nav_health,"Hardware health",true);
-        hardwareStatus=text("",12,muted);hardwareStatus.setPadding(0,dp(6),0,dp(4));content.addView(hardwareStatus);
+        LinearLayout hardwareRow=metricRow();
+        hardwareFull=metricTile(hardwareRow,R.drawable.ic_action_capacity,"Full capacity",false);
+        hardwareHealth=metricTile(hardwareRow,R.drawable.nav_health,"Hardware health",true);
         syncHardwareHealth();
         capacityHistory=panel("Recent charges");
         content=body(3);
@@ -295,7 +290,7 @@ public final class MainActivity extends Activity {
                     AccessMode.setRoot(this,i==1);
                     accessMode.setText("Access mode: "+AccessMode.label(this));
                     open.setVisibility(i==1?View.VISIBLE:View.GONE);
-                    syncHardwareHealth();
+                    hardwareAttempted=false;syncHardwareHealth();
                 }).setNegativeButton(android.R.string.cancel,null).show());
         divider(settingsCard);
         Button about=button("About ION");
@@ -431,6 +426,7 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout body(int i){return (LinearLayout)pages[i].getChildAt(0);}
     private void showTab(int index,boolean refresh){
+        if(selectedTab!=index)hardwareAttempted=false;
         selectedTab=index;
         if(index==2)syncHardwareHealth();
         for(int i=0;i<tabs.length;i++){
@@ -444,7 +440,7 @@ public final class MainActivity extends Activity {
         if(lastSnapshot!=null)renderValues(lastSnapshot,false);
         if(refresh&&active){
             if(index==1)refreshHistory();
-            else if(index==2)refreshHealth();
+            else if(index==2){refreshHealth();maybeReadHardwareHealth();}
             else if(index==3)refreshUsageAccess();
         }
     }
@@ -544,7 +540,7 @@ public final class MainActivity extends Activity {
         syncMonitoring();
         updateLiveReadings();
         if(selectedTab==1)refreshHistory();
-        else if(selectedTab==2)refreshHealth();
+        else if(selectedTab==2){refreshHealth();maybeReadHardwareHealth();}
         refreshUsageAccess();
         if(startAfterPermission){startAfterPermission=false;changeMonitoring(true);}
         if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}
@@ -748,34 +744,42 @@ public final class MainActivity extends Activity {
     }
     private void syncHardwareHealth(){
         if(hardwareFull==null)return;
-        boolean enabled=AccessMode.root(this);
-        RootSnapshots.Result cached=enabled?RootSnapshots.cached():null;
-        HardwareHealth readings=HardwareHealth.from(cached!=null&&cached.report!=null?cached.report.sensors:null);
+        HardwareHealth readings=HardwareHealth.current(this);
         hardwareFull.setText(fmt(readings.full,"%.0f mAh"));
-        hardwareDesign.setText(fmt(readings.design,"%.0f mAh"));
-        hardwareCycles.setText(fmt(readings.cycles,"%.0f"));
         hardwareHealth.setText(fmt(readings.retention,"%.1f%%"));
-        hardwareStatus.setText(!enabled?"Root required":hardwarePending?"Reading…":cached==null?"Refresh to read":readings.source.isEmpty()?"No supported readings":
-                readings.source+" · "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(cached.time)));
+        int design=HardwareHealth.designFor(this);
+        designValue.setText(design>0?fmt(design,"%.0f mAh"):"Set capacity");
+        double cycles=publicCycles>=0?publicCycles:readings.cycles;
+        changedText(cycleText,fmt(cycles,"%.0f"));
+        cycleText.setContentDescription(Double.isFinite(cycles)?getString(R.string.cycle_count,(int)cycles):getString(R.string.cycle_unavailable));
+        hardwareFull.setContentDescription("Full capacity: "+hardwareFull.getText()+(AccessMode.root(this)?"":"; Root required"));
+        hardwareHealth.setContentDescription("Hardware health: "+hardwareHealth.getText()+(AccessMode.root(this)?"":"; Root required"));
+    }
+    private void maybeReadHardwareHealth(){
+        if(!AccessMode.root(this)||hardwareAttempted||hardwarePending)return;
+        hardwareAttempted=true;
+        RootSnapshots.Result cached=RootSnapshots.cached();
+        if(cached==null||cached.report==null)refreshHardwareHealth();
     }
     private void refreshHardwareHealth(){
         if(hardwarePending||!AccessMode.root(this))return;
-        hardwarePending=true;syncHardwareHealth();
+        hardwareAttempted=true;hardwarePending=true;
         java.lang.ref.WeakReference<MainActivity> ref=new java.lang.ref.WeakReference<>(this);
         RootSnapshots.read(this,result->{
             MainActivity screen=ref.get();
             if(screen==null||screen.isDestroyed()||screen.isFinishing())return;
             screen.hardwarePending=false;screen.syncHardwareHealth();
-            if(result.error!=null&&AccessMode.root(screen))screen.showMessage(result.error);
+            if(screen.active&&screen.selectedTab==2&&result.report!=null&&AccessMode.root(screen))screen.refreshHealth();
+            if(result.error!=null&&screen.active&&screen.selectedTab==2&&AccessMode.root(screen))screen.showMessage(result.error);
         });
     }
     private void refreshHealth(){
         int generation=++healthGeneration;
-        designValue.setText(designMah>0?fmt(designMah,"%.0f mAh"):"Set capacity");
-        engine.health(designMah,(result,cycles)->{
+        int design=HardwareHealth.designFor(this);
+        syncHardwareHealth();
+        engine.health(design,(result,cycles)->{
             if(!active||generation!=healthGeneration)return;
-            changedText(cycleText,cycles>=0?fmt(cycles,"%.0f"):"—");
-            cycleText.setContentDescription(cycles>=0?getString(R.string.cycle_count,cycles):getString(R.string.cycle_unavailable));
+            publicCycles=cycles;syncHardwareHealth();
             renderHealth(result);
         });
     }
