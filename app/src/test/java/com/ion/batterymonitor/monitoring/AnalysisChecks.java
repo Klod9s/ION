@@ -93,6 +93,23 @@ public final class AnalysisChecks {
         timeline.event(1000,1,"example","main");
         AppUsage.Row app=timeline.finish("session",true).rows.get(0);
         check(app.coverage()==30000&&app.observedMah()==1);
+        check(off.endpointReliable&&!off.counterReliable);
+        BatteryAnalysis drift=new BatteryAnalysis(a,1000,true);
+        BatterySnapshot drifted=s(2000,2001000,40,"Discharging");
+        drift.add(a,drifted,2000,true,false);
+        check(drift.endpointReliable&&!drift.counterReliable);
+        drift.add(drifted,s(3000,1000000,40,"Discharging"),3000,true,false);
+        check(!drift.endpointReliable);
+        DrainWindows shortWriter=new DrainWindows(false);
+        check(shortWriter.add("s",1000,11000,10000,1000)==null);
+        DrainWindows.Window tail=shortWriter.flush();
+        check(tail!=null&&tail.duration==10000&&tail.uah==1000);
+        check(shortWriter.flush()==null);
+        DrainWindows restored=new DrainWindows();restored.restore(tail);
+        AppUsage.Row row=new AppUsage.Row("app");
+        restored.new Cursor("s").assign(1000,11000,row);
+        check(row.coverage()==10000&&row.observedMah()==1);
+        check(shortWriter.add("s",5000,35000,30000,100)==null&&shortWriter.flush()==null);
         System.out.println("Analysis checks passed: "+checks);
     }
     public static void main(String[] args){run();}
