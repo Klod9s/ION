@@ -59,7 +59,6 @@
     <string name="health_unavailable">Capacity history unavailable.</string>
     <string name="health_need_charge">Record a charge of 20% or more to start.</string>
     <string name="health_need_design">%1$s · Set design capacity to see health.</string>
-    <string name="analysis_show_report">Full report</string>
-    <string name="analysis_hide_report">Hide report</string>
-    <string name="analysis_back_glyph" translatable="false">‹</string>
+    <string name="access_mode_label">Access mode: %1$s</string>
+    <string name="include_restored">Include restored history in estimates</string>
 </resources>

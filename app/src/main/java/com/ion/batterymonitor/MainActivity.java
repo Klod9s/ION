@@ -278,7 +278,7 @@ public final class MainActivity extends Activity {
         Button accessMode=setting("Access mode",R.drawable.nav_settings,v->
                 info("Access mode","Standard uses public Android APIs. Root enables optional read-only battery diagnostics. Changing modes does not interrupt monitoring or request root."));
         accessMode.setId(R.id.ion_access_mode);
-        accessMode.setText("Access mode: "+AccessMode.label(this));
+        accessMode.setText(getString(R.string.access_mode_label,AccessMode.label(this)));
         divider(settingsCard);
         Button open=button("Detailed diagnostics");
         styleSettingRow(open,R.drawable.nav_health,false);
@@ -290,13 +290,13 @@ public final class MainActivity extends Activity {
                 .setSingleChoiceItems(new String[]{"Standard","Root"},AccessMode.root(this)?1:0,(d,i)->{
                     d.dismiss();
                     AccessMode.setRoot(this,i==1);
-                    accessMode.setText("Access mode: "+AccessMode.label(this));
+                    accessMode.setText(getString(R.string.access_mode_label,AccessMode.label(this)));
                     open.setVisibility(i==1?View.VISIBLE:View.GONE);
                     hardwareAttempted=false;syncHardwareHealth();
                 }).setNegativeButton(android.R.string.cancel,null).show());
         divider(settingsCard);
         android.widget.Switch restored=new android.widget.Switch(this);
-        restored.setText("Include restored history in estimates");
+        restored.setText(R.string.include_restored);
         restored.setTextColor(fg);restored.setMinHeight(dp(48));
         android.content.SharedPreferences ui=getSharedPreferences("ui",MODE_PRIVATE);
         restored.setChecked(ui.getBoolean("include_restored",false));
