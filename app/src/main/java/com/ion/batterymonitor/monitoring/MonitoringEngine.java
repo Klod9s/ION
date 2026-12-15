@@ -132,7 +132,7 @@ public final class MonitoringEngine {
                         try{finalSample=reader.read();}catch(RuntimeException e){Log.w("IonMonitor","Final read unavailable",e);}
                         if(finalSample!=null){
                             boolean interactive=power!=null&&power.isInteractive();
-                            DashboardUsage closed=store.stopWithSample(finalSample,intervalValid&&interactive?plannedDelay:-1,
+                            DashboardUsage closed=store.stopWithSample(finalSample,intervalValid?plannedDelay:-1,
                                     android.os.SystemClock.uptimeMillis(),interactive,screenBoundary);
                             if(closed!=null)last=closed;
                             latest=finalSample;
@@ -176,8 +176,9 @@ public final class MonitoringEngine {
             if (screenEventMs >= 0) {
                 // Multiple transitions before a sample have no reliable split.
                 screenBoundary = screenBoundary == -1 ? screenEventMs : -2;
-                intervalValid = false;
-                plannedDelay = -1;
+                // A single prompt screen-off sample may close the previous awake interval.
+                // SessionStore validates actual elapsed/uptime and boundary before integration.
+                if(screenBoundary==-2){intervalValid=false;plannedDelay=-1;}
                 reader.pauseEvidence();
             }
             reschedule(true);
