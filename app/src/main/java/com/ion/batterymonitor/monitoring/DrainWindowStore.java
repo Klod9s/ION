@@ -38,10 +38,11 @@ final class DrainWindowStore {
         String[] args=session==null?new String[]{Long.toString(start),Long.toString(end),origin}:
                 new String[]{Long.toString(start),Long.toString(end),origin,session.uid};
         List<DrainWindows.Window> rows=new ArrayList<>();
-        try(Cursor c=db.query("drain_windows",new String[]{"uid","start_wall","duration","uah"},where,args,null,null,"start_wall DESC,_id DESC","2048")){
+        try(Cursor c=db.query("drain_windows",new String[]{"uid","start_wall","duration","uah"},where,args,null,null,"start_wall DESC,_id DESC","32768")){
             while(c.moveToNext())rows.add(new DrainWindows.Window(c.getString(0),c.getLong(1),c.getInt(2),c.getInt(3)));
         }
-        DrainWindows result=new DrainWindows();
+        // Allocate only for the requested retained history, plus completed pending windows.
+        DrainWindows result=new DrainWindows(Math.max(1,rows.size()+pending.size()),5000);
         for(int i=rows.size()-1;i>=0;i--)result.restore(rows.get(i));
         for(DrainWindows.Window w:pending)if(w.start>=start&&w.start<end&&(session==null||session.uid.equals(w.uid)))result.restore(w);
         return result;
