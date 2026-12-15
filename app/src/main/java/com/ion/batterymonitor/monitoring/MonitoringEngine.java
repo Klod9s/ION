@@ -24,8 +24,7 @@ public final class MonitoringEngine {
     }
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
     // No resident reporting thread: one on-demand worker, one queued report, idle timeout.
-    private final java.util.concurrent.ThreadPoolExecutor reports=new java.util.concurrent.ThreadPoolExecutor(
-            0,1,10,TimeUnit.SECONDS,new java.util.concurrent.ArrayBlockingQueue<>(1));
+    private final LatestReportQueue reports=new LatestReportQueue();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final PowerManager power;
     private final Application context;
@@ -223,13 +222,15 @@ public final class MonitoringEngine {
             }
         });
     }
-    public void systemAppUsage(long start,long end,Consumer<AppUsage> callback){
-        try{reports.execute(()->{
+    private void report(java.util.function.Supplier<AppUsage> task,Consumer<AppUsage> callback){
+        reports.submit(()->{
             AppUsage result;
-            try{result=UsageHistory.readSystemWindow(context,start,end);}
-            catch(RuntimeException failure){result=AppUsage.unavailable("Usage events unavailable");}
+            try{result=task.get();}catch(RuntimeException failure){result=AppUsage.unavailable("Usage events unavailable");}
             AppUsage value=result;main.post(()->callback.accept(value));
-        });}catch(java.util.concurrent.RejectedExecutionException busy){main.post(()->callback.accept(AppUsage.unavailable("Another report is running")));}
+        },()->main.post(()->callback.accept(AppUsage.unavailable("A newer report was requested. Reopen to try again."))));
+    }
+    public void systemAppUsage(long start,long end,Consumer<AppUsage> callback){
+        report(()->UsageHistory.readSystemWindow(context,start,end),callback);
     }
     public void appUsage(SessionSummary session, boolean day, Consumer<AppUsage> callback) {
         worker.execute(() -> {
@@ -237,16 +238,7 @@ public final class MonitoringEngine {
             try{ensureStore();data=store.readWindows(session,day);}
             catch(RuntimeException failure){Log.w("IonMonitor","Stored drain windows unavailable",failure);}
             final DrainWindows snapshot=data;
-            try{
-                reports.execute(()->{
-                    AppUsage result;
-                    try{result=UsageHistory.read(context,session,day,snapshot);}
-                    catch(RuntimeException e){result=AppUsage.unavailable("Usage events unavailable");}
-                    final AppUsage value=result;main.post(()->callback.accept(value));
-                });
-            }catch(java.util.concurrent.RejectedExecutionException busy){
-                main.post(()->callback.accept(AppUsage.unavailable("Another report is running. Reopen this report to try again.")));
-            }
+            report(()->UsageHistory.read(context,session,day,snapshot),callback);
         });
     }
     public void health(int designMah, java.util.function.BiConsumer<HealthReport,Integer> callback) {
