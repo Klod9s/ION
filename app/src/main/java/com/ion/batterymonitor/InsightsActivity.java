@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -17,15 +15,13 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.Callable;
 
 /** Private, foreground-only UI. No transport lives in the battery sampler. */
 public final class InsightsActivity extends Activity {
-    private final Handler main = new Handler(Looper.getMainLooper());
     private MinimalStyle.Palette colors;
     private LinearLayout page, controls, results;
     private TextView status;
-    private Thread worker;
+    private boolean reading;
     private BatteryReport baseline;
     private String baselineTime;
     private int generation;
@@ -51,9 +47,7 @@ public final class InsightsActivity extends Activity {
         scroll.addView(page);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = button(getString(R.string.analysis_back_glyph), false, v -> finish());
-        back.setContentDescription("Back");
-        header.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        header.addView(MinimalStyle.icon(this,R.drawable.ic_back_chevron,"Back",v->finish()));
         TextView title = text("Battery insights", 21, true);
         title.setPadding(dp(12), 0, 0, 0);
         header.addView(title);
@@ -68,6 +62,8 @@ public final class InsightsActivity extends Activity {
         setContentView(scroll);
         MinimalStyle.systemBars(this);
         scroll.requestApplyInsets();
+        RootSnapshots.Result cached=RootSnapshots.cached();
+        if(cached!=null&&cached.report!=null){String time=DateFormat.getTimeInstance().format(new Date(cached.time));message("Root · "+time);render(cached.report,time);}
     }
 
     private void showControls() {
@@ -82,49 +78,27 @@ public final class InsightsActivity extends Activity {
 
     private void snapshot() {
         if(!AccessMode.root(this)){finish();return;}
-        run("Reading via Root…","Root","No snapshot. Check superuser authorization and device support.",
-                ()->BatteryReport.parse(ProbeCommand.read(),true));
+        if(reading)return;
+        reading=true;
+        message("Reading via Root…");
+        for(int i=1;i<controls.getChildCount();i++)controls.getChildAt(i).setEnabled(false);
+        int ticket=++generation;
+        java.lang.ref.WeakReference<InsightsActivity> ref=new java.lang.ref.WeakReference<>(this);
+        RootSnapshots.read(this,result->{
+            InsightsActivity screen=ref.get();
+            if(screen==null||screen.generation!=ticket||screen.isFinishing()||screen.isDestroyed())return;
+            screen.reading=false;
+            for(int i=1;i<screen.controls.getChildCount();i++)screen.controls.getChildAt(i).setEnabled(true);
+            if(!AccessMode.root(screen)){screen.finish();return;}
+            if(result.report==null){screen.message(result.error);return;}
+            String time=DateFormat.getTimeInstance().format(new Date(result.time));
+            screen.message("Root · "+time);screen.render(result.report,time);
+        });
     }
 
-    private void run(String busy, String success, String failure, Callable<BatteryReport> operation) {
-        if (worker != null) return;
-        results.removeAllViews();
-        message(busy);
-        for (int i=1; i<controls.getChildCount(); i++) controls.getChildAt(i).setEnabled(false);
-        int ticket = ++generation;
-        worker = new Thread(()->{
-            try {
-                BatteryReport report = operation.call();
-                main.post(()->complete(ticket,success,report));
-            } catch (Exception | LinkageError error) {
-                main.post(()->complete(ticket,failure,null));
-            }
-        }, "IonSnapshot");
-        main.postDelayed(()->complete(ticket,"Request timed out. Check access and try again.",null), 30000);
-        worker.start();
-    }
+    private void cancel(){generation++;reading=false;}
 
-    private void complete(int ticket, String note, BatteryReport report) {
-        if (ticket != generation || isFinishing() || isDestroyed()) return;
-        cancel();
-        for (int i=1; i<controls.getChildCount(); i++) controls.getChildAt(i).setEnabled(true);
-        if (report == null) { message(note); return; }
-        String time = DateFormat.getTimeInstance().format(new Date());
-        message(note + (report.root ? " · root" : " · shell") + " · " + time);
-        render(report, time);
-    }
-
-    private void cancel() {
-        generation++;
-        main.removeCallbacksAndMessages(null);
-        if (worker != null) worker.interrupt();
-        worker = null;
-    }
-
-    @Override protected void onDestroy() {
-        cancel();
-        super.onDestroy();
-    }
+    @Override protected void onDestroy(){cancel();super.onDestroy();}
 
     private void render(BatteryReport r, String time) {
         results.removeAllViews();
