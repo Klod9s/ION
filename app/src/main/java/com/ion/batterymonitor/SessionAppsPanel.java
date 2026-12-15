@@ -60,7 +60,7 @@ final class SessionAppsPanel extends LinearLayout {
         RootSnapshots.read(host,result->{SessionAppsPanel p=ref.get();if(p!=null)p.acceptRoot(ticket,result);});
     }
     private void acceptRoot(int ticket,RootSnapshots.Result result){
-        if(!current(ticket)||!AccessMode.root(host))return;
+        if(!current(ticket)||session!=null||!AccessMode.root(host))return;
         root=result;
         if(result.report==null){loading=false;error=result.error;render();return;}
         long start=result.report.since,end=result.time;
@@ -73,23 +73,20 @@ final class SessionAppsPanel extends LinearLayout {
     private void select(boolean next){
         if(system==next)return;
         system=next;request++;loading=false;error=null;
-        if(system)loadSystem(false);else if(local==null)loadLocal();else render();
+        if(system)loadSystem(true);else if(local==null)loadLocal();else render();
     }
     private void render(){
         removeAllViews();
-        boolean rootEnabled=AccessMode.root(host);
+        boolean rootEnabled=session==null&&AccessMode.root(host);
         if(!rootEnabled)system=false;
-        if(rootEnabled)addView(new ChoiceStrip(host,new String[]{session!=null?"Session":"App usage","System"},system?1:0,i->select(i==1)));
-        LinearLayout controls=new LinearLayout(host);controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.addView(new android.view.View(host),new LayoutParams(0,1,1));
-        controls.addView(MinimalStyle.icon(host,R.drawable.ic_action_refresh,"Refresh app usage",v->{if(system)loadSystem(true);else loadLocal();}));addView(controls);
+        if(rootEnabled)addView(new ChoiceStrip(host,new String[]{"Recent usage","System estimates"},system?1:0,i->select(i==1)));
         if(loading){addView(text("Loading…",false));return;}
         List<Entry> rows=new ArrayList<>();
         double total=0;
         boolean backgroundAvailable=false;
         if(system){
             if(error!=null){addView(text(error,false));return;}
-            if(root==null||root.report==null){addView(text("Tap refresh to read system estimates.",false));return;}
+            if(root==null||root.report==null){addView(text("System estimates unavailable.",false));return;}
             BatteryReport report=root.report;total=report.totalMah;
             addView(text(report.since>0?"System · "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(report.since)):"System window unavailable",false));
             addView(text("Read "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(root.time)),false));
