@@ -84,6 +84,14 @@ public final class AppUsageTest {
         assertEquals(0,find(clipped.finish("day",true),"app").coverage());
     }
 
+    @Test public void reportingSnapshotIsIndependentOfLiveRing(){
+        DrainWindows live=new DrainWindows();live.add("s",1000,31000,30000,1000);
+        DrainWindows copy=live.snapshot();
+        live.add("s",31000,61000,30000,1000);
+        UsageTimeline t=new UsageTimeline(1000,61000,true,copy.new Cursor("s"));
+        t.event(1000,1,"a","main");
+        assertEquals(30000,find(t.finish("day",true),"a").coverage());
+    }
     @Test public void legacyEventsAndNoHistoryStayExplicit() {
         UsageTimeline t=new UsageTimeline(0,10000,false);
         t.event(1000,1,"app","main");
