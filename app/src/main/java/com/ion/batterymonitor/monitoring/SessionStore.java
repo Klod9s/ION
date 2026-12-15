@@ -13,7 +13,8 @@ import java.util.Locale;
 
 /** All operations are owned by MonitoringEngine's worker. */
 final class SessionStore extends SQLiteOpenHelper {
-    private static final int VERSION = 5;
+    private static final int VERSION = 6;
+    private final String origin;
     private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
     private double startLevel, mah, wh;
     private long closingElapsed=-1;
@@ -23,13 +24,32 @@ final class SessionStore extends SQLiteOpenHelper {
     private DrainWindows windows;
     private ChargeCurve chargeCurve;
     private final List<DrainWindows.Window> pendingWindows=new ArrayList<>();
-    DrainWindows readWindows(SessionSummary session,boolean day){return DrainWindowStore.read(getReadableDatabase(),session,day,pendingWindows);}
+    DrainWindows readWindows(SessionSummary session,boolean day){return DrainWindowStore.read(getReadableDatabase(),session,day,pendingWindows,origin);}
     DashboardUsage dashboard(){return analysis==null?null:new DashboardUsage(analysis.dashboard);}
     SessionStore(Context c) { this(c,"ion_sessions.db"); }
-    SessionStore(Context c,String name) { super(c,name,null,VERSION); }
+    SessionStore(Context c,String name) { super(c,name,null,VERSION); origin=installationOrigin(c); }
+    private static synchronized String installationOrigin(Context context){
+        android.content.SharedPreferences prefs=context.getSharedPreferences("archive_origin",Context.MODE_PRIVATE);
+        String saved=prefs.getString("token",null);
+        if(saved!=null)return saved;
+        String token=java.util.UUID.randomUUID().toString().replace("-","");
+        return prefs.edit().putString("token",token).commit()?token:null;
+    }
+    private void addOrigin(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE sessions ADD COLUMN usage_origin TEXT");
+        // v5 cannot distinguish local recordings from older imports. Preserve existing history behavior.
+        if(origin!=null){ContentValues v=new ContentValues();v.put("usage_origin",origin);db.update("sessions",v,null,null);}
+    }
+    boolean localUsage(SessionSummary session){
+        if(session==null)return origin!=null;
+        if(origin==null)return false;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT usage_origin FROM sessions WHERE uid=?",new String[]{session.uid})){
+            return c.moveToFirst()&&origin.equals(c.getString(0));
+        }
+    }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
-        addAnalysisColumns(db); addIdentity(db); addCurve(db); DrainWindowStore.create(db);
+        addAnalysisColumns(db); addIdentity(db); addCurve(db); DrainWindowStore.create(db); addOrigin(db);
     }
     private static void addAnalysisColumns(SQLiteDatabase db) {
         for(String column:new String[]{"on_ms INTEGER","off_ms INTEGER","sleep_ms INTEGER","awake_ms INTEGER",
@@ -42,6 +62,7 @@ final class SessionStore extends SQLiteOpenHelper {
         if(oldVersion==2){addIdentity(db);oldVersion=3;}
         if(oldVersion==3){addCurve(db);oldVersion=4;}
         if(oldVersion==4){DrainWindowStore.create(db);oldVersion=5;}
+        if(oldVersion==5){addOrigin(db);oldVersion=6;}
         if(oldVersion!=newVersion)throw new IllegalStateException("No migration from " + oldVersion);
     }
     private static void addCurve(SQLiteDatabase db){db.execSQL("ALTER TABLE sessions ADD COLUMN charge_curve TEXT");}
@@ -77,7 +98,7 @@ final class SessionStore extends SQLiteOpenHelper {
             ContentValues v = values(s, "Recording");
             v.put("mode", mode); v.put("start_wall", startWall);
             activeUid=java.util.UUID.randomUUID().toString().replace("-","");
-            v.put("uid",activeUid);
+            v.put("uid",activeUid);v.put("usage_origin",origin);
             putFinite(v,"start_level",startLevel); putCounter(v,"start_q",startQ);
             id = getWritableDatabase().insertOrThrow("sessions", null, v);
             return;
@@ -98,7 +119,7 @@ final class SessionStore extends SQLiteOpenHelper {
             if (windows == null) windows = new DrainWindows(false);
             DrainWindows.Window completed=windows.add(activeUid,lastWall,now,s.elapsedMs-previous.elapsedMs,previous.chargeUah-s.chargeUah);
             if(completed!=null)pendingWindows.add(completed);
-        } else if (windows != null) windows.boundary();
+        } else if (windows != null) flushDrainTail();
         previous = s; lastWall = now;
         if (s.elapsedMs - lastSaved >= 30000) checkpoint();
     }
@@ -131,9 +152,12 @@ final class SessionStore extends SQLiteOpenHelper {
         acceptAt(s,delay,uptime,interactive,boundary,now);
         DashboardUsage d=dashboard();finish("Stopped");return d;
     }
+    private void flushDrainTail(){
+        if(windows!=null){DrainWindows.Window tail=windows.flush();if(tail!=null)pendingWindows.add(tail);}
+    }
     void finish(String reason) {
         if (id < 0) return;
-        if(windows!=null){DrainWindows.Window tail=windows.flush();if(tail!=null)pendingWindows.add(tail);}
+        flushDrainTail();
         save(reason);
         id = -1; previous = null; analysis=null;chargeCurve=null;closingElapsed=-1;
     }
