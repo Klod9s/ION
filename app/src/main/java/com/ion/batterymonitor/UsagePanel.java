@@ -29,7 +29,7 @@ final class UsagePanel extends LinearLayout {
         heading.addView(text("Screen off · estimates",13,true),new LayoutParams(0,-2,1));
         heading.addView(MinimalStyle.icon(context,R.drawable.ic_setting_info,"Usage estimates",v->
                 new MinimalStyle.Builder(context).setTitle("Session usage")
-                .setMessage("Totals start when you turn ION on and freeze when you turn it off. Charging and discharging amounts add together across sessions. ION splits intervals by observed screen time. While the screen is off, elapsed time minus uptime estimates deep sleep. If a reading spans multiple states, ION estimates each share by duration. Actual power can differ. Partial counter totals are displayed with coverage. The tilde marks estimates, not measured screen-state energy.")
+                .setMessage("Totals start when you turn ION on and freeze when you turn it off. Charging and discharging totals are shown separately. Combined charge and level changes are hidden when the run includes both directions. ION splits intervals by observed screen time. While the screen is off, elapsed time minus uptime estimates deep sleep. If a reading spans multiple states, ION estimates each share by duration. Actual power can differ. Partial counter totals are displayed with coverage. The tilde marks estimates, not measured screen-state energy.")
                 .setPositiveButton(android.R.string.ok,null).show()));
         addView(heading);
         pair(4,"Awake","Deep sleep");
@@ -93,13 +93,13 @@ final class UsagePanel extends LinearLayout {
                     details[i].setText(format(d.sleepShare(),"%.0f%% of screen off"));
                 continue;
             }
-            if(old==null||old.duration(k)==0||!same(old.points(k),d.points(k)))
-                values[i].setText(format(d.points(k),i==0?"%.1f%%":"~%.1f%%"));
-            if(timeChanged||old==null||!same(old.observedMah(k),d.observedMah(k))||!same(old.counterCoverage(k),d.counterCoverage(k))){
+            if(old==null||old.duration(k)==0||old.mixed()!=d.mixed()||!same(old.points(k),d.points(k)))
+                values[i].setText(d.mixed()?"—":format(d.points(k),i==0?"%.1f%%":"~%.1f%%"));
+            if(timeChanged||old==null||old.mixed()!=d.mixed()||!same(old.observedMah(k),d.observedMah(k))||!same(old.counterCoverage(k),d.counterCoverage(k))){
                 String duration=ReadingFormat.time(d.duration(k));
                 String note=Double.isFinite(d.observedMah(k))?format(d.observedMah(k),i==0?"%.1f mAh":"~%.1f mAh")+" · "+duration:duration+" · mAh —";
                 if(Double.isFinite(d.observedMah(k))&&d.counterCoverage(k)<100)note+=" · "+format(d.counterCoverage(k),"%.0f%% covered");
-                details[i].setText(note);
+                details[i].setText(d.mixed()?duration:note);
             }
         }
     }
