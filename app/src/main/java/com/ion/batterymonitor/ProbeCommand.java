@@ -19,7 +19,9 @@ final class ProbeCommand {
             + "f=/sys/class/power_supply/$d/$n; if [ -r \"$f\" ]; then "
             + "v=; read -r v 2>/dev/null < \"$f\"; echo \"$d.$n=$v\"; fi; done; done; "
             ;
-    static final String HARDWARE_SCRIPT=HARDWARE_PREFIX+"echo; echo "+END;
+    static final String HARDWARE_SCRIPT=HARDWARE_PREFIX.replace("battery bms usb","battery bms")
+            .replace("charge_full charge_full_design cycle_count current_now voltage_now voltage_max current_max input_current_limit temp charge_counter",
+                    "charge_full charge_full_design cycle_count")+"echo; echo "+END;
     static final String SCRIPT=HARDWARE_PREFIX
             + "(dumpsys -t 8 batterystats -c --charged 2>/dev/null || echo ION_STATS_FAILED) "
             + "| grep -E '^[0-9]+,[0-9]+,(i,uid|l,(bt|pws|pwi)),|^ION_STATS_FAILED$'; echo; "
