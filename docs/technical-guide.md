@@ -96,15 +96,16 @@ From the project root in PowerShell, run the local checks and builds:
 .\gradlew.bat clean testDebugUnitTest lintDebug lintRelease assembleDebug assembleRelease
 ```
 
-With an authorized Android device or emulator connected, run the instrumentation tests:
+Use an emulator or a spare device for instrumentation tests. Debug and release builds share the same app ID. Running these tests can replace or remove an existing installation and its data. Check the connected devices before starting.
 
 ```powershell
+adb devices
 .\gradlew.bat connectedDebugAndroidTest
 ```
 
 Open `app/build/reports/androidTests/connected/debug/index.html` to review device test results.
 
-ION 1.0.0 (version code 5) enables R8 optimization and resource shrinking for release builds. The assembleRelease task produces an unsigned release APK. Use Android Studio’s **Generate Signed Bundle / APK** with your release key before distribution. Keep the matching mapping file from `app/build/outputs/mapping/release/mapping.txt` for crash reports. Monitoring works offline. ION uses Internet permission to check public GitHub releases from About. Automatic checks are off by default. When enabled, opening About checks at most once every six hours after success, with a 15-minute retry delay after failure. Manual checks bypass the delay. Stable builds show newer stable releases with an APK attached. View release opens GitHub for manual installation. No battery data is sent. Use **Settings → Access mode** to change modes without reinstalling.
+ION 1.1.0 (version code 6) enables R8 optimization and resource shrinking for release builds. The assembleRelease task produces an unsigned release APK. Use Android Studio’s **Generate Signed Bundle / APK** with your release key before distribution. Keep the matching mapping file from `app/build/outputs/mapping/release/mapping.txt` for crash reports. Monitoring works offline. ION uses Internet permission to check public GitHub releases from About. Automatic checks are off by default. When enabled, opening About checks at most once every six hours after success, with a 15-minute retry delay after failure. Manual checks bypass the delay. Stable builds show newer stable releases with an APK attached. View release opens GitHub for manual installation. No battery data is sent. Use **Settings → Access mode** to change modes without reinstalling.
 
 ## Architecture
 
@@ -120,7 +121,7 @@ ION 1.0.0 (version code 5) enables R8 optimization and resource shrinking for re
 - `SessionStore`: SQLite summaries, 30-second periodic checkpoints and screen-off checkpoints; charging/discharging segmentation while recording is enabled; interrupted rows marked on reopening. Charging sessions save at most 101 observed state-of-charge points; discharge sessions do not save a per-sample history. Session boundaries use observed readings.
 - `EnergyInterval`: gap and calibration-boundary rejection; sampled energy and coverage instead of extrapolated screen-off watts. Charge-counter endpoint difference is raw net change, not verified capacity.
 
-The Signature surfaces and power-based unit detection are adapted from [ONYX](https://github.com/Klod9s/ONYX). ION uses public Android APIs for live battery readings. Historical transport experiments remain in the experimental/battery-insights branch. The repository includes the GPL-3.0 license. No release distribution yet.
+The Signature surfaces and power-based unit detection are adapted from [ONYX](https://github.com/Klod9s/ONYX). ION uses public Android APIs for live battery readings. Historical transport experiments remain in the experimental/battery-insights branch. The repository includes the GPL-3.0 license. Stable APKs are available on the [GitHub releases page](https://github.com/Klod9s/ION/releases).
 
 ## Device checklist
 

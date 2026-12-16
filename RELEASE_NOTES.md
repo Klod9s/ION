@@ -1,18 +1,24 @@
-# ION v1.0.0
+# ION v1.1.0
 
-ION is a free, open-source battery monitor for Android 8.0 and later. Record a charge or discharge, compare two sessions, and see how much battery your phone uses while the screen is off. Standard mode works without root.
+ION adds a yellow Signature theme, interactive battery trends and a clearer breakdown of what happens while the screen is off.
 
-## Highlights
+## What’s new
 
-- **Live monitoring.** Watch battery level, power, current, voltage and temperature, with a rolling 60-second current graph.
-- **Session comparisons.** Swipe left to pin a finished session as A, then tap or swipe left on another to compare. Swipe right to delete, with 5.5 seconds to undo.
-- **Screen-off drain.** Separate awake time from deep sleep and review daily trends, overnight idle drain and estimated runtime.
-- **Battery health.** ION estimates capacity from qualifying charges and checks for the original design capacity automatically. If your phone doesn’t expose it, tap **Health → Design capacity** to enter it.
-- **Alerts and shortcuts.** Set independent charge, low-battery and temperature alerts. Start or stop monitoring from Quick Settings.
-- **Portable history.** Export finished sessions as JSON for import, or choose CSV for a spreadsheet. **Delete all** leaves active recordings alone.
+- Choose **Signature**, **Light** or **Dark** in Settings. Signature includes an animated logo with a motion toggle.
+- Tap the **On/Off** pill to control recording. Dismiss either setup reminder and restore it from Settings at any time.
+- Compare screen-on and screen-off drain in mAh and as an estimated battery percentage when capacity is available.
+- Check separate bars for session duration and sample coverage. Tap a day or week in Battery trends to see its drain rate and peak temperature.
+- See how much screen-off time the phone spent awake or in deep sleep. Monitor, Sessions and Health now calculate the deep sleep percentage from screen-off time.
+- Choose automatic, single-cell or dual-cell capacity handling for phones with batteries in series.
 
-## Before installing
+## Reading accuracy
 
-One APK supports both Standard and optional Root mode. Root adds read-only diagnostics on supported devices. Sensor availability varies by phone. App activity requires Usage Access, and drain shown alongside an app measures the whole phone during that time.
+- ION now checks the units of the charge counter independently of current. Automatic calibration can recover from a wrong current unit.
+- A **~** beside live current or power means ION is still checking the reading. Fast charging may need a rise in battery level. Near full charge, ambiguous values may temporarily show a dash.
+- The current graph starts fresh when you return to Monitor. Active recording continues while the graph is paused.
 
-If you’re upgrading from a development build, stop monitoring and export a JSON backup first. Install over the previous build only if it uses the same signing key. This version uses database schema 8. Older builds may be unable to open the upgraded database.
+## Upgrading from v1.0.0
+
+Stop monitoring and export a JSON backup from Sessions before updating. Install the signed APK over the existing app to keep your history. The database upgrades from schema 8 to 9. Older builds may be unable to open it afterward.
+
+Your manual current unit stays in place. Automatic calibration starts fresh once. ION keeps previously recorded totals unchanged. Older sessions show a dash where missing readings prevent an accurate screen-off breakdown.
