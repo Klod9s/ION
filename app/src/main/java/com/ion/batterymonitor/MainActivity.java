@@ -15,6 +15,8 @@ import android.text.InputType;
 import android.widget.EditText;
 import com.ion.batterymonitor.monitoring.UsageHistory;
 import android.view.View;
+import android.view.MotionEvent;
+import android.widget.FrameLayout;
 import android.view.Gravity;
 import android.widget.ImageView;
 import android.view.WindowInsets;
@@ -65,6 +67,7 @@ public final class MainActivity extends Activity {
     private TextView healthText,cycleText,retentionValue,capacityEstimate,designValue,confidenceValue,rangeValue;
     private LinearLayout capacityHistory,pinBanner;
     private String pinnedUid;
+    private boolean canPin;
     private List<SessionEntry> displayedSessions=java.util.Collections.emptyList();
     private Button usageButton,access;
     private int healthGeneration, designMah;
@@ -116,6 +119,7 @@ public final class MainActivity extends Activity {
             pages[i]=page;page.setVisibility(View.GONE);
             frame.addView(page,new android.widget.FrameLayout.LayoutParams(-1,-1));
         }
+        installUndoBar(root);
         divider(root);
         LinearLayout nav=new LinearLayout(this);
         nav.setId(R.id.ion_tabs);
@@ -327,13 +331,16 @@ public final class MainActivity extends Activity {
         toolbar.addView(sessionCount);
         toolbar.addView(sessionIcon(R.drawable.ic_action_refresh,"Refresh sessions",v->refreshHistory()),new LinearLayout.LayoutParams(dp(44),dp(44)));
         toolbar.addView(sessionIcon(R.drawable.ic_session_more,"Session management",this::showSessionMenu),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        content.addView(text("Swipe left to compare · Swipe right to delete",11,muted));
         pinBanner=new LinearLayout(this);pinBanner.setGravity(android.view.Gravity.CENTER_VERTICAL);pinBanner.setPadding(dp(12),dp(4),dp(6),dp(4));
         pinBanner.setBackground(MinimalStyle.solid(this,palette.selection,palette.line,6));pinBanner.setVisibility(View.GONE);
-        pinBanner.addView(text("Pinned as A · tap another saved session",12,accent),new LinearLayout.LayoutParams(0,-2,1));
+        pinBanner.addView(text("Pinned as A · swipe left or tap another to compare",12,accent),new LinearLayout.LayoutParams(0,-2,1));
         Button cancelPin=button("Cancel");pinBanner.addView(cancelPin,new LinearLayout.LayoutParams(-2,-2));cancelPin.setOnClickListener(v->clearPin());
         content.addView(pinBanner,new LinearLayout.LayoutParams(-1,-2));
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);
         content.addView(history,new LinearLayout.LayoutParams(-1,-2));
+        if(getLastNonConfigurationInstance() instanceof String[])
+            queueDelete(java.util.Arrays.asList((String[])getLastNonConfigurationInstance()));
         if(saved!=null)pinnedUid=saved.getString("pin_uid");
         showTab(saved==null?0:Math.max(0,Math.min(tabs.length-1,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
@@ -348,17 +355,27 @@ public final class MainActivity extends Activity {
         return button;
     }
     private void showSessionMenu(View anchor){
-        String[] labels={getString(R.string.session_compare),getString(R.string.archive_export),
-                getString(R.string.archive_backup),getString(R.string.archive_restore),"Discharge summary",getString(R.string.session_delete)};
-        sessionPopup(anchor,labels,5,index->{
-            if(index==0)chooseComparison();
-            else if(index==1)pickArchive(EXPORT_CSV);
-            else if(index==2)pickArchive(BACKUP_JSON);
-            else if(index==3)new MinimalStyle.Builder(this).setMessage(R.string.archive_restore_confirm)
-                    .setPositiveButton(android.R.string.ok,(e,w)->pickArchive(RESTORE_JSON))
+        sessionPopup(anchor,new String[]{"Export","Import","Delete all"},2,index->{
+            if(index==0){
+                new MinimalStyle.Builder(this).setTitle("Export")
+                        .setItems(new String[]{"JSON (for import)","CSV (spreadsheet)"},(d,i)->pickArchive(i==0?BACKUP_JSON:EXPORT_CSV))
+                        .setNegativeButton(android.R.string.cancel,null).show();
+            }else if(index==1){
+                if(engine.isRecording())showMessage("Stop monitoring before importing sessions.");
+                else pickArchive(RESTORE_JSON);
+            }else confirmDeleteAll();
+        });
+    }
+    private void confirmDeleteAll(){
+        engine.finishedIds(ids->{
+            if(!active||selectedTab!=1)return;
+            if(ids==null){showMessage("Couldn’t read saved sessions.");return;}
+            ids.removeAll(pendingDeletes);
+            if(ids.isEmpty()){showMessage("No saved sessions to delete.");return;}
+            new MinimalStyle.Builder(this).destructive().setTitle("Delete all sessions?")
+                    .setMessage("Remove all "+ids.size()+" saved sessions, including imported sessions? Any current recording will continue.")
+                    .setPositiveButton("Delete all",(d,w)->queueDelete(ids))
                     .setNegativeButton(android.R.string.cancel,null).show();
-            else if(index==4)startActivity(new Intent(this,BatteryUsageActivity.class));
-            else chooseDelete();
         });
     }
     private void sessionPopup(View anchor,String[] labels,int destructiveIndex,java.util.function.IntConsumer action){
@@ -400,19 +417,73 @@ public final class MainActivity extends Activity {
         sessionPopup(anchor,new String[]{"View details","Compare with…","Delete"},2,i->{
             if(i==0)openAnalysis(entry.summary.uid,null);
             else if(i==1)compareFrom(entry.summary);
-            else confirmDelete(entry.summary.uid);
+            else queueDelete(java.util.Collections.singletonList(entry.summary.uid));
         });
     }
     private void compareFrom(SessionSummary first){
-        int count=0;for(SessionEntry entry:displayedSessions)if(!"Recording".equals(entry.summary.state))count++;
+        int count=0;for(SessionEntry entry:visibleHistory())if(!"Recording".equals(entry.summary.state))count++;
         if(count<2){showMessage(getString(R.string.session_not_enough));return;}
         pin(first.uid);
     }
-    private void confirmDelete(String id){
-        new MinimalStyle.Builder(this).destructive().setMessage(R.string.session_delete_confirm)
-                .setPositiveButton(android.R.string.ok,(e,w)->engine.deleteSession(id,ok->{
-                    if(active){showMessage(getString(ok?R.string.session_deleted:R.string.session_delete_failed));refreshHistory();if(selectedTab==2)refreshHealth();}
-                })).setNegativeButton(android.R.string.cancel,null).show();
+    private final java.util.Set<String> pendingDeletes=new java.util.HashSet<>();
+    private final Runnable finishDelete=this::commitDeletes;
+    private LinearLayout undoBar;
+    private TextView undoMessage;
+
+    private void installUndoBar(LinearLayout root){
+        undoBar=new LinearLayout(this);
+        undoBar.setGravity(Gravity.CENTER_VERTICAL);
+        undoBar.setPadding(dp(16),0,dp(8),0);
+        undoBar.setBackgroundColor(palette.selection);
+        undoBar.setVisibility(View.GONE);
+        undoMessage=text("",14,fg);
+        undoMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        undoBar.addView(undoMessage,new LinearLayout.LayoutParams(0,-2,1));
+        TextView undo=aboutTitle("Undo",14);
+        undo.setGravity(Gravity.CENTER);
+        undo.setMinHeight(dp(48));
+        undo.setPadding(dp(16),0,dp(16),0);
+        undo.setFocusable(true);
+        undo.setOnClickListener(v->{
+            undoBar.removeCallbacks(finishDelete);
+            pendingDeletes.clear();
+            undoBar.setVisibility(View.GONE);
+            renderHistoryCards();
+        });
+        undoBar.addView(undo);
+        root.addView(undoBar,new LinearLayout.LayoutParams(-1,-2));
+    }
+    private void queueDelete(java.util.Collection<String> ids){
+        pendingDeletes.addAll(ids);
+        if(pendingDeletes.contains(pinnedUid))pinnedUid=null;
+        int count=pendingDeletes.size();
+        undoMessage.setText(count==1?"Session deleted":count+" sessions deleted");
+        undoBar.setVisibility(View.VISIBLE);
+        undoBar.removeCallbacks(finishDelete);
+        undoBar.postDelayed(finishDelete,5500);
+        renderHistoryCards();
+    }
+    private void commitDeletes(){
+        if(pendingDeletes.isEmpty())return;
+        undoBar.removeCallbacks(finishDelete);
+        undoBar.setVisibility(View.GONE);
+        historyGeneration++;
+        displayedSessions=visibleHistory();
+        List<String> ids=new ArrayList<>(pendingDeletes);
+        pendingDeletes.clear();
+        engine.deleteSessions(ids,ok->{
+            if(!active)return;
+            if(!ok)showMessage(getString(R.string.session_delete_failed));
+            if(selectedTab==1)refreshHistory();
+            if(selectedTab==2)refreshHealth();
+        });
+    }
+    private List<SessionEntry> visibleHistory(){
+        if(pendingDeletes.isEmpty())return displayedSessions;
+        List<SessionEntry> rows=new ArrayList<>();
+        for(SessionEntry entry:displayedSessions)
+            if(!pendingDeletes.contains(entry.summary.uid))rows.add(entry);
+        return rows;
     }
     private void divider(LinearLayout parent){
         View line=new View(this);
@@ -466,6 +537,9 @@ public final class MainActivity extends Activity {
             else if(index==3)refreshUsageAccess();
             else if(index==ABOUT_TAB)updates.onShown();
         }
+    }
+    @Override public Object onRetainNonConfigurationInstance(){
+        return pendingDeletes.isEmpty()?null:pendingDeletes.toArray(new String[0]);
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putString("pin_uid",pinnedUid);super.onSaveInstanceState(state);}
     private LinearLayout metricRow(){
@@ -590,10 +664,14 @@ public final class MainActivity extends Activity {
     }
     private void pickArchive(int code){
         if(archiveBusy)return;
+        if(!pendingDeletes.isEmpty()){
+            showMessage("Wait for deletion to finish or tap Undo first.");
+            return;
+        }
         Intent intent=new Intent(code==RESTORE_JSON?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(code==EXPORT_CSV?"text/csv":code==RESTORE_JSON?"*/*":"application/json");
-        if(code!=RESTORE_JSON)intent.putExtra(Intent.EXTRA_TITLE,code==EXPORT_CSV?"ION-sessions.csv":"ION-backup.json");
+        if(code!=RESTORE_JSON)intent.putExtra(Intent.EXTRA_TITLE,code==EXPORT_CSV?"ION-sessions.csv":"ION-sessions.json");
         try{startActivityForResult(intent,code);}
         catch(RuntimeException e){showMessage(getString(R.string.archive_picker_failed));}
     }
@@ -727,6 +805,7 @@ public final class MainActivity extends Activity {
         aboutMetric(details,"Current & Power","Positive current means the battery is charging. Negative current means it’s discharging. Power shows the same flow in watts.");
         aboutMetric(details,"Battery Drain","Compare screen-on and screen-off drain to see how quickly your battery runs down during a session.");
         aboutMetric(details,"Hourly Estimates","ION uses charge readings and battery capacity to estimate the rate per hour. A dash means there is too little data.");
+        details.addView(new android.widget.Space(this),new LinearLayout.LayoutParams(-1,dp(12)));
         aboutRow(details,"Metric Calculation Guide","Power (W) = current (A) × voltage (V). Divide milliamps by 1,000 to get amps.\n\nA drop from 80% to 74% over two hours averages 3 percentage points per hour.");
 
         LinearLayout acknowledgments=aboutCard();
@@ -764,6 +843,8 @@ public final class MainActivity extends Activity {
         card.addView(row);
     }
     @Override protected void onDestroy(){
+        undoBar.removeCallbacks(finishDelete);
+        if(!isChangingConfigurations())commitDeletes();
         if(updates!=null)updates.destroy();
         super.onDestroy();
     }
@@ -908,34 +989,6 @@ public final class MainActivity extends Activity {
 
     private void showMessage(String message){
         android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
-    }
-    private List<SessionSummary> finished(List<SessionSummary> rows){
-        List<SessionSummary> result=new ArrayList<>();
-        for(SessionSummary row:rows)if(!"Recording".equals(row.state))result.add(row);
-        return result;
-    }
-    private String[] labels(List<SessionSummary> rows){
-        String[] result=new String[rows.size()];for(int i=0;i<result.length;i++)result[i]=rows.get(i).label();return result;
-    }
-    private void chooseComparison(){
-        List<SessionSummary> rows=new ArrayList<>();
-        for(SessionEntry entry:displayedSessions)if(!"Recording".equals(entry.summary.state))rows.add(entry.summary);
-        if(rows.size()<2){showMessage(getString(R.string.session_not_enough));return;}
-        new MinimalStyle.Builder(this).setTitle(R.string.session_choose_first).setItems(labels(rows),(d,i)->pin(rows.get(i).uid))
-                .setNegativeButton(android.R.string.cancel,null).show();
-    }
-    private void chooseDelete(){
-        engine.summaries(all->{
-            if(!active)return;
-            List<SessionSummary> rows=finished(all);
-            if(rows.isEmpty()){showMessage(getString(R.string.session_delete_failed));return;}
-            new MinimalStyle.Builder(this).setTitle(R.string.session_delete).setItems(labels(rows),(d,i)->{
-                String id=rows.get(i).uid;
-                new MinimalStyle.Builder(this).destructive().setMessage(R.string.session_delete_confirm).setPositiveButton(android.R.string.ok,(e,w)->{
-                    engine.deleteSession(id,ok->{if(active){showMessage(getString(ok?R.string.session_deleted:R.string.session_delete_failed));refreshHistory();if(selectedTab==2)refreshHealth();}});
-                }).setNegativeButton(android.R.string.cancel,null).show();
-            }).setNegativeButton(android.R.string.cancel,null).show();
-        });
     }
     private void consumeTileIntent(Intent intent) {
         if(intent!=null&&START_FROM_TILE.equals(intent.getAction())){
@@ -1183,7 +1236,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void renderHistoryCards(){
-            List<SessionEntry> rows=displayedSessions;
+            List<SessionEntry> rows=visibleHistory();
             history.removeAllViews();pinBanner.setVisibility(pinnedUid!=null?View.VISIBLE:View.GONE);
             if(rows.isEmpty()){
                 sessionCount.setText(getString(R.string.session_shown_count,0));
@@ -1195,6 +1248,7 @@ public final class MainActivity extends Activity {
             int saved=0;
             for(SessionEntry entry:rows)if(!"Recording".equals(entry.summary.state))saved++;
             sessionCount.setText(getString(R.string.session_shown_count,saved));
+            canPin=saved>=2;
             for(int i=0;i<Math.min(rows.size(),visibleSessions);i++)addSessionCard(rows.get(i));
             appendMore(rows);
     }
@@ -1243,7 +1297,90 @@ public final class MainActivity extends Activity {
         card.addView(mode);
         card.setOnClickListener(v->sessionDetails(entry));card.setFocusable(true);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
-        history.addView(card,lp);
+        history.addView("Recording".equals(summary.state)?card:new SwipeRow(card,entry),lp);
+    }
+
+    private final class SwipeRow extends FrameLayout {
+        private final View card;
+        private final SessionEntry entry;
+        private final TextView strip;
+        private final int slop;
+        private float startX,startY;
+        private boolean dragging,blocked;
+
+        SwipeRow(View card,SessionEntry entry){
+            super(MainActivity.this);
+            this.card=card;
+            this.entry=entry;
+            slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            strip=aboutTitle("",13);
+            strip.setPadding(dp(16),0,dp(16),0);
+            strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            strip.setVisibility(INVISIBLE);
+            addView(strip,new FrameLayout.LayoutParams(-1,-1));
+            addView(card,new FrameLayout.LayoutParams(-1,-2));
+        }
+        @Override public boolean onInterceptTouchEvent(MotionEvent event){
+            switch(event.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    card.animate().cancel();
+                    card.setTranslationX(0);
+                    strip.setVisibility(INVISIBLE);
+                    startX=event.getX();
+                    startY=event.getY();
+                    dragging=blocked=false;
+                    break;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    blocked=true;
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if(blocked)break;
+                    float dx=event.getX()-startX;
+                    float dy=event.getY()-startY;
+                    if(Math.abs(dy)>slop&&Math.abs(dy)>=Math.abs(dx))blocked=true;
+                    if(!blocked&&Math.abs(dx)>slop&&Math.abs(dx)>1.4f*Math.abs(dy)){
+                        dragging=true;
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                        slide(dx);
+                        return true;
+                    }
+                    break;
+            }
+            return false;
+        }
+        private void slide(float dx){
+            if(dx<0&&!canPin&&pinnedUid==null)dx=0;
+            boolean deleting=dx>0;
+            if(strip.getVisibility()!=VISIBLE||deleting!=(card.getTranslationX()>0)){
+                strip.setVisibility(VISIBLE);
+                strip.setGravity(Gravity.CENTER_VERTICAL|(deleting?Gravity.LEFT:Gravity.RIGHT));
+                strip.setBackground(MinimalStyle.solid(MainActivity.this,deleting?palette.danger:accent,0,6));
+                strip.setTextColor(deleting?android.graphics.Color.WHITE:palette.onAccent);
+                strip.setText(deleting?"Delete":entry.summary.uid.equals(pinnedUid)?"Unpin":pinnedUid==null?"Pin as A":"Compare as B");
+            }
+            card.setTranslationX(dx);
+        }
+        @Override public boolean onTouchEvent(MotionEvent event){
+            if(!dragging)return false;
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_MOVE){
+                slide(event.getX()-startX);
+                return true;
+            }
+            if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
+                dragging=false;
+                getParent().requestDisallowInterceptTouchEvent(false);
+                float dx=card.getTranslationX();
+                if(action==MotionEvent.ACTION_UP&&Math.abs(dx)>=getWidth()*.4f){
+                    if(dx>0)queueDelete(java.util.Collections.singletonList(entry.summary.uid));
+                    else if(pinnedUid==null)pin(entry.summary.uid);
+                    else sessionDetails(entry);
+                }else{
+                    card.animate().translationX(0).setDuration(150).withEndAction(()->strip.setVisibility(INVISIBLE)).start();
+                }
+            }
+            return true;
+        }
     }
     private void updateUnitLabel() {
         int unit = selected == CurrentCalibration.Unit.AUTO ? R.string.unit_auto

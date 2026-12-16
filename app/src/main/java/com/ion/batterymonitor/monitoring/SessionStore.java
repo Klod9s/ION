@@ -261,6 +261,23 @@ final class SessionStore extends SQLiteOpenHelper {
         }
         return result;
     }
+    List<String> finishedIds(){
+        List<String> ids=new ArrayList<>();
+        try(Cursor rows=getReadableDatabase().rawQuery("SELECT uid FROM sessions WHERE state<>?",new String[]{"Recording"})){
+            while(rows.moveToNext())ids.add(rows.getString(0));
+        }
+        return ids;
+    }
+
+    // Delete only the snapshot selected before Undo, even if monitoring has since stopped.
+    void deleteSessions(List<String> ids){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            for(String uid:ids)deleteSession(uid);
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     boolean deleteSession(String uid) {
         windowCount=-1;
         return getWritableDatabase().delete("sessions","uid=? AND state<>?",new String[]{uid,"Recording"})==1;

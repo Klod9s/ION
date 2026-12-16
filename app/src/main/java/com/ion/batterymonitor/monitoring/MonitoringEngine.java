@@ -297,6 +297,30 @@ public final class MonitoringEngine {
             main.post(()->callback.accept(result));
         });
     }
+    public void finishedIds(Consumer<List<String>> callback){
+        worker.execute(()->{
+            try{
+                ensureStore();
+                List<String> ids=store.finishedIds();
+                main.post(()->callback.accept(ids));
+            }catch(RuntimeException e){
+                Log.e("IonMonitor","Cannot read saved sessions",e);
+                main.post(()->callback.accept(null));
+            }
+        });
+    }
+    public void deleteSessions(List<String> ids,Consumer<Boolean> callback){
+        worker.execute(()->{
+            try{
+                ensureStore();
+                store.deleteSessions(ids);
+                main.post(()->callback.accept(true));
+            }catch(RuntimeException e){
+                Log.e("IonMonitor","Delete failed",e);
+                main.post(()->callback.accept(false));
+            }
+        });
+    }
     public void deleteSession(String id,Consumer<Boolean> callback){
         worker.execute(()->{
             boolean deleted=false;
