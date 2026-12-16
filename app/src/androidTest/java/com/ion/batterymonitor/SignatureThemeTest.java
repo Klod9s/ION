@@ -17,6 +17,10 @@ public final class SignatureThemeTest {
                 ContextThemeWrapper themed=new ContextThemeWrapper(activity,R.style.Theme_ION_Signature);
                 MinimalStyle.Palette colors=MinimalStyle.palette(themed);
                 assertEquals(0xffffea00,colors.accent);
+                assertEquals(0xff0c0b03,colors.bg);
+                assertEquals(0xff242006,colors.surface);
+                assertEquals(0xff5b5018,colors.line);
+                assertEquals(0xffd1c58d,colors.muted);
                 Button selected=new Button(themed);
                 MinimalStyle.button(selected,true,false);
                 assertEquals(colors.onAccent,selected.getCurrentTextColor());

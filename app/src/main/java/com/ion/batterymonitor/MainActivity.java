@@ -131,7 +131,7 @@ public final class MainActivity extends Activity {
         LinearLayout nav=new LinearLayout(this);
         nav.setId(R.id.ion_tabs);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setBackgroundColor(signature?0xff111317:palette.bg);
+        nav.setBackgroundColor(signature?0xff181503:palette.bg);
         for(int i=0;i<tabs.length;i++){
             final int index=i;
             LinearLayout item=new LinearLayout(this);
@@ -843,7 +843,7 @@ public final class MainActivity extends Activity {
         toggle.setSingleLine(false);
         toggle.setTrackDrawable(track);
         toggle.setThumbDrawable(new android.graphics.drawable.InsetDrawable(thumb,dp(2)));
-        toggle.setTrackTintList(new ColorStateList(states,new int[]{MinimalStyle.requestedLight(this)?0xff858585:0xff838383,palette.line}));
+        toggle.setTrackTintList(new ColorStateList(states,new int[]{signature?0xff80751c:MinimalStyle.requestedLight(this)?0xff858585:0xff838383,palette.line}));
         toggle.setThumbTintList(new ColorStateList(states,new int[]{accent,muted}));
     }
     private TextView aboutCopy(String message){
@@ -1462,7 +1462,7 @@ public final class MainActivity extends Activity {
             title.addView(more,new LinearLayout.LayoutParams(-2,dp(44)));
         }
         card.addView(title);
-        int secondary=pinned?0xffd0d0d0:muted;
+        int secondary=pinned?(signature?0xfff5e699:0xffd0d0d0):muted;
         LinearLayout stats=new LinearLayout(this);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(0,0,dp(10),0);
@@ -1496,9 +1496,9 @@ public final class MainActivity extends Activity {
             super(MainActivity.this);
             this.start=(float)start/100f;
             this.end=(float)end/100f;
-            track=pinned?0xff555555:palette.line;
+            track=pinned?(signature?0xff8c7715:0xff555555):palette.line;
             ink=signature?accent:pinned?Color.WHITE:fg;
-            surface=pinned?Color.BLACK:palette.surface;
+            surface=pinned?(signature?palette.selection:Color.BLACK):palette.surface;
             paint.setStrokeCap(Paint.Cap.ROUND);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
@@ -1606,7 +1606,7 @@ public final class MainActivity extends Activity {
                 if(!unpin){
                     float size=dp(24),left=x-dp(8)-size;
                     canvas.drawRoundRect(left,cy-size/2,left+size,cy+size/2,dp(8),dp(8),paint);
-                    paint.setColor(compare?(signature?accent:Color.WHITE):0xff0d121a);
+                    paint.setColor(compare?(signature?accent:Color.WHITE):(signature?palette.onAccent:0xff0d121a));
                     String letter=compare?"B":"A";
                     canvas.drawText(letter,left+(size-paint.measureText(letter))/2,baseline,paint);
                 }

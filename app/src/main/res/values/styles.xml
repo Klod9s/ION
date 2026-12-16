@@ -48,26 +48,26 @@
     <style name="Theme.ION.Signature" parent="Theme.ION">
         <item name="android:colorAccent">#FFEA00</item>
         <item name="android:colorControlActivated">#FFEA00</item>
-        <item name="android:colorControlNormal">#B6BAC1</item>
+        <item name="android:colorControlNormal">#D1C58D</item>
         <item name="android:colorControlHighlight">#29FFEA00</item>
-        <item name="android:textColorPrimary">#F8F8F4</item>
-        <item name="android:textColorSecondary">#B6BAC1</item>
+        <item name="android:textColorPrimary">#FFFDF2</item>
+        <item name="android:textColorSecondary">#D1C58D</item>
         <item name="android:textColorLink">#FFEA00</item>
-        <item name="android:colorBackground">#1B1E23</item>
-        <item name="android:windowBackground">#0B0D10</item>
-        <item name="android:statusBarColor">#0B0D10</item>
-        <item name="android:navigationBarColor">#111317</item>
+        <item name="android:colorBackground">#242006</item>
+        <item name="android:windowBackground">#0C0B03</item>
+        <item name="android:statusBarColor">#0C0B03</item>
+        <item name="android:navigationBarColor">#181503</item>
         <item name="android:alertDialogTheme">@style/Theme.ION.Signature.Dialog</item>
     </style>
     <style name="Theme.ION.Signature.Dialog" parent="Theme.ION.Dialog">
         <item name="android:colorAccent">#FFEA00</item>
         <item name="android:colorControlActivated">#FFEA00</item>
-        <item name="android:colorControlNormal">#B6BAC1</item>
+        <item name="android:colorControlNormal">#D1C58D</item>
         <item name="android:colorControlHighlight">#29FFEA00</item>
-        <item name="android:textColorPrimary">#F8F8F4</item>
-        <item name="android:textColorSecondary">#B6BAC1</item>
+        <item name="android:textColorPrimary">#FFFDF2</item>
+        <item name="android:textColorSecondary">#D1C58D</item>
         <item name="android:textColorLink">#FFEA00</item>
-        <item name="android:colorBackground">#1B1E23</item>
+        <item name="android:colorBackground">#242006</item>
         <item name="android:backgroundDimAmount">0.68</item>
     </style>
 </resources>

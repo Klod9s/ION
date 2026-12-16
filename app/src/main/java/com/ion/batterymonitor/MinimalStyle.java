@@ -31,7 +31,7 @@ final class MinimalStyle {
     }
     private static final Palette DAY=new Palette(0xffffffff,0xfffafafa,0xff000000,0xff595959,0xffd4d4d4,0xff000000,0xffffffff,0xffe6e6e6,0xffb3261e,0x16000000);
     private static final Palette NIGHT=new Palette(0xff101010,0xff191919,0xffffffff,0xffb0b0b0,0xff353535,0xffffffff,0xff101010,0xff282828,0xffff9292,0x22ffffff);
-    static final Palette YELLOW=new Palette(0xff0b0d10,0xff1b1e23,0xfff8f8f4,0xffb6bac1,0xff41454b,0xffffea00,0xff141300,0xff36341a,0xffff858e,0x29ffea00);
+    static final Palette YELLOW=new Palette(0xff0c0b03,0xff242006,0xfffffdf2,0xffd1c58d,0xff5b5018,0xffffea00,0xff141300,0xff493e04,0xffff858e,0x29ffea00);
     static int choice(Context c){int value=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getInt(KEY,SYSTEM);return value>=SYSTEM&&value<=SIGNATURE?value:SYSTEM;}
     static boolean requestedLight(Context c){int choice=choice(c);return choice==LIGHT||(choice==SYSTEM&&(c.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)!=Configuration.UI_MODE_NIGHT_YES);}
     static void apply(Activity a){a.setTheme(choice(a)==SIGNATURE?R.style.Theme_ION_Signature:requestedLight(a)?R.style.Theme_ION_Light:R.style.Theme_ION);}
@@ -65,20 +65,28 @@ final class MinimalStyle {
         if(outline!=0)d.setStroke(dp(c,1),outline);
         return d;
     }
+    // Let the lower-right edge pick up the accent, as on the ONYX reading cards.
+    private static Drawable goldSurface(Context c,int radius,int outline,int top,int middle,int bottom){
+        GradientDrawable base=gradient(c,radius,outline,top,middle,bottom);
+        base.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        GradientDrawable gleam=gradient(c,radius,0,0x16ffdf00,0x00ffdf00);
+        gleam.setOrientation(GradientDrawable.Orientation.BR_TL);
+        return new android.graphics.drawable.LayerDrawable(new Drawable[]{base,gleam});
+    }
     static Drawable page(Context c){
         Palette p=palette(c);
-        return p==YELLOW?gradient(c,0,0,0xff212015,p.bg,0xff101318):solid(c,p.bg,0,0);
+        return p==YELLOW?gradient(c,0,0,0xff1e1902,p.bg,0xff080702):solid(c,p.bg,0,0);
     }
     static Drawable card(Context c){
         Palette p=palette(c);
-        return p==YELLOW?gradient(c,16,p.line,0xff272a30,p.surface,0xff15171c):solid(c,p.surface,p.line,6);
+        return p==YELLOW?goldSurface(c,16,p.line,0xff322b06,p.surface,0xff171402):solid(c,p.surface,p.line,6);
     }
     static Drawable highlight(Context c){
-        return gradient(c,18,0xff827928,0xff3c3818,0xff23231c,0xff17191d);
+        return gradient(c,18,0xffa68c12,0xff554703,0xff362d02,0xff211c02);
     }
     static Drawable floating(Context c,int radius){
         Palette p=palette(c);
-        return p==YELLOW?gradient(c,18,0xff565339,0xff2b2d30,p.surface,0xff191b20):solid(c,p.surface,p.line,radius);
+        return p==YELLOW?goldSurface(c,18,0xff786717,0xff383006,p.surface,0xff1d1903):solid(c,p.surface,p.line,radius);
     }
     static Drawable ripple(Context c,Drawable body,int radius){
         return new RippleDrawable(ColorStateList.valueOf(palette(c).ripple),body,solid(c,Color.WHITE,0,radius));
