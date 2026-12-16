@@ -289,9 +289,6 @@ public final class MainActivity extends Activity {
                 info(getString(R.string.alerts_title),getString(R.string.alerts_explain)));
         alertsButton.setId(R.id.ion_alerts);
         alertsButton.setOnClickListener(v->editAlerts());
-        Button background=setting("Background battery",R.drawable.ic_metric_battery,v->
-                info("Background battery","For reliable recording with the screen off, allow ION unrestricted battery use in Android app settings. This does not add polling or wake locks."));
-        background.setOnClickListener(v->openBackgroundSettings());
         Button accessMode=setting("Access mode",R.drawable.nav_settings,v->
                 info("Access mode","Standard uses public Android APIs. Root enables optional read-only battery diagnostics. Changing modes does not interrupt monitoring or request root."));
         accessMode.setId(R.id.ion_access_mode);
