@@ -1065,13 +1065,19 @@ public final class MainActivity extends Activity {
         fields.setPadding(dp(20),dp(8),dp(20),dp(8));
         scroll.addView(fields);
         AlertControl high=new AlertControl(fields,R.string.alert_high_hint,"%",50,100,80,prefs.getInt("high",0));
+        TextView alarmHint=text(getString(R.string.charge_alarm_hint),12,muted);
+        alarmHint.setPadding(0,0,0,dp(12));
+        fields.addView(alarmHint);
         divider(fields);
         AlertControl low=new AlertControl(fields,R.string.alert_low_hint,"%",5,40,20,prefs.getInt("low",0));
         divider(fields);
         AlertControl hot=new AlertControl(fields,R.string.alert_hot_hint," °C",35,60,45,prefs.getInt("hot",0));
         new MinimalStyle.Builder(this).setTitle(R.string.alerts_title).setView(scroll)
-                .setPositiveButton("Save",(d,w)->prefs.edit().putInt("high",high.value())
-                        .putInt("low",low.value()).putInt("hot",hot.value()).apply())
+                .setPositiveButton("Save",(d,w)->{
+                    int target=high.value();
+                    if(target!=prefs.getInt("high",0))engine.silenceChargeAlarm();
+                    prefs.edit().putInt("high",target).putInt("low",low.value()).putInt("hot",hot.value()).apply();
+                })
                 .setNegativeButton(android.R.string.cancel,null).show();
     }
 

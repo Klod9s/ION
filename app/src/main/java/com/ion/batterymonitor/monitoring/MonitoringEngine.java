@@ -109,6 +109,9 @@ public final class MonitoringEngine {
             if(!recording)reschedule(false);
         });
     }
+    public void silenceChargeAlarm(){
+        worker.execute(()->BatteryAlerts.silenceTarget(context));
+    }
     public void setRecording(boolean enabled) {
         if(enabled&&!recordingVisible)currentRun=new Run();
         Run run=currentRun;
@@ -116,6 +119,7 @@ public final class MonitoringEngine {
         final long generation=++recordingGeneration;
         worker.execute(() -> {
             activeGeneration=generation;
+            if(!enabled)BatteryAlerts.silenceTarget(context);
             if (recording == enabled) {refreshTile();return;}
             try {
                 if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); screenBoundary=-1; }
@@ -152,6 +156,7 @@ public final class MonitoringEngine {
     }
     /** Worker-only cleanup. A stale failure must not stop a newer recording request. */
     private void failRecording(long generation){
+        BatteryAlerts.silenceTarget(context);
         recording=false;intervalValid=false;plannedDelay=-1;screenBoundary=-1;
         if(store!=null){
             SessionStore failed=store;store=null;

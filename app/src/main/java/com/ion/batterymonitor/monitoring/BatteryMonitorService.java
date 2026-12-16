@@ -16,6 +16,7 @@ import com.ion.batterymonitor.MainActivity;
 import com.ion.batterymonitor.R;
 
 public final class BatteryMonitorService extends Service {
+    static final String SILENCE_TARGET="com.ion.batterymonitor.SILENCE_TARGET";
     public static final String STOP = "com.ion.batterymonitor.STOP";
     private static final String CHANNEL = "ion_monitor";
     private boolean registered;
@@ -28,6 +29,7 @@ public final class BatteryMonitorService extends Service {
                 int status = i.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
                 int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
                 int plug = i.getIntExtra(BatteryManager.EXTRA_PLUGGED,-1);
+                if(plug==0&&lastPlug>0)BatteryAlerts.silenceTarget(c);
                 int temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Integer.MIN_VALUE);
                 // Only threshold crossings, not every temperature fluctuation, wake the worker.
                 int hot=getSharedPreferences("alerts",MODE_PRIVATE).getInt("hot",0);
@@ -41,6 +43,11 @@ public final class BatteryMonitorService extends Service {
         }
     };
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
+        if(intent!=null&&SILENCE_TARGET.equals(intent.getAction())){
+            BatteryAlerts.silenceTarget(this);
+            if(!registered)stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         if (intent == null || STOP.equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         // Duplicate start intents must not reset the ongoing notification or session.
         if(registered)return START_NOT_STICKY;
