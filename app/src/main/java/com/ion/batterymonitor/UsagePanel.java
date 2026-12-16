@@ -58,7 +58,7 @@ final class UsagePanel extends LinearLayout {
         totals+=Double.isFinite(previousCapacity)?"\nCapacity used  "+format(previousCapacity,"%.0f mAh")
                 :"\nCapacity unavailable. Record longer charges or discharges, or set design capacity in Health.";
         return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off."
-                +"\n\nThe top cards keep recording totals. If you both charge and discharge, the cards keep time and the separate charge totals stay here."
+                +"\n\nThe top cards keep recording totals. If you both charge and discharge, ↓ means charge used and ↑ means charge gained. Each card shows the directions with readings."
                 +"\n\nHourly estimates restart when charging status changes. Each state needs at least one minute of charge readings covering half its time. A dash means there is too little data."
                 +"\n\nAwake here means the phone was running with its screen off. Screen off (combined) includes that time and deep sleep."
                 +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Shared readings cannot tell how much power the phone used in each state.";
@@ -190,6 +190,11 @@ final class UsagePanel extends LinearLayout {
     private static String format(double n,String pattern){
         return Double.isFinite(n)?String.format(Locale.getDefault(),pattern,n):"—";
     }
+    private static String flow(String arrow,double mah,double capacity){
+        return arrow+(capacity>=500 && capacity<=30000
+                ? DrainDisplay.estimatedPercent(mah*100/capacity)
+                : format(mah,"~%.1f mAh"));
+    }
     void update(DashboardUsage d,double capacity){
         if(previous==d && same(previousCapacity,capacity))return;
         DashboardUsage old=previous;
@@ -224,12 +229,14 @@ final class UsagePanel extends LinearLayout {
                 continue;
             }
             double points=d.displayPoints(k,capacity);
-            if(refresh || old.duration(k)==0 || !same(old.displayPoints(k,oldCapacity),points)
-                    || (i==0 && Double.isFinite(old.points(TOTAL))!=Double.isFinite(d.points(TOTAL)))){
+            if(!d.mixed() && (refresh || old.duration(k)==0 || !same(old.displayPoints(k,oldCapacity),points)
+                    || (i==0 && Double.isFinite(old.points(TOTAL))!=Double.isFinite(d.points(TOTAL))))){
                 boolean reported=i==0 && Double.isFinite(d.points(TOTAL));
                 changed(values[i],reported?format(points,"%.1f%%"):DrainDisplay.estimatedPercent(points));
             }
-            if(timeChanged || !same(old.observedMah(k),d.observedMah(k)) || !same(old.counterCoverage(k),d.counterCoverage(k))){
+            if(timeChanged || (d.mixed() && (!same(capacity,oldCapacity)
+                    || !same(old.usedMah(k),d.usedMah(k)) || !same(old.gainedMah(k),d.gainedMah(k))))
+                    || !same(old.observedMah(k),d.observedMah(k)) || !same(old.counterCoverage(k),d.counterCoverage(k))){
                 String duration=ReadingFormat.time(ms);
                 boolean measured=Double.isFinite(d.observedMah(k));
                 String charge=measured?format(d.observedMah(k),i==0?"%.1f mAh":"~%.1f mAh"):"mAh —";
@@ -238,7 +245,13 @@ final class UsagePanel extends LinearLayout {
                     double coverage=d.counterCoverage(k);
                     note=coverage>=99.5?"<100% covered":coverage<.5?"<1% covered":format(coverage,"%.0f%% covered");
                 }
-                if(d.mixed())showDetails(i,duration,"","");
+                if(d.mixed()){
+                    double used=d.usedMah(k),gained=d.gainedMah(k);
+                    boolean hasUse=Double.isFinite(used),hasGain=Double.isFinite(gained);
+                    String gain=hasGain?flow("↑ ",gained,capacity):"";
+                    changed(values[i],hasUse?flow("↓ ",used,capacity):hasGain?gain:"—");
+                    showDetails(i,hasUse && hasGain?gain:"",duration,note);
+                }
                 else showDetails(i,charge,duration,note);
             }
         }
