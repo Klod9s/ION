@@ -21,7 +21,7 @@ import android.widget.TextView;
 
 /** Shared native palettes and surfaces for Minimal and Signature. */
 final class MinimalStyle {
-    static final String PREF="appearance", KEY="theme";
+    static final String PREF="appearance", KEY="theme", LOGO_MOTION="logo_motion";
     static final int LIGHT=1,DARK=2,SIGNATURE=3;
     static final class Palette {
         final int bg,surface,fg,muted,line,accent,onAccent,selection,danger,ripple;

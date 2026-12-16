@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Switch;
 import androidx.test.platform.app.InstrumentationRegistry;
 import android.view.ContextThemeWrapper;
 import android.widget.Button;
@@ -77,6 +78,42 @@ public final class SignatureThemeTest {
         }
     }
 
+    @Test public void signatureLogoFitsBothHeadersAndRemembersMotionPreference(){
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        SharedPreferences prefs=context.getSharedPreferences(MinimalStyle.PREF,Context.MODE_PRIVATE);
+        boolean hadTheme=prefs.contains(MinimalStyle.KEY), hadMotion=prefs.contains(MinimalStyle.LOGO_MOTION);
+        int theme=prefs.getInt(MinimalStyle.KEY,MinimalStyle.SIGNATURE);
+        boolean motion=prefs.getBoolean(MinimalStyle.LOGO_MOTION,true);
+        prefs.edit().putInt(MinimalStyle.KEY,MinimalStyle.SIGNATURE).remove(MinimalStyle.LOGO_MOTION).apply();
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                IonLogoView logo=new IonLogoView(activity);
+                int width=View.MeasureSpec.makeMeasureSpec(MinimalStyle.dp(activity,360),View.MeasureSpec.AT_MOST);
+                for(int height:new int[]{479,480}){
+                    logo.measure(width,View.MeasureSpec.makeMeasureSpec(MinimalStyle.dp(activity,height),View.MeasureSpec.AT_MOST));
+                    assertEquals(MinimalStyle.dp(activity,height<480?78:156),logo.getMeasuredWidth());
+                    assertEquals(MinimalStyle.dp(activity,height<480?40:80),logo.getMeasuredHeight(),2);
+                }
+                Switch toggle=activity.findViewById(R.id.ion_logo_motion);
+                assertTrue(toggle.isChecked());
+                toggle.performClick();
+                assertFalse(prefs.getBoolean(MinimalStyle.LOGO_MOTION,true));
+            });
+            scenario.recreate();
+            scenario.onActivity(activity->{
+                Switch toggle=activity.findViewById(R.id.ion_logo_motion);
+                assertFalse(toggle.isChecked());
+                toggle.performClick();
+                assertTrue(prefs.getBoolean(MinimalStyle.LOGO_MOTION,false));
+            });
+        }finally{
+            SharedPreferences.Editor edit=prefs.edit();
+            if(hadTheme)edit.putInt(MinimalStyle.KEY,theme);else edit.remove(MinimalStyle.KEY);
+            if(hadMotion)edit.putBoolean(MinimalStyle.LOGO_MOTION,motion);else edit.remove(MinimalStyle.LOGO_MOTION);
+            edit.apply();
+        }
+    }
+
     @Test public void batteryRingTracksEmptyQuarterAndFullLevels(){
         BatteryLevelRing ring=new BatteryLevelRing();
         ring.setBounds(0,0,100,100);
@@ -130,6 +167,7 @@ public final class SignatureThemeTest {
                     int selected=i;
                     scenario.onActivity(activity->{
                         assertNull(activity.findViewById(R.id.ion_signature_logo));
+                        assertNull(activity.findViewById(R.id.ion_logo_motion));
                         LinearLayout tabs=activity.findViewById(R.id.ion_tabs);
                         tabs.getChildAt(1).performClick();
                         TextView importer=activity.findViewById(R.id.ion_session_import);

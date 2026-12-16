@@ -15,7 +15,7 @@ public final class LogoMotionTest {
     }
 
     @Test public void sweepClearsTheCornersAndCentersOnBothHeaderSizes() {
-        for (int w : new int[]{96, 190}) {
+        for (int w : new int[]{78, 156}) {
             float h = Math.round(w * .41f);
             float overhang = Math.abs(LogoMotion.SKEW) * h / 2;
             float band = LogoMotion.BAND_WIDTH * w;

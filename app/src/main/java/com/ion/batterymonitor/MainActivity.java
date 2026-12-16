@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.content.pm.PackageManager;
@@ -113,10 +114,9 @@ public final class MainActivity extends Activity {
         if(signature){
             header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{0xff201f1b,0xff141413}));
-            boolean compact=getResources().getConfiguration().screenHeightDp<480;
             signatureLogo=new IonLogoView(this);
             signatureLogo.setId(R.id.ion_signature_logo);
-            header.addView(signatureLogo,new LinearLayout.LayoutParams(dp(compact?96:190),-2));
+            header.addView(signatureLogo,new LinearLayout.LayoutParams(-2,-2));
         }else{
             header.setPadding(0,dp(8),0,dp(8));
             ImageView wordmark=new ImageView(this);
@@ -228,7 +228,10 @@ public final class MainActivity extends Activity {
         tabHeader("SETTINGS");
         settingsCard=panel("Theme");
         addThemePicker();
-        if(signature)settingsCard.setPadding(dp(14),dp(14),dp(14),dp(6));
+        if(signature){
+            settingsCard.setPadding(dp(14),dp(14),dp(14),dp(6));
+            addLogoMotionSwitch();
+        }
         unitButton=setting("Current unit",R.drawable.ic_action_tune,v->showUnitInfo());
         updateUnitLabel();
         unitButton.setOnClickListener(v->{
@@ -972,7 +975,7 @@ public final class MainActivity extends Activity {
     private int aboutSecondary(){
         return signature?muted:0xff919eaf;
     }
-    private void styleUpdateSwitch(android.widget.Switch toggle){
+    private void styleSwitch(android.widget.Switch toggle){
         int[][] states={{android.R.attr.state_checked},{}};
         GradientDrawable track=MinimalStyle.solid(this,palette.line,0,10);
         track.setSize(dp(36),dp(20));
@@ -1174,7 +1177,7 @@ public final class MainActivity extends Activity {
             auto.setText("Automatically check for updates");
             auto.setTextColor(fg);
             auto.setTextSize(13);
-            styleUpdateSwitch(auto);
+            styleSwitch(auto);
             auto.setMinHeight(dp(36));
             auto.setMinimumHeight(dp(36));
             auto.setChecked(prefs.getBoolean(AUTO,false));
@@ -1485,6 +1488,23 @@ public final class MainActivity extends Activity {
             row.addView(text(date,13,muted),new LinearLayout.LayoutParams(0,-2,1));
             row.addView(text(fmt(report.estimate(i),"%.0f mAh"),14,fg));capacityHistory.addView(row);
         }
+    }
+    private void addLogoMotionSwitch(){
+        SharedPreferences prefs=getSharedPreferences(MinimalStyle.PREF,MODE_PRIVATE);
+        android.widget.Switch motion=new android.widget.Switch(this);
+        motion.setId(R.id.ion_logo_motion);
+        motion.setText("Animate logo");
+        motion.setTextColor(fg);
+        motion.setTextSize(14);
+        styleSwitch(motion);
+        motion.setMinHeight(dp(48));
+        motion.setChecked(prefs.getBoolean(MinimalStyle.LOGO_MOTION,true));
+        signatureLogo.setMotionEnabled(motion.isChecked());
+        motion.setOnCheckedChangeListener((button,enabled)->{
+            signatureLogo.setMotionEnabled(enabled);
+            prefs.edit().putBoolean(MinimalStyle.LOGO_MOTION,enabled).apply();
+        });
+        settingsCard.addView(motion,new LinearLayout.LayoutParams(-1,-2));
     }
     private void addThemePicker(){
         int[] modes={MinimalStyle.SIGNATURE,MinimalStyle.LIGHT,MinimalStyle.DARK};
