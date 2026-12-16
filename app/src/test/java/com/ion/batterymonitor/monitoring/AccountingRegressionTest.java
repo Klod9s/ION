@@ -25,6 +25,23 @@ public final class AccountingRegressionTest {
             assertEquals(.5,a.onMah,0);
         }
     }
+    @Test public void screenTimeAndSampleCoverageCanMatchThenDiverge(){
+        BatterySnapshot first=sample(0,4000000,"Discharging");
+        BatterySnapshot prompt=sample(1000,3999900,"Discharging");
+        BatterySnapshot late=sample(11000,3998900,"Discharging");
+        BatteryAnalysis a=new BatteryAnalysis(first,0,true);
+        assertTrue(a.canSampleInterval(first,prompt,1000,true,-1));
+        long covered=EnergyInterval.between(first,prompt,1000,false).durationMs;
+        a.add(first,prompt,1000,true,-1L);
+        assertEquals(1000,covered);
+        assertEquals(a.onMs,covered);
+        assertTrue(a.canSampleInterval(prompt,late,11000,true,-1));
+        covered+=EnergyInterval.between(prompt,late,1000,false).durationMs;
+        a.add(prompt,late,11000,true,-1L);
+        assertEquals(11000,a.onMs);
+        assertEquals(1000,covered);
+        assertEquals(-1,SamplingPolicy.delay(false,true,false,false));
+    }
     @Test public void suspendCannotBeScreenOnOrIntegrated(){
         BatterySnapshot first=sample(1000,4000000,"Discharging"),last=sample(31000,3997000,"Discharging");
         BatteryAnalysis a=new BatteryAnalysis(first,1000,true);

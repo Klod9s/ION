@@ -221,7 +221,7 @@ public final class MainActivity extends Activity {
             totals.setPadding(0,dp(18),0,0);
             content.addView(totals);
         }
-        usagePanel=new UsagePanel(this);
+        usagePanel=new UsagePanel(this,signature?sectionTitle("Estimates"):aboutTitle("Estimates",13));
         usagePanel.setId(R.id.ion_monitor_cards);
         content.addView(usagePanel);
         content=body(3);

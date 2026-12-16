@@ -11,22 +11,30 @@ import java.util.Locale;
 
 /** Reuse the live cards and skip formatting unchanged measurements. */
 final class UsagePanel extends LinearLayout {
-    private static final int[] TOTAL_STATES={TOTAL,SLEEP,ON,OFF};
-    private static final int[] RATE_STATES={ON,OFF,SLEEP,TOTAL};
+    private static final int[] TOTAL_STATES={TOTAL,ON,OFF};
+    private static final int[] RATE_STATES={ON,OFF};
     private final TextView[] values=new TextView[TOTAL_STATES.length], details=new TextView[TOTAL_STATES.length];
     private final TextView[] rates=new TextView[RATE_STATES.length];
+    private final TextView awake,sleep;
     private final MinimalStyle.Palette palette;
     private DashboardUsage previous;
     private double previousCapacity=Double.NaN;
 
-    public UsagePanel(Context context){
+    UsagePanel(Context context,TextView estimates){
         super(context);
         palette=MinimalStyle.palette(context);
         setOrientation(VERTICAL);
-        addTotals(0,"Total","In deep sleep");
-        addTotals(2,"Screen on","Screen off");
-        addRates(0,"Screen on","Screen off (combined)");
-        addRates(2,"Deep sleep","Charging speed");
+        LinearLayout top=cardRow();
+        addTotal(top,0,"Total");
+        LinearLayout split=card(top);
+        awake=splitValue(split,"Awake (screen off)");
+        sleep=splitValue(split,"Deep sleep");
+        LinearLayout screen=cardRow();
+        addTotal(screen,1,"Screen on");
+        addTotal(screen,2,"Screen off (combined)");
+        estimates.setPadding(0,dp(18),0,0);
+        addView(estimates);
+        addRates();
         update(EMPTY,Double.NaN);
     }
 
@@ -41,6 +49,9 @@ final class UsagePanel extends LinearLayout {
                 +"\nCharge used  "+ReadingFormat.counterChange(d.usedMah());
         long unknown=d.duration(TOTAL)-d.duration(ON)-d.duration(OFF);
         if(unknown>0)totals+="\nUnknown screen state  "+ReadingFormat.time(unknown);
+        if(d.knownTime(AWAKE))totals+="\nAwake with screen off  "+ReadingFormat.time(d.duration(AWAKE));
+        if(d.knownTime(SLEEP))totals+="\nDeep sleep  "+ReadingFormat.time(d.duration(SLEEP))
+                +(Double.isFinite(d.sleepShare())?format(d.sleepShare()," · %.0f%% of screen off"):"");
         long missing=d.duration(OFF)-d.duration(AWAKE)-d.duration(SLEEP);
         if(missing>0)totals+="\nUnknown sleep state  "+ReadingFormat.time(missing);
         totals+=Double.isFinite(previousCapacity)?"\nCapacity used  "+format(previousCapacity,"%.0f mAh")
@@ -48,8 +59,8 @@ final class UsagePanel extends LinearLayout {
         return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off."
                 +"\n\nThe top cards keep recording totals. If you both charge and discharge, the cards keep time and the separate charge totals stay here."
                 +"\n\nHourly estimates restart when charging status changes. Each state needs at least one minute of charge readings covering half its time. A dash means there is too little data."
-                +"\n\nScreen off (combined) includes time awake and in deep sleep. Deep sleep is part of screen-off time."
-                +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Charging speed uses the current charging period and can fall back to the battery level change.";
+                +"\n\nScreen off (combined) includes both awake and deep sleep usage. The split shows estimated battery use in each state."
+                +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Shared readings cannot tell how much power the phone used in each state.";
     }
 
     private TextView text(String label,int size,boolean bold){
@@ -71,39 +82,47 @@ final class UsagePanel extends LinearLayout {
         row.addView(cell,lp);
         return cell;
     }
-    private void addTotals(int first,String left,String right){
+    private LinearLayout cardRow(){
         LinearLayout row=new LinearLayout(getContext());
         row.setBaselineAligned(false);
         row.setPadding(0,dp(8),0,0);
-        for(int i=first;i<first+2;i++){
-            LinearLayout cell=card(row);
-            TextView title=text(i==first?left:right,13,false);
-            if(i==0){
-                cell.setBackground(MinimalStyle.ripple(getContext(),MinimalStyle.card(getContext()),6));
-                cell.setOnClickListener(v->showUsageInfo());
-                cell.setTooltipText("Session usage");
-                android.graphics.drawable.Drawable info=getContext().getDrawable(R.drawable.ic_setting_info).mutate();
-                info.setBounds(0,0,dp(16),dp(16));
-                info.setTint(palette.muted);
-                title.setCompoundDrawablesRelative(null,null,info,null);
-            }
-            cell.addView(title);
-            values[i]=text("—",21,true);
-            values[i].setPadding(0,dp(3),0,dp(2));
-            cell.addView(values[i]);
-            details[i]=text("—",12,false);
-            cell.addView(details[i]);
-        }
         addView(row);
+        return row;
     }
-    private void addRates(int first,String left,String right){
-        LinearLayout row=new LinearLayout(getContext());
-        row.setBaselineAligned(false);
-        row.setPadding(0,dp(8),0,0);
-        for(int i=first;i<first+2;i++){
+    private void addTotal(LinearLayout row,int i,String label){
+        LinearLayout cell=card(row);
+        cell.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=text(label,13,false);
+        if(i==0){
+            cell.setBackground(MinimalStyle.ripple(getContext(),MinimalStyle.card(getContext()),6));
+            cell.setOnClickListener(v->showUsageInfo());
+            cell.setTooltipText("Session usage");
+            android.graphics.drawable.Drawable info=getContext().getDrawable(R.drawable.ic_setting_info).mutate();
+            info.setBounds(0,0,dp(16),dp(16));
+            info.setTint(palette.muted);
+            title.setCompoundDrawablesRelative(null,null,info,null);
+        }
+        cell.addView(title);
+        values[i]=text("—",21,true);
+        values[i].setPadding(0,dp(3),0,dp(2));
+        cell.addView(values[i]);
+        details[i]=text("—",12,false);
+        cell.addView(details[i]);
+    }
+    private TextView splitValue(LinearLayout cell,String label){
+        TextView title=text(label,12,false);
+        if(cell.getChildCount()>0)title.setPadding(0,dp(6),0,0);
+        cell.addView(title);
+        TextView value=text("—",14,true);
+        cell.addView(value);
+        return value;
+    }
+    private void addRates(){
+        LinearLayout row=cardRow();
+        for(int i=0;i<RATE_STATES.length;i++){
             LinearLayout cell=card(row);
             cell.setGravity(Gravity.CENTER_VERTICAL);
-            cell.addView(text(i==first?left:right,13,false));
+            cell.addView(text(i==0?"Screen on":"Screen off (combined)",13,false));
             TextView rate=text("—",21,true);
             rate.setMaxLines(1);
             rate.setAutoSizeTextTypeUniformWithConfiguration(12,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -111,10 +130,15 @@ final class UsagePanel extends LinearLayout {
             cell.addView(rate,new LayoutParams(-1,-2));
             rates[i]=rate;
         }
-        addView(row);
     }
-    private static double hourly(DashboardUsage d,int state,double capacity){
-        return state==TOTAL?d.chargingSpeed(capacity):d.rate(state,capacity);
+    private void updateSplit(TextView view,int state,DashboardUsage d,double capacity,DashboardUsage old,double oldCapacity){
+        if(old!=null && old.knownTime(state)==d.knownTime(state) && old.mixed()==d.mixed()
+                && old.duration(state)==d.duration(state) && same(old.observedMah(state),d.observedMah(state))
+                && same(oldCapacity,capacity))return;
+        if(!d.knownTime(state))changed(view,"—");
+        else if(d.mixed())changed(view,ReadingFormat.time(d.duration(state)));
+        else if(d.duration(state)==0)changed(view,DrainDisplay.percent(0)+" · "+ReadingFormat.counterChange(0));
+        else changed(view,DrainDisplay.amount(d.observedMah(state),capacity));
     }
     private static void changed(TextView view,String value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
     private static boolean same(double a,double b){return Double.compare(a,b)==0;}
@@ -127,11 +151,13 @@ final class UsagePanel extends LinearLayout {
         double oldCapacity=previousCapacity;
         previous=d;
         previousCapacity=capacity;
+        updateSplit(awake,AWAKE,d,capacity,old,oldCapacity);
+        updateSplit(sleep,SLEEP,d,capacity,old,oldCapacity);
         boolean empty=d.duration(TOTAL)==0;
         for(int i=0;i<RATE_STATES.length;i++){
             int state=RATE_STATES[i];
-            double rate=hourly(d,state,capacity);
-            if(old==null || (old.duration(TOTAL)==0)!=empty || !same(hourly(old,state,oldCapacity),rate))
+            double rate=d.rate(state,capacity);
+            if(old==null || (old.duration(TOTAL)==0)!=empty || !same(old.rate(state,oldCapacity),rate))
                 changed(rates[i],empty?ReadingFormat.levelRate(0):DrainDisplay.estimatedRate(rate));
         }
         for(int i=0;i<TOTAL_STATES.length;i++){
@@ -145,12 +171,6 @@ final class UsagePanel extends LinearLayout {
             long ms=d.duration(k);
             boolean timeChanged=refresh || (old.duration(k)==0)!=(ms==0) || old.duration(k)/60000!=ms/60000
                     || (ms<60000 && old.duration(k)/1000!=ms/1000);
-            if(i==1){
-                if(timeChanged)changed(values[i],ReadingFormat.time(ms));
-                if(refresh || old.duration(OFF)!=d.duration(OFF) || !same(old.sleepShare(),d.sleepShare()))
-                    changed(details[i],format(d.duration(OFF)==0?0:d.sleepShare(),"%.0f%% of screen off"));
-                continue;
-            }
             if(ms==0){
                 if(timeChanged){
                     changed(values[i],format(0,"%.1f%%"));

@@ -58,13 +58,14 @@ public final class InsightsTest {
 
     @Test public void sessionDrainSeparatesScreenMeasurementsAndSampleCoverage(){
         SessionEntry e=discharge("Discharging",1800000,200);
-        assertEquals(400,e.drainMahPerHour(true),.001);
-        assertEquals(50,e.drainMahPerHour(false),.001);
-        assertEquals(0,discharge("Discharging",3600000,0).drainMahPerHour(true),0);
-        assertTrue(Double.isNaN(discharge("Discharging",1799999,200).drainMahPerHour(true)));
-        assertTrue(Double.isNaN(discharge("Discharging",3600001,200).drainMahPerHour(true)));
-        assertTrue(Double.isNaN(discharge("Discharging",3600000,Double.NaN).drainMahPerHour(true)));
-        assertTrue(Double.isNaN(discharge("Charging",3600000,200).drainMahPerHour(true)));
+        assertEquals(200,e.drainMah(true),.001);
+        assertEquals(50,e.drainMah(false),.001);
+        assertEquals(0,discharge("Discharging",3600000,0).drainMah(true),0);
+        assertEquals(5,discharge("Discharging",30000,5).drainMah(true),0);
+        assertTrue(Double.isNaN(discharge("Discharging",0,0).drainMah(true)));
+        assertTrue(Double.isNaN(discharge("Discharging",3600001,200).drainMah(true)));
+        assertTrue(Double.isNaN(discharge("Discharging",3600000,Double.NaN).drainMah(true)));
+        assertTrue(Double.isNaN(discharge("Charging",3600000,200).drainMah(true)));
     }
 
     @Test public void screenRatesAndHealthDates(){

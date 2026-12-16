@@ -16,6 +16,15 @@ public final class DrainDisplayTest {
         assertEquals("—",DrainDisplay.estimatedUse(100,0));
         assertEquals("—",DrainDisplay.estimatedRate(Double.NaN));
     }
+    @Test public void totalsShowMeasuredChargeAndItsShareOfCapacity(){
+        assertEquals(DrainDisplay.estimatedPercent(4)+" · "+ReadingFormat.counterChange(200),
+                DrainDisplay.amount(200,5000));
+        assertEquals(ReadingFormat.counterChange(200),DrainDisplay.amount(200,Double.NaN));
+        assertEquals(ReadingFormat.counterChange(0),DrainDisplay.amount(0,0));
+        assertEquals("<"+ReadingFormat.counterChange(.1),DrainDisplay.amount(.01,Double.NaN));
+        assertEquals("—",DrainDisplay.amount(Double.NaN,5000));
+        assertEquals("—",DrainDisplay.amount(-1,5000));
+    }
     @Test public void sharesUseOnlyExplicitDenominator(){
         assertEquals(25,DrainDisplay.share(50,200),0);
         assertEquals(0,DrainDisplay.share(0,200),0);

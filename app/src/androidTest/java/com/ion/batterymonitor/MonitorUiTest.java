@@ -2,6 +2,7 @@ package com.ion.batterymonitor;
 
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
@@ -112,11 +113,12 @@ public final class MonitorUiTest {
     @Test public void hourlyCardsMatchTheTwoColumnTotalsOnNarrowScreens(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
-                UsagePanel cards=new UsagePanel(activity);
-                for(int i=0;i<4;i++){
-                    LinearLayout row=(LinearLayout)cards.getChildAt(2+i/2);
-                    LinearLayout cell=(LinearLayout)row.getChildAt(i%2);
-                    android.widget.TextView rate=(android.widget.TextView)cell.getChildAt(1);
+                UsagePanel cards=new UsagePanel(activity,new TextView(activity));
+                LinearLayout row=(LinearLayout)cards.getChildAt(3);
+                assertEquals(2,row.getChildCount());
+                for(int i=0;i<2;i++){
+                    LinearLayout cell=(LinearLayout)row.getChildAt(i);
+                    TextView rate=(TextView)cell.getChildAt(1);
                     assertEquals(ReadingFormat.levelRate(0),rate.getText().toString());
                     rate.setText(DrainDisplay.estimatedRate(123.45));
                 }
@@ -126,15 +128,11 @@ public final class MonitorUiTest {
                             View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
                     cards.layout(0,0,width,cards.getMeasuredHeight());
                     LinearLayout first=(LinearLayout)cards.getChildAt(0);
-                    for(int i=2;i<4;i++){
-                        LinearLayout row=(LinearLayout)cards.getChildAt(i);
-                        assertEquals(2,row.getChildCount());
-                        for(int j=0;j<2;j++){
-                            View cell=row.getChildAt(j);
-                            assertEquals(first.getChildAt(j).getLeft(),cell.getLeft());
-                            assertEquals(first.getChildAt(j).getRight(),cell.getRight());
-                            assertTrue(cell.getHeight()>=MinimalStyle.dp(activity,84));
-                        }
+                    for(int j=0;j<2;j++){
+                        View cell=row.getChildAt(j);
+                        assertEquals(first.getChildAt(j).getLeft(),cell.getLeft());
+                        assertEquals(first.getChildAt(j).getRight(),cell.getRight());
+                        assertTrue(cell.getHeight()>=MinimalStyle.dp(activity,84));
                     }
                 }
             });
@@ -155,23 +153,28 @@ public final class MonitorUiTest {
                 UsagePanel cards=activity.findViewById(R.id.ion_monitor_cards);
                 assertTrue(cards.isShown());
                 assertEquals(4,cards.getChildCount());
-                String[] totals={"Total","In deep sleep","Screen on","Screen off"};
-                for(int i=0;i<totals.length;i++){
-                    LinearLayout row=(LinearLayout)cards.getChildAt(i/2);
+                LinearLayout top=(LinearLayout)cards.getChildAt(0);
+                assertEquals(2,top.getChildCount());
+                LinearLayout total=(LinearLayout)top.getChildAt(0);
+                assertEquals("Total",((TextView)total.getChildAt(0)).getText().toString());
+                assertTrue(total.hasOnClickListeners());
+                LinearLayout split=(LinearLayout)top.getChildAt(1);
+                assertEquals(4,split.getChildCount());
+                assertEquals("Awake (screen off)",((TextView)split.getChildAt(0)).getText().toString());
+                assertEquals("Deep sleep",((TextView)split.getChildAt(2)).getText().toString());
+                assertTrue("Estimates".equalsIgnoreCase(((TextView)cards.getChildAt(2)).getText().toString()));
+                String[] labels={"Screen on","Screen off (combined)"};
+                for(int index:new int[]{1,3}){
+                    LinearLayout row=(LinearLayout)cards.getChildAt(index);
                     assertEquals(2,row.getChildCount());
-                    LinearLayout card=(LinearLayout)row.getChildAt(i%2);
-                    assertEquals(totals[i],((android.widget.TextView)card.getChildAt(0)).getText().toString());
-                    assertEquals(3,card.getChildCount());
-                }
-                String[] labels={"Screen on","Screen off (combined)","Deep sleep","Charging speed"};
-                for(int i=0;i<labels.length;i++){
-                    LinearLayout row=(LinearLayout)cards.getChildAt(2+i/2);
-                    assertEquals(2,row.getChildCount());
-                    LinearLayout card=(LinearLayout)row.getChildAt(i%2);
-                    assertEquals(labels[i],((android.widget.TextView)card.getChildAt(0)).getText().toString());
-                    LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)card.getLayoutParams();
-                    assertEquals(0,params.width);
-                    assertEquals(1f,params.weight,0f);
+                    for(int i=0;i<labels.length;i++){
+                        LinearLayout card=(LinearLayout)row.getChildAt(i);
+                        assertEquals(labels[i],((TextView)card.getChildAt(0)).getText().toString());
+                        assertEquals(index==1?3:2,card.getChildCount());
+                        LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)card.getLayoutParams();
+                        assertEquals(0,params.width);
+                        assertEquals(1f,params.weight,0f);
+                    }
                 }
                 assertFalse(usage.isShown());
                 assertTrue(usage.hasOnClickListeners());

@@ -21,20 +21,20 @@ public final class DashboardUsageTest {
         assertEquals(.5,d.rate(SLEEP,5000),.001);
     }
 
-    @Test public void chargingSpeedUsesThisChargeOnlyAndFallsBackToLevel(){
+    @Test public void averageFlowUsesThisModeOnlyAndFallsBackToLevel(){
         DashboardUsage charge=new DashboardUsage("Charging");
         charge.add(600000,600000,0,600000,4,250);
-        assertEquals(30,charge.chargingSpeed(5000),.001);
-        assertEquals(24,charge.chargingSpeed(Double.NaN),.001);
+        assertEquals(30,charge.overallRate(5000),.001);
+        assertEquals(24,charge.overallRate(Double.NaN),.001);
         DashboardUsage unplugged=new DashboardUsage("Discharging");
         unplugged.carryFrom(charge);
         unplugged.add(600000,0,600000,0,-1,50);
-        assertTrue(Double.isNaN(unplugged.chargingSpeed(5000)));
+        assertEquals(6,unplugged.overallRate(5000),.001);
         DashboardUsage next=new DashboardUsage("Charging");
         next.carryFrom(unplugged);
-        assertTrue(Double.isNaN(next.chargingSpeed(5000)));
+        assertTrue(Double.isNaN(next.overallRate(5000)));
         next.add(600000,0,600000,0,2,Double.NaN);
-        assertEquals(12,next.chargingSpeed(5000),.001);
+        assertEquals(12,next.overallRate(5000),.001);
     }
 
     @Test public void estimatesNeedOneMinuteOfThatStateAndOneDirection(){
@@ -148,6 +148,11 @@ public final class DashboardUsageTest {
         assertEquals(10*minute,d.duration(AWAKE));
         assertEquals(50*minute,d.duration(SLEEP));
         assertEquals(100.0*50/60,d.sleepShare(),.001);
+        assertEquals(5,d.observedMah(AWAKE),.001);
+        assertEquals(25,d.observedMah(SLEEP),.001);
+        assertEquals(.1,d.displayPoints(AWAKE,5000),.001);
+        assertEquals(.5,d.displayPoints(SLEEP,5000),.001);
+        assertEquals(.6,d.displayPoints(OFF,5000),.001);
     }
 
     @Test public void splitPreservesTotalsAndBoundsSleepToOffTime(){

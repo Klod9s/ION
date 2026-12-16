@@ -109,16 +109,19 @@ public final class SessionAnalysisActivity extends Activity {
         breakdown(c,new TimeSplit(s.duration,s.covered,gap),"Measured · "+time(s.covered),"Unmeasured · "+time(gap));
     }
     private void drainRows(LinearLayout hero,SessionEntry e){
-        double on=e.drainMahPerHour(true),off=e.drainMahPerHour(false);
-        TextView onRate=row(hero,"Screen on drain",fmt(on,"%.1f mAh/h"));
-        TextView offRate=row(hero,"Screen off drain",fmt(off,"%.1f mAh/h"));
+        double on=e.drainMah(true),off=e.drainMah(false);
+        TextView onTotal=row(hero,"Screen on drain"+partial(on,e.onCovered,e.onMs),DrainDisplay.amount(on,Double.NaN));
+        TextView offTotal=row(hero,"Screen off drain"+partial(off,e.offCovered,e.offMs),DrainDisplay.amount(off,Double.NaN));
         if(!Double.isFinite(on)&&!Double.isFinite(off))return;
         int ticket=generation;
         MonitoringEngine.get(this).monitorCapacity(e.summary,HardwareHealth.designFor(this),capacity->{
             if(ticket!=generation || isFinishing() || isDestroyed() || !(capacity>0))return;
-            onRate.setText(DrainDisplay.estimatedRate(100*on/capacity));
-            offRate.setText(DrainDisplay.estimatedRate(100*off/capacity));
+            onTotal.setText(DrainDisplay.amount(on,capacity));
+            offTotal.setText(DrainDisplay.amount(off,capacity));
         });
+    }
+    private static String partial(double amount,double covered,double duration){
+        return Double.isFinite(amount)&&covered<duration?" (partial)":"";
     }
     private void single(SessionEntry e){
         SessionSummary session=e.summary;
@@ -212,8 +215,8 @@ public final class SessionAnalysisActivity extends Activity {
         return counter+"\n\nSample coverage  "+coverage(e)
                 +"\nMeasured  "+time(s.covered)+"\nUnmeasured  "+time(Math.max(0,s.duration-s.covered))
                 +"\nSampled charge  "+fmt(s.covered>0?s.mah:Double.NaN,"%.2f mAh")
-                +"\n\nION uses valid samples for average current, average power and energy. Sampled charge adds up current over that same time. It can differ from the counter change, especially with gaps."
-                +"\n\nScreen averages use charge-counter changes divided by the time measured in each state. ION excludes readings that span both states. Screen drain needs a minute of readings covering at least half the time in that state. With a known capacity, ION converts mAh/h to an estimated %/h."
+                +"\n\nCoverage counts time with valid current and power samples. Scheduled sampling pauses when the screen turns off, so coverage often matches screen-on time. Delayed or invalid readings can reduce it."
+                +"\n\nScreen drain uses the charge counter, which can still measure changes while the screen is off. ION skips readings spanning both states. Partial totals include only measured time. The percentage estimates how much of a full battery that charge represents."
                 +"\n\n"+screenInfo("Screen on",e.onCovered,e.onMah)
                 +"\n\n"+screenInfo("Screen off",e.offCovered,e.offMah);
     }

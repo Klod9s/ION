@@ -33,15 +33,15 @@ public final class SessionEntry {
         this.peakW=peakW;this.maxTemp=maxTemp;this.capacity=capacity;
     }
 
-    /** Use only counter intervals attributed to one screen state. */
-    public double drainMahPerHour(boolean screenOn) {
+    /** Recorded subtotal only. Never extrapolate a short reading across gaps. */
+    public double drainMah(boolean screenOn) {
         double time=screenOn?onMs:offMs;
         double covered=screenOn?onCovered:offCovered;
         double charge=screenOn?onMah:offMah;
-        if(!"Discharging".equals(summary.mode) || !(covered>=60000 && covered<=time
-                && time<=summary.duration && covered>=time*.5 && charge>=0 && Double.isFinite(charge)))
+        if(!"Discharging".equals(summary.mode) || !(covered>0 && covered<=time
+                && time<=summary.duration && charge>=0 && Double.isFinite(charge)))
             return Double.NaN;
-        return charge*3600000/covered;
+        return charge;
     }
 
     public long projectedMinutes() {
