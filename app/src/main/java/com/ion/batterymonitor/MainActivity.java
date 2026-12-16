@@ -8,6 +8,9 @@ import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -331,12 +334,24 @@ public final class MainActivity extends Activity {
         toolbar.addView(sessionCount);
         toolbar.addView(sessionIcon(R.drawable.ic_action_refresh,"Refresh sessions",v->refreshHistory()),new LinearLayout.LayoutParams(dp(44),dp(44)));
         toolbar.addView(sessionIcon(R.drawable.ic_session_more,"Session management",this::showSessionMenu),new LinearLayout.LayoutParams(dp(44),dp(44)));
-        content.addView(text("Swipe left to compare · Swipe right to delete",11,muted));
-        pinBanner=new LinearLayout(this);pinBanner.setGravity(android.view.Gravity.CENTER_VERTICAL);pinBanner.setPadding(dp(12),dp(4),dp(6),dp(4));
-        pinBanner.setBackground(MinimalStyle.solid(this,palette.selection,palette.line,6));pinBanner.setVisibility(View.GONE);
-        pinBanner.addView(text("Pinned as A · swipe left or tap another to compare",12,accent),new LinearLayout.LayoutParams(0,-2,1));
-        Button cancelPin=button("Cancel");pinBanner.addView(cancelPin,new LinearLayout.LayoutParams(-2,-2));cancelPin.setOnClickListener(v->clearPin());
-        content.addView(pinBanner,new LinearLayout.LayoutParams(-1,-2));
+        TextView hint=text("Tap to open · Swipe for actions",11,muted);
+        hint.setPadding(0,dp(8),0,dp(4));
+        content.addView(hint);
+        pinBanner=new LinearLayout(this);
+        pinBanner.setGravity(Gravity.CENTER_VERTICAL);
+        pinBanner.setMinimumHeight(dp(40));
+        pinBanner.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,10));
+        pinBanner.setPadding(dp(12),0,dp(4),0);
+        pinBanner.setVisibility(View.GONE);
+        pinBanner.addView(text("Pinned as A · swipe or tap another to compare",13,accent),new LinearLayout.LayoutParams(0,-2,1));
+        TextView cancelPin=aboutTitle("Cancel",13);
+        cancelPin.setPadding(dp(12),dp(10),dp(12),dp(10));
+        cancelPin.setFocusable(true);
+        cancelPin.setOnClickListener(v->clearPin());
+        pinBanner.addView(cancelPin);
+        LinearLayout.LayoutParams bannerParams=new LinearLayout.LayoutParams(-1,-2);
+        bannerParams.setMargins(0,dp(4),0,dp(4));
+        content.addView(pinBanner,bannerParams);
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);
         content.addView(history,new LinearLayout.LayoutParams(-1,-2));
         if(getLastNonConfigurationInstance() instanceof String[])
@@ -355,16 +370,31 @@ public final class MainActivity extends Activity {
         return button;
     }
     private void showSessionMenu(View anchor){
-        sessionPopup(anchor,new String[]{"Export","Import","Delete all"},2,index->{
-            if(index==0){
-                new MinimalStyle.Builder(this).setTitle("Export")
-                        .setItems(new String[]{"JSON (for import)","CSV (spreadsheet)"},(d,i)->pickArchive(i==0?BACKUP_JSON:EXPORT_CSV))
-                        .setNegativeButton(android.R.string.cancel,null).show();
-            }else if(index==1){
-                if(engine.isRecording())showMessage("Stop monitoring before importing sessions.");
-                else pickArchive(RESTORE_JSON);
-            }else confirmDeleteAll();
+        String[] actions={getString(R.string.session_compare),getString(R.string.archive_export),
+                "Export","Import","Discharge summary","Delete all"};
+        sessionPopup(anchor,actions,5,index->{
+            switch(index){
+                case 0: chooseComparison();break;
+                case 1: pickArchive(EXPORT_CSV);break;
+                case 2: pickArchive(BACKUP_JSON);break;
+                case 3:
+                    if(engine.isRecording())showMessage("Stop monitoring before importing sessions.");
+                    else pickArchive(RESTORE_JSON);
+                    break;
+                case 4: startActivity(new Intent(this,BatteryUsageActivity.class));break;
+                case 5: confirmDeleteAll();break;
+            }
         });
+    }
+    private String[] labels(List<SessionSummary> rows){
+        String[] result=new String[rows.size()];for(int i=0;i<result.length;i++)result[i]=rows.get(i).label();return result;
+    }
+    private void chooseComparison(){
+        List<SessionSummary> rows=new ArrayList<>();
+        for(SessionEntry entry:visibleHistory())if(!"Recording".equals(entry.summary.state))rows.add(entry.summary);
+        if(rows.size()<2){showMessage(getString(R.string.session_not_enough));return;}
+        new MinimalStyle.Builder(this).setTitle(R.string.session_choose_first).setItems(labels(rows),(d,i)->pin(rows.get(i).uid))
+                .setNegativeButton(android.R.string.cancel,null).show();
     }
     private void confirmDeleteAll(){
         engine.finishedIds(ids->{
@@ -1268,7 +1298,7 @@ public final class MainActivity extends Activity {
         SessionSummary summary=entry.summary;
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(MinimalStyle.ripple(this,MinimalStyle.card(this),6));
-        card.setPadding(dp(14),dp(8),dp(10),dp(12));
+        card.setPadding(dp(18),dp(4),dp(8),dp(10));
         LinearLayout title=new LinearLayout(this);title.setGravity(android.view.Gravity.CENTER_VERTICAL);
         java.util.Date when=new java.util.Date(summary.start);
         String date=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(when);
@@ -1277,22 +1307,38 @@ public final class MainActivity extends Activity {
         line.setSpan(new android.text.style.ForegroundColorSpan(accent),date.length()+5,line.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextView heading=text("",15,fg);heading.setTypeface(null,Typeface.BOLD);heading.setText(line);
         title.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        if(summary.uid.equals(pinnedUid)){
-            TextView badge=text("A",14,palette.onAccent);badge.setGravity(android.view.Gravity.CENTER);badge.setTypeface(null,Typeface.BOLD);
-            badge.setBackground(MinimalStyle.solid(this,accent,0,6));title.addView(badge,new LinearLayout.LayoutParams(dp(28),dp(28)));
-            card.setBackground(MinimalStyle.solid(this,palette.selection,accent,6));
-            card.setPadding(dp(14),dp(8),dp(10),dp(12));
-        }else title.addView(sessionIcon(R.drawable.ic_session_more,"Session options",v->cardMenu(v,entry)),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        boolean pinned=summary.uid.equals(pinnedUid);
+        if(pinned){
+            heading.setText(date+"  ·  "+time);
+            heading.setTextColor(Color.WHITE);
+            TextView badge=aboutTitle("A",14);
+            badge.setTextColor(Color.WHITE);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(MinimalStyle.solid(this,Color.BLACK,Color.WHITE,8));
+            LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(dp(26),dp(26));
+            badgeParams.rightMargin=dp(7);
+            title.addView(badge,badgeParams);
+            card.setBackground(MinimalStyle.solid(this,Color.BLACK,Color.WHITE,6));
+            card.setPadding(dp(18),dp(4),dp(8),dp(10));
+        }else{
+            TextView more=aboutTitle("More",12);
+            more.setTextColor(muted);
+            more.setGravity(Gravity.CENTER);
+            more.setPadding(dp(8),0,dp(8),0);
+            more.setFocusable(true);
+            more.setOnClickListener(v->cardMenu(v,entry));
+            title.addView(more,new LinearLayout.LayoutParams(-2,dp(44)));
+        }
         card.addView(title);
         LinearLayout stats=new LinearLayout(this);
         stats.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView levels=text(entry.levels,19,fg);
+        TextView levels=text(entry.levels,19,pinned?0xffd0d0d0:fg);
         levels.setTypeface(null,Typeface.BOLD);
         stats.addView(levels,new LinearLayout.LayoutParams(0,-2,1));
-        stats.addView(text(ReadingFormat.time(summary.duration),15,fg));
+        stats.addView(text(ReadingFormat.time(summary.duration),15,pinned?0xffd0d0d0:fg));
         card.addView(stats);
         String status="Completed".equals(summary.state)?summary.mode:summary.mode+" · "+summary.state;
-        TextView mode=text(status,13,"Recording".equals(summary.state)?accent:muted);
+        TextView mode=text(status,13,pinned?0xffb0b0b0:"Recording".equals(summary.state)?accent:muted);
         mode.setPadding(0,dp(4),0,0);
         card.addView(mode);
         card.setOnClickListener(v->sessionDetails(entry));card.setFocusable(true);
@@ -1303,7 +1349,9 @@ public final class MainActivity extends Activity {
     private final class SwipeRow extends FrameLayout {
         private final View card;
         private final SessionEntry entry;
-        private final TextView strip;
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private android.graphics.drawable.Drawable trash;
+        private static final int DELETE_RED=0xfff0687a;
         private final int slop;
         private float startX,startY;
         private boolean dragging,blocked;
@@ -1313,11 +1361,8 @@ public final class MainActivity extends Activity {
             this.card=card;
             this.entry=entry;
             slop=android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
-            strip=aboutTitle("",13);
-            strip.setPadding(dp(16),0,dp(16),0);
-            strip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            strip.setVisibility(INVISIBLE);
-            addView(strip,new FrameLayout.LayoutParams(-1,-1));
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(dp(13));
             addView(card,new FrameLayout.LayoutParams(-1,-2));
         }
         @Override public boolean onInterceptTouchEvent(MotionEvent event){
@@ -1325,7 +1370,7 @@ public final class MainActivity extends Activity {
                 case MotionEvent.ACTION_DOWN:
                     card.animate().cancel();
                     card.setTranslationX(0);
-                    strip.setVisibility(INVISIBLE);
+                    invalidate();
                     startX=event.getX();
                     startY=event.getY();
                     dragging=blocked=false;
@@ -1350,15 +1395,49 @@ public final class MainActivity extends Activity {
         }
         private void slide(float dx){
             if(dx<0&&!canPin&&pinnedUid==null)dx=0;
-            boolean deleting=dx>0;
-            if(strip.getVisibility()!=VISIBLE||deleting!=(card.getTranslationX()>0)){
-                strip.setVisibility(VISIBLE);
-                strip.setGravity(Gravity.CENTER_VERTICAL|(deleting?Gravity.LEFT:Gravity.RIGHT));
-                strip.setBackground(MinimalStyle.solid(MainActivity.this,deleting?palette.danger:accent,0,6));
-                strip.setTextColor(deleting?android.graphics.Color.WHITE:palette.onAccent);
-                strip.setText(deleting?"Delete":entry.summary.uid.equals(pinnedUid)?"Unpin":pinnedUid==null?"Pin as A":"Compare as B");
-            }
             card.setTranslationX(dx);
+            invalidate();
+        }
+        // Match ONYX SessionsSwipeCallback in Minimal mode, independent of the system theme.
+        @Override protected void dispatchDraw(Canvas canvas){
+            float dx=card.getTranslationX();
+            if(dx!=0)drawAction(canvas,dx);
+            super.dispatchDraw(canvas);
+        }
+        private void drawAction(Canvas canvas,float dx){
+            boolean deleting=dx>0;
+            boolean unpin=entry.summary.uid.equals(pinnedUid);
+            boolean compare=pinnedUid!=null&&!unpin;
+            int ink=deleting?DELETE_RED:compare?Color.BLACK:Color.WHITE;
+            paint.setColor(deleting?0xff3a1b22:compare?Color.WHITE:Color.BLACK);
+            canvas.drawRoundRect(0,0,getWidth(),getHeight(),dp(6),dp(6),paint);
+            canvas.save();
+            canvas.clipRect(deleting?0:getWidth()+dx,0,deleting?dx:getWidth(),getHeight());
+            float cy=getHeight()/2f;
+            float baseline=cy-(paint.ascent()+paint.descent())/2f;
+            paint.setColor(ink);
+            if(deleting){
+                if(trash==null){
+                    trash=getContext().getDrawable(R.drawable.ic_delete_outline_x).mutate();
+                    trash.setTint(DELETE_RED);
+                }
+                int left=dp(18),size=dp(20),center=getHeight()/2;
+                trash.setBounds(left,center-size/2,left+size,center+size/2);
+                trash.draw(canvas);
+                canvas.drawText("Delete",left+size+dp(8),baseline,paint);
+            }else{
+                String label=unpin?"Unpin":compare?"Compare as B":"Pin as A";
+                float x=getWidth()-dp(18)-paint.measureText(label);
+                canvas.drawText(label,x,baseline,paint);
+                if(!unpin){
+                    float size=dp(24),left=x-dp(8)-size;
+                    canvas.drawRoundRect(left,cy-size/2,left+size,cy+size/2,dp(8),dp(8),paint);
+                    paint.setColor(compare?Color.WHITE:0xff0d121a);
+                    String letter=compare?"B":"A";
+                    canvas.drawText(letter,left+(size-paint.measureText(letter))/2,baseline,paint);
+                }
+            }
+            canvas.restore();
         }
         @Override public boolean onTouchEvent(MotionEvent event){
             if(!dragging)return false;
@@ -1376,7 +1455,7 @@ public final class MainActivity extends Activity {
                     else if(pinnedUid==null)pin(entry.summary.uid);
                     else sessionDetails(entry);
                 }else{
-                    card.animate().translationX(0).setDuration(150).withEndAction(()->strip.setVisibility(INVISIBLE)).start();
+                    card.animate().translationX(0).setDuration(150).setUpdateListener(a->invalidate()).start();
                 }
             }
             return true;
