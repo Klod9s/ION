@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** All operations are owned by MonitoringEngine's worker. */
 final class SessionStore extends SQLiteOpenHelper {
-    private static final int VERSION = 8;
+    private static final int VERSION = 9;
     private final android.content.SharedPreferences preferences;
     private final String origin;
     private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
@@ -71,7 +71,7 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
-        addAnalysisColumns(db); addIdentity(db); addCurve(db); DrainWindowStore.create(db); addOrigin(db); addLevelTime(db); addTiming(db);
+        addAnalysisColumns(db); addIdentity(db); addCurve(db); DrainWindowStore.create(db); addOrigin(db); addLevelTime(db); addTiming(db); addScreenOffTimes(db);
     }
     private static void addAnalysisColumns(SQLiteDatabase db) {
         for(String column:new String[]{"on_ms INTEGER","off_ms INTEGER","sleep_ms INTEGER","awake_ms INTEGER",
@@ -82,6 +82,10 @@ final class SessionStore extends SQLiteOpenHelper {
     private static void addTiming(SQLiteDatabase db){
         db.execSQL("ALTER TABLE sessions ADD COLUMN charge_times TEXT");
     }
+    private static void addScreenOffTimes(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE sessions ADD COLUMN off_awake_ms INTEGER");
+        db.execSQL("ALTER TABLE sessions ADD COLUMN off_sleep_ms INTEGER");
+    }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if(oldVersion==1){addAnalysisColumns(db);oldVersion=2;}
         if(oldVersion==2){addIdentity(db);oldVersion=3;}
@@ -90,6 +94,7 @@ final class SessionStore extends SQLiteOpenHelper {
         if(oldVersion==5){addOrigin(db);oldVersion=6;}
         if(oldVersion==6){addLevelTime(db);oldVersion=7;}
         if(oldVersion==7){addTiming(db);oldVersion=8;}
+        if(oldVersion==8){addScreenOffTimes(db);oldVersion=9;}
         if(oldVersion!=newVersion)throw new IllegalStateException("No migration from " + oldVersion);
     }
     private static void addCurve(SQLiteDatabase db){db.execSQL("ALTER TABLE sessions ADD COLUMN charge_curve TEXT");}
@@ -223,6 +228,9 @@ final class SessionStore extends SQLiteOpenHelper {
         v.put("covered_ms",covered); v.put("mah",mah); v.put("wh",wh); v.put("state",state);
         v.put("on_ms",analysis.onMs); v.put("off_ms",analysis.offMs);
         v.put("sleep_ms",analysis.sleepMs); v.put("awake_ms",analysis.awakeMs);
+        // Monitor spans mode changes. Only persist the current session's portion.
+        v.put("off_awake_ms",analysis.dashboard.sessionDuration(DashboardUsage.AWAKE));
+        v.put("off_sleep_ms",analysis.dashboard.sessionDuration(DashboardUsage.SLEEP));
         v.put("on_counter_ms",analysis.onCounterMs); v.put("off_counter_ms",analysis.offCounterMs);
         v.put("on_mah",analysis.onMah); v.put("off_mah",analysis.offMah);
         putFinite(v,"peak_w",analysis.peakWatts); putFinite(v,"max_temp",analysis.maxTemp);
@@ -244,14 +252,15 @@ final class SessionStore extends SQLiteOpenHelper {
     List<SessionEntry> history(String first,String second) {
         checkpoint();
         List<SessionEntry> rows = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah,_id,uid,end_wall,COALESCE(level_ms,duration_ms)"+(first==null?"":",charge_curve,charge_times")+" FROM sessions"+(first==null?" ORDER BY start_wall DESC,_id DESC LIMIT 100":" WHERE uid IN (?,?)"),first==null?null:new String[]{first,second==null?first:second})) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT mode,start_wall,duration_ms,start_level,end_level,covered_ms,mah,wh,start_q,end_q,state,on_ms,off_ms,sleep_ms,awake_ms,on_counter_ms,off_counter_ms,on_mah,off_mah,peak_w,max_temp,capacity_mah,_id,uid,end_wall,COALESCE(level_ms,duration_ms),off_awake_ms,off_sleep_ms"+(first==null?"":",charge_curve,charge_times")+" FROM sessions"+(first==null?" ORDER BY start_wall DESC,_id DESC LIMIT 100":" WHERE uid IN (?,?)"),first==null?null:new String[]{first,second==null?first:second})) {
             while(c.moveToNext()) {
                 long duration = c.getLong(2), coveredMs=c.getLong(5);
                 String levels = c.isNull(3)||c.isNull(4) ? "Level unavailable" : String.format(Locale.US,"%.0f%% → %.0f%%",c.getDouble(3),c.getDouble(4));
                 SessionSummary summary=new SessionSummary(c.getLong(22),c.getString(0),c.getString(10),c.getLong(1),duration,coveredMs,c.getDouble(6),c.getDouble(7),c.getString(23),c.getLong(24),c.getLong(25));
                 rows.add(new SessionEntry(summary,levels,number(c,3),number(c,4),
                         (number(c,9)-number(c,8))/1000.0,number(c,11),number(c,12),number(c,13),number(c,14),
-                        number(c,15),number(c,16),number(c,17),number(c,18),number(c,19),number(c,20),number(c,21),first==null?null:c.getString(26),first==null?null:c.getString(27)));
+                        number(c,15),number(c,16),number(c,17),number(c,18),number(c,19),number(c,20),number(c,21),first==null?null:c.getString(28),first==null?null:c.getString(29),
+                        number(c,26),number(c,27)));
             }
         }
         return rows;

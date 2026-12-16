@@ -1,11 +1,15 @@
 package com.ion.batterymonitor;
 
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
+import com.ion.batterymonitor.telemetry.BatterySnapshot;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -110,32 +114,65 @@ public final class MonitorUiTest {
         }
     }
 
-    @Test public void screenOffReadingsUseBothEdgesAndStackWhenCrowded(){
+    private static BatterySnapshot reading(long time){
+        return new BatterySnapshot(time,-100000,4000000,50,-100,4,30,"Discharging","test","µA");
+    }
+
+    private static Bitmap render(LiveGraph graph){
+        Bitmap image=Bitmap.createBitmap(graph.getWidth(),graph.getHeight(),Bitmap.Config.ARGB_8888);
+        graph.draw(new Canvas(image));
+        return image;
+    }
+
+    @Test public void graphStartsFreshAndIgnoresReadingsQueuedBeforeReturn(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                LiveGraph graph=new LiveGraph(activity,Color.GRAY,Color.RED);
+                graph.layout(0,0,360,144);
+                Bitmap empty=render(graph);
+                graph.add(reading(1000));
+                graph.add(reading(2000));
+                assertFalse(empty.sameAs(render(graph)));
+                graph.reset(3000);
+                graph.add(reading(2999));
+                assertTrue(empty.sameAs(render(graph)));
+                graph.add(reading(3000));
+                assertFalse(empty.sameAs(render(graph)));
+            });
+        }
+    }
+
+    @Test public void usagePairsUseBothEdgesAndStackWhenCrowded(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
                 UsagePanel cards=new UsagePanel(activity,new TextView(activity));
-                LinearLayout split=(LinearLayout)((LinearLayout)cards.getChildAt(0)).getChildAt(1);
-                for(int index:new int[]{1,3}){
-                    LinearLayout row=(LinearLayout)split.getChildAt(index);
-                    TextView percent=(TextView)row.getChildAt(0),charge=(TextView)row.getChildAt(1);
-                    assertEquals(DrainDisplay.percent(0),percent.getText().toString());
-                    assertEquals(ReadingFormat.counterChange(0),charge.getText().toString());
+                LinearLayout top=(LinearLayout)cards.getChildAt(0),screen=(LinearLayout)cards.getChildAt(1);
+                LinearLayout split=(LinearLayout)top.getChildAt(1);
+                View[] pairs={split.getChildAt(1),split.getChildAt(3),
+                        ((LinearLayout)top.getChildAt(0)).getChildAt(2),
+                        ((LinearLayout)screen.getChildAt(0)).getChildAt(2),
+                        ((LinearLayout)screen.getChildAt(1)).getChildAt(2)};
+                for(int index=0;index<pairs.length;index++){
+                    LinearLayout row=(LinearLayout)pairs[index];
+                    TextView left=(TextView)row.getChildAt(0),right=(TextView)row.getChildAt(1);
+                    assertEquals(index<2?DrainDisplay.percent(0):ReadingFormat.counterChange(0),left.getText().toString());
+                    assertEquals(index<2?ReadingFormat.counterChange(0):ReadingFormat.time(0),right.getText().toString());
                     row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
                     int gap=MinimalStyle.dp(activity,8);
-                    int textWidth=(int)Math.ceil(android.text.Layout.getDesiredWidth(percent.getText(),percent.getPaint()))
-                            +(int)Math.ceil(android.text.Layout.getDesiredWidth(charge.getText(),charge.getPaint()));
+                    int textWidth=(int)Math.ceil(android.text.Layout.getDesiredWidth(left.getText(),left.getPaint()))
+                            +(int)Math.ceil(android.text.Layout.getDesiredWidth(right.getText(),right.getPaint()));
                     for(int width:new int[]{textWidth+gap*3,textWidth,textWidth+gap*3}){
                         row.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
                                 View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
                         row.layout(0,0,width,row.getMeasuredHeight());
                         if(width==textWidth){
                             assertEquals(LinearLayout.VERTICAL,row.getOrientation());
-                            assertTrue(charge.getTop()>=percent.getBottom());
+                            assertTrue(right.getTop()>=left.getBottom());
                         }else{
                             assertEquals(LinearLayout.HORIZONTAL,row.getOrientation());
-                            assertEquals(0,percent.getLeft());
-                            assertEquals(width,charge.getRight());
-                            assertTrue(charge.getPaddingStart()>=gap);
+                            assertEquals(0,left.getLeft());
+                            assertEquals(width,right.getRight());
+                            assertTrue(right.getPaddingStart()>=gap);
                         }
                     }
                 }
@@ -203,7 +240,7 @@ public final class MonitorUiTest {
                     for(int i=0;i<labels.length;i++){
                         LinearLayout card=(LinearLayout)row.getChildAt(i);
                         assertEquals(labels[i],((TextView)card.getChildAt(0)).getText().toString());
-                        assertEquals(index==1?3:2,card.getChildCount());
+                        assertEquals(index==1?4:2,card.getChildCount());
                         LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)card.getLayoutParams();
                         assertEquals(0,params.width);
                         assertEquals(1f,params.weight,0f);

@@ -35,6 +35,36 @@ public final class SessionReliabilityTest {
         }finally{c.deleteDatabase(db);}
     }
 
+    @Test public void screenOffSplitSurvivesModeChangeAndBackup() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-screen-split-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-600000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(0,4000000,80,"Charging"),-1,0,false,-1,wall);
+            store.acceptAt(sample(60000,4050000,81,"Charging"),-1,10000,false,-1,wall+60000);
+            store.acceptAt(sample(70000,4050000,81,"Discharging"),-1,20000,true,-1,wall+70000);
+            store.acceptAt(sample(130000,4000000,80,"Discharging"),-1,80000,false,130000,wall+130000);
+            store.acceptAt(sample(250000,3990000,80,"Discharging"),-1,110000,false,-1,wall+250000);
+            store.finish("Stopped");
+            SessionEntry entry=store.history().get(0);
+            assertEquals(30000,entry.offAwakeMs,0);
+            assertEquals(90000,entry.offSleepMs,0);
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            store.exportTo(out,false);
+            assertTrue(store.deleteSession(entry.summary.uid));
+            assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(out.toByteArray())));
+            SessionEntry restored=store.history(entry.summary.uid,null).get(0);
+            assertEquals(30000,restored.offAwakeMs,0);
+            assertEquals(75,restored.offSleepPercent(),0);
+            org.json.JSONObject invalid=new org.json.JSONObject(out.toString("UTF-8"));
+            invalid.getJSONArray("sessions").getJSONObject(1).put("off_awake_ms",120001);
+            try{
+                store.restoreFrom(new java.io.ByteArrayInputStream(invalid.toString().getBytes("UTF-8")));
+                fail("Impossible screen-off time accepted");
+            }catch(org.json.JSONException expected){}
+        }finally{c.deleteDatabase(db);}
+    }
+
     @Test public void unplugAfterFullRecoversRatesAndStopFreezesNewWindow(){
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String db="ion-reliability-"+java.util.UUID.randomUUID()+".db";

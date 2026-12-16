@@ -140,12 +140,12 @@ public final class SessionAnalysisActivity extends Activity {
         if(eta>0)row(hero,charging?"Until full":"Time left","~"+time(eta*60000L));
         if(Double.isFinite(e.capacity))row(hero,"Est. capacity",fmt(HardwareHealth.cells(this).capacity(e.capacity),"%.0f mAh"));
 
-        LinearLayout screen=section("Activity",()->"Screen on and off describe the display. Awake and deep sleep describe the phone across the whole session. The phone can stay awake while the screen is off. Deep sleep percentage uses the time with known awake or sleep state.");
+        LinearLayout screen=section("Activity",()->"Awake (screen off) counts time the phone was running with the display off. Deep sleep shows suspended time as a percentage of screen-off time. A dash means the split is unavailable or incomplete.");
         row(screen,"Screen on",time(e.onMs));
         row(screen,"Screen off",time(e.offMs));
-        row(screen,"Awake",time(e.awakeMs));
-        String sleep=fmt(ratio(e.sleepMs*100,e.sleepMs+e.awakeMs),"%.0f%%");
-        row(screen,"Deep sleep",time(e.sleepMs)+("—".equals(sleep)?"":" ("+sleep+")"));
+        row(screen,"Awake (screen off)",time(e.offAwakeMs));
+        String sleep=fmt(e.offSleepPercent(),"%.0f%%");
+        row(screen,"Deep sleep",time(e.offSleepMs)+("—".equals(sleep)?"":" ("+sleep+")"));
 
         int ticket=generation;
         SessionAppsPanel apps=new SessionAppsPanel(this,session,()->ticket==generation&&!isFinishing()&&!isDestroyed());
@@ -265,7 +265,8 @@ public final class SessionAnalysisActivity extends Activity {
         pair(metrics,"Screen on",time(a.onMs),time(b.onMs));pair(metrics,"Screen off",time(a.offMs),time(b.offMs));
         pair(metrics,"Screen-on current",rate(a.onMah,a.onCovered),rate(b.onMah,b.onCovered));
         pair(metrics,"Screen-off current",rate(a.offMah,a.offCovered),rate(b.offMah,b.offCovered));
-        pair(metrics,"Deep sleep",time(a.sleepMs),time(b.sleepMs));
+        pair(metrics,"Awake (screen off)",time(a.offAwakeMs),time(b.offAwakeMs));
+        pair(metrics,"Deep sleep",time(a.offSleepMs),time(b.offSleepMs));
         pair(metrics,"Peak power",fmt(a.peakW,"%.2f W"),fmt(b.peakW,"%.2f W"));
         pair(metrics,"Peak temperature",fmt(a.maxTemp,"%.1f °C"),fmt(b.maxTemp,"%.1f °C"));
     }

@@ -30,7 +30,7 @@ public final class ChargeCurveMigrationTest {
             }
             store=new SessionStore(context,name);
             SQLiteDatabase db=store.getWritableDatabase();
-            assertEquals(8,db.getVersion());
+            assertEquals(9,db.getVersion());
             try(Cursor c=db.rawQuery("SELECT uid,charge_curve FROM sessions",null)){
                 assertTrue(c.moveToFirst());assertEquals("0123456789abcdef0123456789abcdef",c.getString(0));assertTrue(c.isNull(1));
             }
@@ -44,6 +44,7 @@ public final class ChargeCurveMigrationTest {
             assertEquals(0,store.restoreFrom(new ByteArrayInputStream(bytes)));
             SessionEntry entry=store.history("0123456789abcdef0123456789abcdef",null).get(0);
             assertEquals(60000,entry.summary.levelMs);
+            assertTrue(Double.isNaN(entry.offAwakeMs));
             assertEquals(2,entry.chargeCurve().count());assertEquals(4,entry.chargeCurve().power(20),0);
             JSONObject invalid=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
             invalid.getJSONArray("sessions").getJSONObject(0).put("charge_curve","20:999:31");

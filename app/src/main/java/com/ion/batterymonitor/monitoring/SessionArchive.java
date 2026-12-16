@@ -23,7 +23,7 @@ final class SessionArchive {
     static void write(SQLiteDatabase db,OutputStream out,boolean csv)throws IOException,JSONException{
         BoundedOutput sink=new BoundedOutput(out);
         sink.text(csv?SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
-        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve,usage_origin,level_ms,charge_times")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
+        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
             int count=0;
             while(c.moveToNext()){
                 if(++count>MAX_ROWS)throw new IOException("Archive limit exceeded");
@@ -40,6 +40,8 @@ final class SessionArchive {
                     if(!c.isNull(FIELDS.length+1))row.put("usage_origin",c.getString(FIELDS.length+1));
                     if(!c.isNull(FIELDS.length+2))row.put("level_ms",c.getLong(FIELDS.length+2));
                     if(!c.isNull(FIELDS.length+3))row.put("charge_times",c.getString(FIELDS.length+3));
+                    if(!c.isNull(FIELDS.length+4))row.put("off_awake_ms",c.getLong(FIELDS.length+4));
+                    if(!c.isNull(FIELDS.length+5))row.put("off_sleep_ms",c.getLong(FIELDS.length+5));
                     if(count>1)sink.text(",");
                     sink.text(row.toString());
                 }
@@ -122,6 +124,7 @@ final class SessionArchive {
                             for(String field:FIELDS)if(!field.equals("uid")&&!field.equals("start_wall")
                                     &&!field.equals("end_wall")&&!field.equals("duration_ms")&&!field.equals("mode"))v.remove(field);
                             v.remove("charge_curve");v.remove("charge_times");
+                            v.remove("off_awake_ms");v.remove("off_sleep_ms");
                         }
                         reader.endArray();
                         break;
@@ -167,7 +170,7 @@ final class SessionArchive {
                 case STRING:row.put(key,reader.nextString());break;
                 default:
                     if(key.equals("usage_origin")||key.equals("charge_curve")||key.equals("charge_times")
-                            ||key.equals("level_ms"))throw bad();
+                            ||key.equals("level_ms")||key.equals("off_awake_ms")||key.equals("off_sleep_ms"))throw bad();
                     reader.skipValue();
             }
         }
@@ -263,6 +266,12 @@ final class SessionArchive {
         }
         Long on=v.getAsLong("on_ms"),off=v.getAsLong("off_ms"),awake=v.getAsLong("awake_ms"),sleep=v.getAsLong("sleep_ms");
         if(on!=null&&off!=null&&on+off>duration||awake!=null&&sleep!=null&&awake+sleep>duration)throw bad();
+        if(row.has("off_awake_ms")||row.has("off_sleep_ms")){
+            long offAwake=whole(row.get("off_awake_ms")),offSleep=whole(row.get("off_sleep_ms"));
+            if(off==null||offAwake<0||offSleep<0||offAwake+offSleep>off)throw bad();
+            v.put("off_awake_ms",offAwake);
+            v.put("off_sleep_ms",offSleep);
+        }
         Long onCount=v.getAsLong("on_counter_ms"),offCount=v.getAsLong("off_counter_ms");
         if(onCount!=null&&(on==null||onCount>on)||offCount!=null&&(off==null||offCount>off))throw bad();
         validateScreenCharge(onCount,v.getAsDouble("on_mah"));

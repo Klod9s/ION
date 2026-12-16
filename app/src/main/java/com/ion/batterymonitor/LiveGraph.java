@@ -20,6 +20,7 @@ public final class LiveGraph extends View {
     private final Paint fillPaint;
     private int head,size,metric;
     private String calibration;
+    private long visibleSince;
     private final int muted,accent;
     public LiveGraph(Context c) {
         this(c, themeColor(c, android.R.attr.textColorSecondary, 0xff888888),
@@ -44,7 +45,15 @@ public final class LiveGraph extends View {
     }
     // Each graph instance receives the same snapshot; no extra sensor reads.
     void metric(int m) { metric=m; }
+    void reset(long elapsedMs) {
+        visibleSince=elapsedMs;
+        head=size=0;
+        calibration=null;
+        invalidate();
+    }
     void add(BatterySnapshot s) {
+        // A callback queued before a fast tab switch must not seed the new trace.
+        if(s.elapsedMs<visibleSince)return;
         if(metric<=1){
             // Confirming the displayed scale should not erase the first ten seconds.
             if(calibration!=null&&!CalibrationAccounting.sameScaleAndSign(calibration,s.calibration)){
@@ -65,6 +74,7 @@ public final class LiveGraph extends View {
             left=10*density;right=getWidth()-left;top=8*density;bottom=getHeight()-top;
             fillPath.rewind();
         }
+        paint.setStrokeCap(Paint.Cap.BUTT);
         paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(density); paint.setColor(muted); paint.setAlpha(45);
         for(int i=0;i<3;i++){float y=top+(bottom-top)*i/2;canvas.drawLine(left,y,right,y,paint);}
         if(size==0)return;
@@ -73,7 +83,7 @@ public final class LiveGraph extends View {
         for(int j=0;j<size;j++){int i=(head-size+j+CAPACITY)%CAPACITY;if(times[i]>=start&&Double.isFinite(values[i])){min=Math.min(min,values[i]);max=Math.max(max,values[i]);}}
         if(!Double.isFinite(min))return;
         if(metric==3){min=0;max=100;} else if(max-min<.001){min-=.5;max+=.5;}
-        float lastX=0;
+        float lastX=0,lastY=0;
         path.reset();long prev=-1;boolean connected=false;
         for(int j=0;j<size;j++){
             int i=(head-size+j+CAPACITY)%CAPACITY;
@@ -88,7 +98,7 @@ public final class LiveGraph extends View {
                 path.moveTo(x,y);
             }else{path.lineTo(x,y);}
             if(fillPath!=null)fillPath.lineTo(x,y);
-            lastX=x;connected=true;prev=times[i];
+            lastX=x;lastY=y;connected=true;prev=times[i];
         }
         paint.setStyle(Paint.Style.STROKE);paint.setColor(accent);paint.setAlpha(255);
         paint.setStrokeWidth(2*density);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
@@ -98,5 +108,7 @@ public final class LiveGraph extends View {
             canvas.drawPath(fillPath,fillPaint);
         }
         canvas.drawPath(path,paint);
+        // A single moveTo has no stroke. Show the first reading immediately after reset.
+        if(size==1 && connected)canvas.drawPoint(lastX,lastY,paint);
     }
 }

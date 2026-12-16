@@ -13,9 +13,10 @@ import java.util.Locale;
 final class UsagePanel extends LinearLayout {
     private static final int[] TOTAL_STATES={TOTAL,ON,OFF};
     private static final int[] RATE_STATES={ON,OFF};
-    private final TextView[] values=new TextView[TOTAL_STATES.length], details=new TextView[TOTAL_STATES.length];
+    private final TextView[] values=new TextView[TOTAL_STATES.length], coverageNotes=new TextView[TOTAL_STATES.length];
+    private final ValuePair[] details=new ValuePair[TOTAL_STATES.length];
     private final TextView[] rates=new TextView[RATE_STATES.length];
-    private final SplitValue awake,sleep;
+    private final ValuePair awake,sleep;
     private final MinimalStyle.Palette palette;
     private DashboardUsage previous;
     private double previousCapacity=Double.NaN;
@@ -59,7 +60,7 @@ final class UsagePanel extends LinearLayout {
         return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off."
                 +"\n\nThe top cards keep recording totals. If you both charge and discharge, the cards keep time and the separate charge totals stay here."
                 +"\n\nHourly estimates restart when charging status changes. Each state needs at least one minute of charge readings covering half its time. A dash means there is too little data."
-                +"\n\nAwake here means the phone was running with its screen off. Screen off (combined) includes that time and deep sleep. In Session analysis, Awake also includes screen-on time."
+                +"\n\nAwake here means the phone was running with its screen off. Screen off (combined) includes that time and deep sleep."
                 +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Shared readings cannot tell how much power the phone used in each state.";
     }
 
@@ -106,44 +107,48 @@ final class UsagePanel extends LinearLayout {
         values[i]=text("—",21,true);
         values[i].setPadding(0,dp(3),0,dp(2));
         cell.addView(values[i]);
-        details[i]=text("—",12,false);
-        cell.addView(details[i]);
+        details[i]=new ValuePair(getContext(),12,12,false);
+        cell.addView(details[i],new LayoutParams(-1,-2));
+        coverageNotes[i]=text("",12,false);
+        coverageNotes[i].setVisibility(GONE);
+        cell.addView(coverageNotes[i]);
     }
-    private SplitValue splitValue(LinearLayout cell,String label){
+    private ValuePair splitValue(LinearLayout cell,String label){
         TextView title=text(label,12,false);
         if(cell.getChildCount()>0)title.setPadding(0,dp(8),0,0);
         cell.addView(title);
-        SplitValue value=new SplitValue(getContext());
+        ValuePair value=new ValuePair(getContext(),14,13,true);
         cell.addView(value,new LayoutParams(-1,-2));
         return value;
     }
-    private final class SplitValue extends LinearLayout {
-        private final TextView primary=text("—",14,true);
-        private final TextView charge=text("",13,false);
+    private final class ValuePair extends LinearLayout {
+        private final TextView primary,secondary;
 
-        SplitValue(Context context){
+        ValuePair(Context context,int primarySize,int secondarySize,boolean bold){
             super(context);
+            primary=text("—",primarySize,bold);
+            secondary=text("",secondarySize,false);
             setGravity(Gravity.CENTER_VERTICAL);
             setPadding(0,dp(2),0,0);
             addView(primary,new LayoutParams(-2,-2,1));
-            addView(charge,new LayoutParams(-2,-2));
+            addView(secondary,new LayoutParams(-2,-2));
         }
 
-        void show(String value,String equivalent){
+        void show(String value,String other){
             changed(primary,value);
-            changed(charge,equivalent);
-            charge.setVisibility(equivalent.isEmpty()?GONE:VISIBLE);
+            changed(secondary,other);
+            secondary.setVisibility(other.isEmpty()?GONE:VISIBLE);
         }
 
         @Override protected void onMeasure(int widthSpec,int heightSpec){
             // Stack long readings instead of squeezing the two units together.
             int gap=dp(8);
-            boolean stack=charge.getVisibility()==VISIBLE && MeasureSpec.getMode(widthSpec)!=MeasureSpec.UNSPECIFIED
+            boolean stack=secondary.getVisibility()==VISIBLE && MeasureSpec.getMode(widthSpec)!=MeasureSpec.UNSPECIFIED
                     && Math.ceil(android.text.Layout.getDesiredWidth(primary.getText(),primary.getPaint()))
-                    +Math.ceil(android.text.Layout.getDesiredWidth(charge.getText(),charge.getPaint()))
+                    +Math.ceil(android.text.Layout.getDesiredWidth(secondary.getText(),secondary.getPaint()))
                     +gap>MeasureSpec.getSize(widthSpec);
             setOrientation(stack?VERTICAL:HORIZONTAL);
-            charge.setPaddingRelative(stack?0:gap,0,0,0);
+            secondary.setPaddingRelative(stack?0:gap,0,0,0);
             super.onMeasure(widthSpec,heightSpec);
         }
     }
@@ -161,7 +166,7 @@ final class UsagePanel extends LinearLayout {
             rates[i]=rate;
         }
     }
-    private void updateSplit(SplitValue view,int state,DashboardUsage d,double capacity,DashboardUsage old,double oldCapacity){
+    private void updateSplit(ValuePair view,int state,DashboardUsage d,double capacity,DashboardUsage old,double oldCapacity){
         if(old!=null && old.knownTime(state)==d.knownTime(state) && old.mixed()==d.mixed()
                 && old.duration(state)==d.duration(state) && same(old.observedMah(state),d.observedMah(state))
                 && same(oldCapacity,capacity))return;
@@ -174,6 +179,11 @@ final class UsagePanel extends LinearLayout {
             if(Double.isFinite(points))view.show(DrainDisplay.estimatedPercent(points),DrainDisplay.charge(mah));
             else view.show(DrainDisplay.charge(mah),"");
         }
+    }
+    private void showDetails(int i,String left,String right,String coverage){
+        details[i].show(left,right);
+        changed(coverageNotes[i],coverage);
+        coverageNotes[i].setVisibility(coverage.isEmpty()?GONE:VISIBLE);
     }
     private static void changed(TextView view,String value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
     private static boolean same(double a,double b){return Double.compare(a,b)==0;}
@@ -200,7 +210,7 @@ final class UsagePanel extends LinearLayout {
             boolean known=d.knownTime(k);
             boolean refresh=old==null || known!=old.knownTime(k) || old.mixed()!=d.mixed();
             if(!known){
-                if(refresh){changed(values[i],"—");changed(details[i],"—");}
+                if(refresh){changed(values[i],"—");showDetails(i,"—","","");}
                 continue;
             }
             long ms=d.duration(k);
@@ -209,7 +219,7 @@ final class UsagePanel extends LinearLayout {
             if(ms==0){
                 if(timeChanged){
                     changed(values[i],format(0,"%.1f%%"));
-                    changed(details[i],ReadingFormat.counterChange(0)+" · "+ReadingFormat.time(0));
+                    showDetails(i,ReadingFormat.counterChange(0),ReadingFormat.time(0),"");
                 }
                 continue;
             }
@@ -223,12 +233,13 @@ final class UsagePanel extends LinearLayout {
                 String duration=ReadingFormat.time(ms);
                 boolean measured=Double.isFinite(d.observedMah(k));
                 String charge=measured?format(d.observedMah(k),i==0?"%.1f mAh":"~%.1f mAh"):"mAh —";
-                String note=charge+" · "+duration;
+                String note="";
                 if(measured && d.counterCoverage(k)<100){
                     double coverage=d.counterCoverage(k);
-                    note+=" · "+(coverage>=99.5?"<100% covered":coverage<.5?"<1% covered":format(coverage,"%.0f%% covered"));
+                    note=coverage>=99.5?"<100% covered":coverage<.5?"<1% covered":format(coverage,"%.0f%% covered");
                 }
-                changed(details[i],d.mixed()?duration:note);
+                if(d.mixed())showDetails(i,duration,"","");
+                else showDetails(i,charge,duration,note);
             }
         }
     }

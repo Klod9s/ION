@@ -27,6 +27,40 @@ public final class SessionProjectionTest {
         assertFalse(entry("Full","Recording",100).directional());
     }
 
+    @Test public void oldHistoryExcludesScreenOnAndTheUnmeasuredTail(){
+        SessionSummary summary=new SessionSummary(1,"Discharging","Completed",0,660000,0,0,0,"test",660000,600000);
+        SessionEntry e=new SessionEntry(summary,"",80,79,-50,300000,300000,240000,360000,
+                0,0,0,0,0,30,Double.NaN,null);
+        assertEquals(60000,e.offAwakeMs,0);
+        assertEquals(240000,e.offSleepMs,0);
+        assertEquals(80,e.offSleepPercent(),0);
+    }
+
+    @Test public void oldUnknownScreenTimeCannotBeAssignedToAwakeOrDeepSleep(){
+        SessionSummary summary=new SessionSummary(1,"Discharging","Stopped",0,600000,0,0,0,"test");
+        SessionEntry legacy=new SessionEntry(summary,"",80,79,-50,120000,300000,240000,360000,
+                0,0,0,0,0,30,Double.NaN,null);
+        assertTrue(Double.isNaN(legacy.offAwakeMs));
+        assertTrue(Double.isNaN(legacy.offSleepMs));
+        assertTrue(Double.isNaN(legacy.offSleepPercent()));
+        SessionEntry recorded=new SessionEntry(summary,"",80,79,-50,120000,300000,240000,360000,
+                0,0,0,0,0,30,Double.NaN,null,null,120000,180000);
+        assertEquals(120000,recorded.offAwakeMs,0);
+        assertEquals(180000,recorded.offSleepMs,0);
+        assertEquals(60,recorded.offSleepPercent(),0);
+    }
+
+    @Test public void currentSessionSplitDoesNotCarryAcrossPowerChanges(){
+        DashboardUsage old=new DashboardUsage("Charging");
+        old.add(60000,0,60000,10000,1,50);
+        DashboardUsage current=new DashboardUsage("Discharging");
+        current.carryFrom(old);
+        current.add(180000,60000,120000,90000,-1,50);
+        assertEquals(30000,current.sessionDuration(DashboardUsage.AWAKE));
+        assertEquals(90000,current.sessionDuration(DashboardUsage.SLEEP));
+        assertEquals(40000,current.duration(DashboardUsage.AWAKE));
+    }
+
     private static SessionEntry entry(String mode,String state,double end) {
         SessionSummary summary=new SessionSummary(1,mode,state,0,600000,0,0,0,"test");
         return new SessionEntry(summary,"",50,end,0,0,0,0,0,0,0,0,0,0,0,Double.NaN,null);

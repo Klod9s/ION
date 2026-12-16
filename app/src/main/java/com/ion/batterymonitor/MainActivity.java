@@ -817,9 +817,11 @@ public final class MainActivity extends Activity {
         capacityGeneration++;
         capacityDirection=Integer.MIN_VALUE;
         capacityStage=0;
-        if(live)monitorCapacity=Double.NaN;
-        if(live)engine.attach(observer);
-        else engine.detach(observer);
+        if(live){
+            monitorCapacity=Double.NaN;
+            currentGraph.reset(android.os.SystemClock.elapsedRealtime());
+            engine.attach(observer);
+        }else engine.detach(observer);
     }
     private final Runnable recordingChanged=()->{
         syncMonitoring();
