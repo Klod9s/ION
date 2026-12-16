@@ -20,5 +20,12 @@ public final class HealthReport {
         retention=designMah>0?median*100/designMah:Double.NaN;
         confidence=count==0?"No qualified samples":count<3?"Preliminary":count>=5&&(max-min)/median<=.1?"Consistent estimates":"Limited confidence";
     }
+    /** Convert a copy so percentage forecasts and archived samples keep native units. */
+    public HealthReport forDisplay(int ratedMah,int factor){
+        if(factor==1&&ratedMah==designMah)return this;
+        double[] scaled=estimates.clone();
+        for(int i=0;i<scaled.length;i++)scaled[i]*=factor;
+        return new HealthReport(ratedMah,scaled,dates);
+    }
     public double estimate(int index){return estimates[index];}
 }

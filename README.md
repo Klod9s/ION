@@ -20,6 +20,8 @@ If a setup reminder appears, tap **Unrestricted** to help ION keep recording wit
 | Is my battery wearing out? | Open **Health** after a few charges. ION needs at least 10 minutes and a gain of 20 percentage points, such as 30% to 50%, for a charge to count. |
 | Did changing a setting help? | In **Sessions**, swipe left on one recording to pin it, then tap another to compare. |
 
+If your phone has two batteries in series, leave **Settings → Battery cells** on **Auto** first. If the capacity looks halved, choose **Dual-cell (series)** and enter the advertised total under **Health → Design capacity**. **Single-cell** keeps the original readings.
+
 ## Battery alerts
 
 Open **Settings → Battery alerts** and choose the alerts you want. **Keep monitoring on** for alerts to work.

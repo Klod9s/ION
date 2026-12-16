@@ -109,7 +109,7 @@ public final class SessionAnalysisActivity extends Activity {
         row(hero,charging?"Charging speed":discharging?"Drain rate":"Level change",ReadingFormat.levelRate(discharging?-levelRate:levelRate));
         long eta=e.projectedMinutes();
         if(eta>0)row(hero,charging?"Until full":"Time left","~"+time(eta*60000L));
-        if(Double.isFinite(e.capacity))row(hero,"Est. capacity",fmt(e.capacity,"%.0f mAh"));
+        if(Double.isFinite(e.capacity))row(hero,"Est. capacity",fmt(HardwareHealth.cells(this).capacity(e.capacity),"%.0f mAh"));
 
         LinearLayout screen=section("Activity",()->"Screen on and off describe the display. Awake and deep sleep describe the phone across the whole session. The phone can stay awake while the screen is off. Deep sleep percentage uses the time with known awake or sleep state.");
         row(screen,"Screen on",time(e.onMs));
@@ -219,7 +219,7 @@ public final class SessionAnalysisActivity extends Activity {
         pair(metrics,"Duration",time(a.summary.duration),time(b.summary.duration));
         if("Charging".equals(a.summary.mode)&&"Charging".equals(b.summary.mode)){
             pair(metrics,"Charging speed",chargeRate(a),chargeRate(b));
-            pair(metrics,"Estimated capacity",fmt(a.capacity,"%.0f mAh"),fmt(b.capacity,"%.0f mAh"));
+            pair(metrics,"Estimated capacity",fmt(HardwareHealth.cells(this).capacity(a.capacity),"%.0f mAh"),fmt(HardwareHealth.cells(this).capacity(b.capacity),"%.0f mAh"));
             ChargeTiming ta=a.timing(),tb=b.timing();
             for(int i=0;i<100;i+=10){
                 if(Double.isFinite(ta.rate(i))&&Double.isFinite(tb.rate(i)))

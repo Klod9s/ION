@@ -289,6 +289,21 @@ public final class MainActivity extends Activity {
                 info(getString(R.string.alerts_title),getString(R.string.alerts_explain)));
         alertsButton.setId(R.id.ion_alerts);
         alertsButton.setOnClickListener(v->editAlerts());
+        Button cells=setting("Battery cells",R.drawable.ic_metric_battery,v->
+                info("Battery cells","Auto looks for a series battery and compares the battery driver with the rated capacity. Single-cell keeps the original readings. Use Dual-cell for two cells in series if Auto misses them. With only a driver rating, this treats it as half the total. For parallel cells, keep Auto.\n\nEnter the advertised total in Health → Design capacity if needed. Capacity estimates use the equivalent mAh. Voltage, current, power and the live counter stay as reported."));
+        String[] modes={"Auto","Single-cell","Dual-cell (series)"};
+        cells.setText("Battery cells: "+modes[HardwareHealth.mode(this).ordinal()]);
+        cells.setOnClickListener(v->new MinimalStyle.Builder(this).setTitle("Battery cells")
+                .setSingleChoiceItems(modes,HardwareHealth.mode(this).ordinal(),(dialog,index)->{
+                    dialog.dismiss();
+                    getSharedPreferences("ui",MODE_PRIVATE).edit()
+                            .putString("cell_mode",CellCapacity.Mode.values()[index].name()).apply();
+                    cells.setText("Battery cells: "+modes[index]);
+                    capacityGeneration++;
+                    capacityDirection=Integer.MIN_VALUE;
+                    monitorCapacity=Double.NaN;
+                    syncHardwareHealth();
+                }).setNegativeButton(android.R.string.cancel,null).show());
         Button accessMode=setting("Access mode",R.drawable.nav_settings,v->
                 info("Access mode","Standard uses public Android APIs. Root enables optional read-only battery diagnostics. Changing modes does not interrupt monitoring or request root."));
         accessMode.setId(R.id.ion_access_mode);
@@ -1232,9 +1247,10 @@ public final class MainActivity extends Activity {
     private void syncHardwareHealth(){
         if(hardwareFull==null)return;
         HardwareHealth readings=HardwareHealth.current(this);
-        hardwareFull.setText(fmt(readings.full,"%.0f mAh"));
+        CellCapacity cells=HardwareHealth.cells(this);
+        hardwareFull.setText(fmt(cells.full(readings.full,readings.design),"%.0f mAh"));
         hardwareHealth.setText(fmt(readings.retention,"%.1f%%"));
-        int design=HardwareHealth.designFor(this);
+        int design=cells.designMah;
         designValue.setText(design>0?fmt(design,"%.0f mAh"):HardwareHealth.detectionPending()?"Checking…":"Tap to enter");
         double cycles=publicCycles>=0?publicCycles:readings.cycles;
         changedText(cycleText,fmt(cycles,"%.0f"));
@@ -1266,7 +1282,13 @@ public final class MainActivity extends Activity {
         engine.health(design,(result,cycles)->{
             if(!active||generation!=healthGeneration)return;
             publicCycles=cycles;syncHardwareHealth();
-            renderHealth(result);
+            CellCapacity cells=HardwareHealth.cells(this);
+            int factor=result==null?cells.counterFactor:cells.factorFor(result.median);
+            renderHealth(result==null?null:result.forDisplay(cells.designMah,factor));
+            if(cells.series){
+                String note=factor==2?"Dual-cell · equivalent capacity":"Dual-cell · original readings";
+                healthText.append("\n"+note);
+            }
         });
     }
     private void renderHealth(HealthReport report){

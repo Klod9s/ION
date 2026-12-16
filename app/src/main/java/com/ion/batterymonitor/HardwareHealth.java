@@ -28,6 +28,8 @@ final class HardwareHealth {
     }
     // Read once per process, off the UI thread. Never treat the live charge counter
     // or learned full-charge capacity as the original battery specification.
+    private static volatile int profile,voltageMv;
+    private static volatile double gauge=Double.NaN;
     private static volatile int automatic=-1;
     static boolean detectionPending(){return automatic<0;}
 
@@ -48,7 +50,23 @@ final class HardwareHealth {
             }catch(java.io.IOException|SecurityException|NumberFormatException ignored){}
             if(result>0)break;
         }
-        if(result==0)result=profileMah(context.getResources());
+        profile=profileMah(context.getResources());
+        // One sticky snapshot, no additional sampling loop. Only use the charge counter
+        // to distinguish reported units, never as the original rated capacity.
+        try{
+            android.content.Intent b=context.registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if(b!=null){
+                voltageMv=b.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE,0);
+                int level=b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL,-1);
+                int scale=b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE,0);
+                android.os.BatteryManager bm=context.getSystemService(android.os.BatteryManager.class);
+                if(bm!=null && scale>0 && level>=scale*.2 && level<=scale){
+                    long q=bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+                    if(q>0 && q<=100_000_000)gauge=q/1000d*scale/level;
+                }
+            }
+        }catch(RuntimeException ignored){ /* Optional driver evidence. */ }
         automatic=result;
     }
     @android.annotation.SuppressLint("DiscouragedApi")
@@ -68,9 +86,7 @@ final class HardwareHealth {
         }catch(java.io.IOException|org.xmlpull.v1.XmlPullParserException|RuntimeException ignored){}
         return 0;
     }
-    static int designFor(android.content.Context context){
-        int manual=context.getSharedPreferences("ui",android.content.Context.MODE_PRIVATE).getInt("design_mah",0);
-        if(manual>0)return manual;
+    private static int driverFor(android.content.Context context){
         if(AccessMode.root(context)){
             RootSnapshots.Result cached=RootSnapshots.hardware();
             if(cached!=null&&cached.report!=null&&cached.report.sensors!=null){
@@ -82,6 +98,18 @@ final class HardwareHealth {
         }
         return Math.max(0,automatic);
     }
+    static CellCapacity.Mode mode(android.content.Context context){
+        String value=context.getSharedPreferences("ui",0).getString("cell_mode","AUTO");
+        try{return CellCapacity.Mode.valueOf(value);}
+        catch(IllegalArgumentException invalid){return CellCapacity.Mode.AUTO;}
+    }
+    static CellCapacity cells(android.content.Context context){
+        int manual=context.getSharedPreferences("ui",0).getInt("design_mah",0);
+        int driver=driverFor(context);
+        return CellCapacity.resolve(mode(context),voltageMv,driver,profile,manual,gauge);
+    }
+    // Drain calculations divide raw counter deltas by a capacity in matching units.
+    static int designFor(android.content.Context context){return cells(context).counterDesign();}
     private static double get(Map<String,Double> values,String source,String name){
         Double value=values.get(source+"."+name);
         return value!=null&&Double.isFinite(value)&&value>=0&&(name.equals("cycle_count")||value>0)?value:Double.NaN;

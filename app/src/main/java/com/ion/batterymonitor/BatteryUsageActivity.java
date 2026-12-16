@@ -125,7 +125,7 @@ public final class BatteryUsageActivity extends Activity {
         segments(new String[]{label,"24 hours","7 days"},range,index->{ range=index; overview(report); });
         DrainSummary data=range==0 ? report.recent : range==1 ? report.day : report.week;
         String capacity=Double.isFinite(report.capacity)
-                ? report.capacitySource+" · "+format(report.capacity,"%.0f mAh","—")
+                ? report.capacitySource+" · "+format(HardwareHealth.cells(this).capacity(report.capacity),"%.0f mAh","—")
                 : "Set design capacity in Health or record longer charges or discharges for screen estimates.";
         String period=range==0 && session!=null ? session.label()
                 : data.count()+" recorded sessions. Only discharges that started in this period count, including an active session.";
