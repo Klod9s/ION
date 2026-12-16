@@ -100,7 +100,11 @@ public final class MonitorUiTest {
             scenario.onActivity(activity->{
                 LinearLayout nav=activity.findViewById(R.id.ion_tabs);
                 assertEquals(MinimalStyle.dp(activity,52),nav.getLayoutParams().height);
-                assertEquals(4,nav.getChildCount());
+                String[] expectedTabs={"Monitor","Sessions","Health","Settings","About"};
+                assertEquals(expectedTabs.length,nav.getChildCount());
+                for(int i=0;i<expectedTabs.length;i++){
+                    assertEquals(expectedTabs[i],nav.getChildAt(i).getContentDescription().toString());
+                }
                 android.view.View usage=activity.findViewById(R.id.ion_battery_usage);
                 UsagePanel cards=activity.findViewById(R.id.ion_monitor_cards);
                 assertTrue(cards.isShown());
@@ -129,7 +133,7 @@ public final class MonitorUiTest {
                 assertFalse(usage.isShown());
                 assertTrue(usage.hasOnClickListeners());
                 assertTrue(activity.observingLiveReadings());
-                for(int i=1;i<4;i++){
+                for(int i=1;i<expectedTabs.length;i++){
                     nav.getChildAt(i).performClick();
                     assertTrue(nav.getChildAt(i).isSelected());
                     assertEquals(i==2,usage.isShown());
@@ -157,6 +161,14 @@ public final class MonitorUiTest {
                 nav.getChildAt(0).performClick();
                 MonitoringSwitch toggle=activity.findViewById(R.id.ion_monitoring);
                 assertEquals(MonitoringEngine.get(activity).isRecording(),toggle.isChecked());
+                nav.getChildAt(4).performClick();
+            });
+            scenario.recreate();
+            scenario.onActivity(activity->{
+                LinearLayout nav=activity.findViewById(R.id.ion_tabs);
+                assertTrue(nav.getChildAt(4).isSelected());
+                assertFalse(activity.findViewById(R.id.ion_monitor_cards).isShown());
+                assertFalse(activity.observingLiveReadings());
             });
         }
     }
