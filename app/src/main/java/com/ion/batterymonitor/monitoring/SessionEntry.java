@@ -5,8 +5,16 @@ public final class SessionEntry {
     public final SessionSummary summary;
     public final String levels;
     private final String curveData,timingData;
-    public ChargeTiming timing(){return ChargeTiming.decode(timingData,summary.levelMs);}
-    public ChargeCurve chargeCurve(){return ChargeCurve.decode(curveData);}
+    // A damaged optional series should not hide the rest of a saved session.
+    // Archive imports still use the strict decoders directly.
+    public ChargeTiming timing(){
+        try{return ChargeTiming.decode(timingData,summary.levelMs);}
+        catch(IllegalArgumentException invalid){return new ChargeTiming();}
+    }
+    public ChargeCurve chargeCurve(){
+        try{return ChargeCurve.decode(curveData);}
+        catch(IllegalArgumentException invalid){return new ChargeCurve();}
+    }
     public final double startLevel,endLevel,counterChange,onMs,offMs,sleepMs,awakeMs,onCovered,offCovered,onMah,offMah,peakW,maxTemp,capacity;
     SessionEntry(SessionSummary summary,String levels,double startLevel,double endLevel,double counterChange,
                  double onMs,double offMs,double sleepMs,double awakeMs,double onCovered,double offCovered,

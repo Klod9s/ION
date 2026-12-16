@@ -504,6 +504,7 @@ public final class MainActivity extends Activity {
         observing=live;
         capacityGeneration++;
         capacityDirection=Integer.MIN_VALUE;
+        capacityStage=0;
         if(live)monitorCapacity=Double.NaN;
         if(live)engine.attach(observer);
         else engine.detach(observer);
@@ -983,6 +984,7 @@ public final class MainActivity extends Activity {
         }else if(data.duration(DashboardUsage.TOTAL)==0 && capacityDirection!=Integer.MIN_VALUE){
             capacityGeneration++;
             capacityDirection=Integer.MIN_VALUE;
+            capacityStage=0;
         }
         usagePanel.update(data,monitorCapacity);
         changedText(averageLabel,data.direction>0?"Average charge":data.direction<0?"Average usage":"Average flow");

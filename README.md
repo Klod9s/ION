@@ -13,7 +13,7 @@ java -jar gradle\wrapper\gradle-wrapper.jar clean testDebugUnitTest lintDebug li
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-The release APK is unsigned. There are no privileged transport libraries or Internet permission in the unified runtime. Use **Settings → Access mode** to change modes without reinstalling.
+ION 1.0.0 (version code 5) enables R8 optimization and resource shrinking for release builds. The command above produces an unsigned release APK. Use Android Studio’s **Generate Signed Bundle / APK** with your release key before distribution. Keep the matching mapping file from `app/build/outputs/mapping/release/mapping.txt` for crash reports. There are no privileged transport libraries or Internet permission in the unified runtime. Use **Settings → Access mode** to change modes without reinstalling.
 
 ## Standard monitoring
 

@@ -139,8 +139,7 @@ public final class SessionAnalysisActivity extends Activity {
         if(charging)showChargeCurve(e,energy);
     }
     private void showChargeCurve(SessionEntry e,LinearLayout chart){
-        ChargeCurve curve;
-        try{curve=e.chargeCurve();}catch(IllegalArgumentException invalid){return;}
+        ChargeCurve curve=e.chargeCurve();
         ChargeTiming timing=e.timing();
         boolean heading=false;
         for(int i=0;i<100;i+=10){

@@ -29,6 +29,20 @@ public final class ChargeCurveTest {
         c.add(sample(22,500,Double.NaN,"µA · Manual"));
         assertEquals(2,c.count());c.resetPower();assertEquals(1,c.count());
     }
+    private static SessionEntry saved(String curve,String timing){
+        SessionSummary s=new SessionSummary(1,"Charging","Stopped",0,600000,0,0,0,"id");
+        return new SessionEntry(s,"",20,24,100,600000,0,0,600000,0,0,0,0,4,30,5000,curve,timing);
+    }
+    @Test public void damagedOptionalSeriesDoesNotBreakAnalysisOrComparison(){
+        SessionEntry a=saved("broken","20:1000;21:61000;22:121000;23:181000");
+        SessionEntry b=saved("20:4:30","bad timing");
+        assertEquals(0,a.chargeCurve().count());
+        assertEquals(60,a.timing().rate(20),.001);
+        assertEquals(4,b.chargeCurve().power(20),0);
+        assertTrue(Double.isNaN(b.timing().rate(20)));
+        assertThrows(IllegalArgumentException.class,()->ChargeCurve.decode("broken"));
+        assertThrows(IllegalArgumentException.class,()->ChargeTiming.decode("bad timing",600000));
+    }
     @Test public void invalidAndMissingData(){
         for(String invalid:new String[]{"101:5:30","10:301:30","10:4:121","20:3:30;20:5:31","2:-:-","1:NaN:2","1:4:30;"})
             assertThrows(IllegalArgumentException.class,()->ChargeCurve.decode(invalid));
