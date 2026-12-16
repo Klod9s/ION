@@ -105,8 +105,11 @@ final class SessionStore extends SQLiteOpenHelper {
     private static String mode(BatterySnapshot s) {
         return SessionMode.of(s.status);
     }
-    void accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, long screenBoundary) {
+    /** True after a new session row is inserted, including a change of charging mode. */
+    boolean accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, long screenBoundary) {
+        String previousUid=activeUid;
         acceptAt(s,plannedDelay,uptime,interactive,screenBoundary,System.currentTimeMillis());
+        return !java.util.Objects.equals(previousUid,activeUid);
     }
     void acceptAt(BatterySnapshot s,long plannedDelay,long uptime,boolean interactive,long screenBoundary,long now){
         String next = mode(s);

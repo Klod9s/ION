@@ -396,15 +396,14 @@ public final class MainActivity extends Activity {
     }
     private void showSessionMenu(View anchor){
         String[] actions={getString(R.string.session_compare),getString(R.string.archive_export),
-                "Export sessions","Import","Discharge summary","Delete all"};
-        sessionPopup(anchor,actions,5,index->{
+                "Export sessions","Discharge summary","Delete all"};
+        sessionPopup(anchor,actions,actions.length-1,index->{
             switch(index){
                 case 0: chooseComparison();break;
                 case 1: pickArchive(EXPORT_CSV);break;
                 case 2: pickArchive(BACKUP_JSON);break;
-                case 3: importSessions();break;
-                case 4: startActivity(new Intent(this,BatteryUsageActivity.class));break;
-                case 5: confirmDeleteAll();break;
+                case 3: startActivity(new Intent(this,BatteryUsageActivity.class));break;
+                case 4: confirmDeleteAll();break;
             }
         });
     }
@@ -466,9 +465,12 @@ public final class MainActivity extends Activity {
             sessionPopup(anchor,new String[]{"View details"},-1,i->openAnalysis(entry.summary.uid,null));
             return;
         }
-        sessionPopup(anchor,new String[]{"View details","Compare with…","Delete"},2,i->{
+        sessionPopup(anchor,new String[]{"View details",pinnedUid==null?"Compare with…":"Compare as B","Delete"},2,i->{
             if(i==0)openAnalysis(entry.summary.uid,null);
-            else if(i==1)compareFrom(entry.summary);
+            else if(i==1){
+                if(pinnedUid!=null)sessionDetails(entry);
+                else compareFrom(entry.summary);
+            }
             else queueDelete(java.util.Collections.singletonList(entry.summary.uid));
         });
     }
@@ -1515,8 +1517,9 @@ public final class MainActivity extends Activity {
             if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN){
                 dragging=false;
                 getParent().requestDisallowInterceptTouchEvent(false);
+                if(action==MotionEvent.ACTION_UP)slide(event.getX()-startX);
                 float dx=card.getTranslationX();
-                if(action==MotionEvent.ACTION_UP&&Math.abs(dx)>=getWidth()*.4f){
+                if(action==MotionEvent.ACTION_UP&&getWidth()>0&&Math.abs(dx)>=getWidth()*.4f){
                     if(dx>0)queueDelete(java.util.Collections.singletonList(entry.summary.uid));
                     else if(pinnedUid==null)pin(entry.summary.uid);
                     else sessionDetails(entry);

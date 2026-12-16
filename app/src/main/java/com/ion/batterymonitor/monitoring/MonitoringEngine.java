@@ -414,8 +414,14 @@ public final class MonitoringEngine {
             latest = s;
             if (recording) {
                 try {
-                    store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
+                    boolean started=store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
                             interactive,screenBoundary);
+                    if(started){
+                        Run run=workerRun;
+                        main.post(()->{
+                            if(currentRun==run&&recordingVisible&&recordingObserver!=null)recordingObserver.run();
+                        });
+                    }
                     projectedMinutes = store.projectedMinutes();
                     if(listener!=null)workerRun.snapshot=store.dashboard();
                     screenBoundary = -1;
