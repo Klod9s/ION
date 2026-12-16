@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1350" android:viewportHeight="1350">
+    <!-- Even-odd fill reverses the battery and its cells across the diagonal. -->
+    <group android:translateX="163" android:translateY="163">
+        <path android:fillColor="#111111" android:fillType="evenOdd"
+            android:pathData="M-163,1187 H1187 V-163 Z
+            M270,205 L309.5,165.5 H714.5 L754,205 V264.5 H622 V759.5 H754 V819 L714.5,858.5 H309.5 L270,819 V759.5 H402 V264.5 H270 Z
+            M484.5,286.5 H539.5 V315 H484.5 Z
+            M446,330.5 H578 V396.5 H446 Z
+            M446,413 H578 V479 H446 Z
+            M446,495.5 H578 V561.5 H446 Z
+            M446,578 H578 V644 H446 Z
+            M446,660.5 H578 V726.5 H446 Z" />
+    </group>
+</vector>
