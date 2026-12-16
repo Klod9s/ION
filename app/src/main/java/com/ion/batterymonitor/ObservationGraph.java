@@ -40,7 +40,7 @@ final class ObservationGraph extends View {
         }
         paint.setTextAlign(Paint.Align.CENTER);paint.setColor(p.muted);
         c.drawText(xLabel,(left+right)/2,getHeight()-5*density,paint);
-        paint.setColor(p.fg);paint.setStrokeWidth(1.5f*density);
+        paint.setColor(p.accent);paint.setStrokeWidth(1.5f*density);
         float px=0,py=0;boolean previous=false;
         for(int i=0;i<y.length;i++){
             if(!Double.isFinite(x[i])||!Double.isFinite(y[i])){previous=false;continue;}

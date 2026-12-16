@@ -33,7 +33,7 @@ final class MonitoringSwitch extends Switch {
         setSwitchPadding(dp(8));
         int[][] states={{android.R.attr.state_checked},{}};
         setThumbTintList(new ColorStateList(states,new int[]{colors.accent,colors.muted}));
-        setTrackTintList(new ColorStateList(states,new int[]{colors.bg==Color.WHITE?0xff848484:0xff828282,colors.line}));
+        setTrackTintList(new ColorStateList(states,new int[]{colors==MinimalStyle.YELLOW?0xff80751c:colors.bg==Color.WHITE?0xff848484:0xff828282,colors.line}));
         setPadding(dp(8),dp(1),dp(2),dp(1));
         setMinimumHeight(dp(48));
         setBackground(MinimalStyle.ripple(context,null,8));

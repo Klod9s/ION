@@ -15,6 +15,8 @@ public final class LiveGraph extends View {
     private final double[] values=new double[CAPACITY];
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path=new Path();
+    private final Path fillPath;
+    private final Paint fillPaint;
     private int head,size,metric;
     private String calibration;
     private final int muted,accent;
@@ -29,7 +31,15 @@ public final class LiveGraph extends View {
     }
     LiveGraph(Context c,int muted,int accent) {
         super(c); this.muted=muted; this.accent=accent;
+        boolean signature=MinimalStyle.palette(c)==MinimalStyle.YELLOW;
+        fillPath=signature?new Path():null;
+        fillPaint=signature?new Paint(Paint.ANTI_ALIAS_FLAG):null;
         setContentDescription("Live graph, last 60 seconds");
+    }
+    @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+        super.onSizeChanged(w,h,oldW,oldH);
+        if(fillPaint!=null&&h>0)fillPaint.setShader(new android.graphics.LinearGradient(
+                0,0,0,h,0x55ffea00,0x00ffea00,android.graphics.Shader.TileMode.CLAMP));
     }
     // Each graph instance receives the same snapshot; no extra sensor reads.
     void metric(int m) { metric=m; }
@@ -43,6 +53,10 @@ public final class LiveGraph extends View {
         super.onDraw(canvas);
         float density=getResources().getDisplayMetrics().density;
         float left=2*density,right=getWidth()-2*density,top=5*density,bottom=getHeight()-5*density;
+        if(fillPath!=null){
+            left=10*density;right=getWidth()-left;top=8*density;bottom=getHeight()-top;
+            fillPath.rewind();
+        }
         paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(density); paint.setColor(muted); paint.setAlpha(45);
         for(int i=0;i<3;i++){float y=top+(bottom-top)*i/2;canvas.drawLine(left,y,right,y,paint);}
         if(size==0)return;
@@ -51,19 +65,30 @@ public final class LiveGraph extends View {
         for(int j=0;j<size;j++){int i=(head-size+j+CAPACITY)%CAPACITY;if(times[i]>=start&&Double.isFinite(values[i])){min=Math.min(min,values[i]);max=Math.max(max,values[i]);}}
         if(!Double.isFinite(min))return;
         if(metric==3){min=0;max=100;} else if(max-min<.001){min-=.5;max+=.5;}
+        float lastX=0;
         path.reset();long prev=-1;boolean connected=false;
         for(int j=0;j<size;j++){
             int i=(head-size+j+CAPACITY)%CAPACITY;
-            if(times[i]<start||!Double.isFinite(values[i])){connected=false;continue;}
+            if(times[i]<start||!Double.isFinite(values[i])){prev=-1;continue;}
             float x=left+(right-left)*(times[i]-start)/(float)WINDOW;
             float y=bottom-(bottom-top)*(float)((values[i]-min)/(max-min));
-            if(!connected||times[i]-prev>4000||times[i]<=prev){
+            if(!connected||prev<0||times[i]-prev>4000||times[i]<=prev){
+                if(fillPath!=null){
+                    if(connected){fillPath.lineTo(lastX,bottom);fillPath.close();}
+                    fillPath.moveTo(x,bottom);
+                }
                 path.moveTo(x,y);
             }else{path.lineTo(x,y);}
-            connected=true;prev=times[i];
+            if(fillPath!=null)fillPath.lineTo(x,y);
+            lastX=x;connected=true;prev=times[i];
         }
         paint.setStyle(Paint.Style.STROKE);paint.setColor(accent);paint.setAlpha(255);
         paint.setStrokeWidth(2*density);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+        if(fillPath!=null&&connected){
+            fillPath.lineTo(lastX,bottom);
+            fillPath.close();
+            canvas.drawPath(fillPath,fillPaint);
+        }
         canvas.drawPath(path,paint);
     }
 }

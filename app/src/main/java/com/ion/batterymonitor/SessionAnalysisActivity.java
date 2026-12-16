@@ -92,7 +92,7 @@ public final class SessionAnalysisActivity extends Activity {
         row(c,"Sample coverage",fmt(ratio(s.covered*100.0,s.duration),"%.0f%%"));
         float fraction=s.duration>0?(float)Math.max(0,Math.min(1,(double)s.covered/s.duration)):0;
         LinearLayout bar=new LinearLayout(this);bar.setWeightSum(1);bar.setBackgroundColor(palette.line);
-        View filled=new View(this);filled.setBackgroundColor(palette.fg);
+        View filled=new View(this);filled.setBackgroundColor(palette.accent);
         bar.addView(filled,new LinearLayout.LayoutParams(0,-1,fraction));
         c.addView(bar,new LinearLayout.LayoutParams(-1,dp(6)));
     }

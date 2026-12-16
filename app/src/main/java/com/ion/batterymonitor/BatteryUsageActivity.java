@@ -251,7 +251,7 @@ public final class BatteryUsageActivity extends Activity {
         track.setWeightSum(1);
         track.setBackgroundColor(palette.line);
         View dark=new View(this),gray=new View(this);
-        dark.setBackgroundColor(palette.fg); gray.setBackgroundColor(palette.muted);
+        dark.setBackgroundColor(palette.accent); gray.setBackgroundColor(palette.muted);
         track.addView(dark,new LinearLayout.LayoutParams(0,-1,(float)a));
         track.addView(gray,new LinearLayout.LayoutParams(0,-1,(float)b));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(4));

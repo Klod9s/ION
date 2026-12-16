@@ -45,6 +45,7 @@ public final class MainActivity extends Activity {
     private boolean tileStart, archiveBusy;
     private static final int EXPORT_CSV=201, BACKUP_JSON=202, RESTORE_JSON=203;
     private int fg,muted,accent;
+    private boolean signature;
     private MinimalStyle.Palette palette;
     private boolean observing;
     private boolean active, startAfterPermission;
@@ -92,6 +93,7 @@ public final class MainActivity extends Activity {
         MinimalStyle.apply(this);
         super.onCreate(saved);
         palette=MinimalStyle.palette(this);fg=palette.fg;muted=palette.muted;accent=palette.accent;
+        signature=palette==MinimalStyle.YELLOW;
         engine=MonitoringEngine.get(this);
         try{selected=CurrentCalibration.Unit.valueOf(getSharedPreferences("calibration",MODE_PRIVATE).getString("manual","AUTO"));}catch(IllegalArgumentException ignored){}
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
@@ -109,7 +111,7 @@ public final class MainActivity extends Activity {
         header.setPadding(0,dp(8),0,dp(8));
         ImageView wordmark=new ImageView(this);
         wordmark.setImageResource(R.drawable.ic_ion_wordmark);
-        wordmark.setColorFilter(fg);
+        wordmark.setColorFilter(accent);
         wordmark.setScaleType(ImageView.ScaleType.FIT_CENTER);
         wordmark.setContentDescription(getString(R.string.ion_name));
         header.addView(wordmark,new LinearLayout.LayoutParams(dp(64),dp(32)));
@@ -129,7 +131,7 @@ public final class MainActivity extends Activity {
         LinearLayout nav=new LinearLayout(this);
         nav.setId(R.id.ion_tabs);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setBackgroundColor(palette.bg);
+        nav.setBackgroundColor(signature?0xff111317:palette.bg);
         for(int i=0;i<tabs.length;i++){
             final int index=i;
             LinearLayout item=new LinearLayout(this);
@@ -165,7 +167,13 @@ public final class MainActivity extends Activity {
         addMonitorSetup();
         LinearLayout hero=new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setPadding(0,dp(8),0,dp(4));
+        if(signature){
+            hero.setBackground(MinimalStyle.highlight(this));
+            hero.setPadding(dp(16),dp(16),dp(16),dp(16));
+            LinearLayout.LayoutParams heroParams=new LinearLayout.LayoutParams(-1,-2);
+            heroParams.topMargin=dp(8);
+            hero.setLayoutParams(heroParams);
+        }else hero.setPadding(0,dp(8),0,dp(4));
         content.addView(hero);
         LinearLayout summary=new LinearLayout(this);
         summary.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -197,7 +205,7 @@ public final class MainActivity extends Activity {
         currentGraph=new LiveGraph(this,muted,accent);
         currentGraph.metric(0);
         content.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(64)));
-        currentGraph.setBackground(MinimalStyle.solid(this,palette.surface,palette.fg,4));
+        currentGraph.setBackground(signature?MinimalStyle.card(this):MinimalStyle.solid(this,palette.surface,palette.fg,4));
         average=reading("Average usage",true);
         averageLabel=(TextView)((LinearLayout)average.getParent()).getChildAt(0);
         voltage=reading("Voltage",true);
@@ -209,7 +217,7 @@ public final class MainActivity extends Activity {
         content=body(3);
         tabHeader("SETTINGS");
         settingsCard=panel("Color mode");
-        String[] choices={"System default","Light","Dark"};
+        String[] choices={"System default","Light","Dark","Signature · Yellow"};
         for(int i=0;i<choices.length;i++){
             final int choice=i;
             boolean checked=i==MinimalStyle.choice(this);
@@ -220,6 +228,11 @@ public final class MainActivity extends Activity {
             option.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
             option.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
             option.setPadding(dp(12),dp(9),dp(12),dp(9));
+            if(choice==MinimalStyle.SIGNATURE&&!checked){
+                GradientDrawable swatch=MinimalStyle.solid(this,MinimalStyle.YELLOW.accent,0xff887c00,8);
+                swatch.setBounds(0,0,dp(14),dp(14));
+                option.setCompoundDrawablesRelative(null,null,swatch,null);
+            }
             if(!checked)option.setBackground(MinimalStyle.ripple(this,null,6));
             option.setOnClickListener(v->{
                 if(checked)return;
@@ -355,7 +368,7 @@ public final class MainActivity extends Activity {
         pinBanner=new LinearLayout(this);
         pinBanner.setGravity(Gravity.CENTER_VERTICAL);
         pinBanner.setMinimumHeight(dp(40));
-        pinBanner.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,10));
+        pinBanner.setBackground(signature?MinimalStyle.highlight(this):MinimalStyle.solid(this,palette.surface,palette.line,10));
         pinBanner.setPadding(dp(12),0,dp(4),0);
         pinBanner.setVisibility(View.GONE);
         pinBanner.addView(text("Pinned as A · swipe or tap another to compare",13,accent),new LinearLayout.LayoutParams(0,-2,1));
@@ -391,7 +404,7 @@ public final class MainActivity extends Activity {
     }
     private android.widget.ImageButton sessionIcon(int res,String description,View.OnClickListener listener){
         android.widget.ImageButton button=new android.widget.ImageButton(this);
-        button.setImageResource(res);button.setColorFilter(muted);
+        button.setImageResource(res);button.setColorFilter(signature?accent:muted);
         button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         button.setPadding(dp(11),dp(11),dp(11),dp(11));
         button.setBackground(MinimalStyle.ripple(this,null,6));
@@ -450,7 +463,7 @@ public final class MainActivity extends Activity {
     private void sessionPopup(View anchor,String[] labels,int destructiveIndex,java.util.function.IntConsumer action){
         LinearLayout menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);
         menu.setPadding(dp(6),dp(6),dp(6),dp(6));
-        menu.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,6));
+        menu.setBackground(MinimalStyle.floating(this,6));
         android.widget.PopupWindow popup=new android.widget.PopupWindow(menu,dp(220),-2,true);
         popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
         popup.setElevation(dp(8));popup.setOutsideTouchable(true);
@@ -514,13 +527,14 @@ public final class MainActivity extends Activity {
     private void installUndoBar(FrameLayout frame){
         undoBar=new LinearLayout(this);
         undoBar.setGravity(Gravity.CENTER_VERTICAL);
-        undoBar.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,10));
+        undoBar.setBackground(MinimalStyle.floating(this,10));
         undoBar.setPadding(dp(14),0,dp(4),0);
         undoBar.setVisibility(View.GONE);
         undoMessage=text("",14,fg);
         undoMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         undoBar.addView(undoMessage,new LinearLayout.LayoutParams(0,-2,1));
         TextView undo=aboutTitle("Undo",14);
+        undo.setTextColor(accent);
         undo.setGravity(Gravity.CENTER);
         undo.setMinHeight(dp(48));
         undo.setPadding(dp(14),dp(12),dp(14),dp(12));
@@ -645,7 +659,7 @@ public final class MainActivity extends Activity {
         LinearLayout header=new LinearLayout(this);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);header.setMinimumHeight(dp(20));
         android.widget.ImageView icon=new android.widget.ImageView(this);
-        icon.setImageResource(iconRes);icon.setColorFilter(muted);
+        icon.setImageResource(iconRes);icon.setColorFilter(signature?accent:muted);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(14),dp(14));ip.setMarginEnd(dp(6));
         header.addView(icon,ip);
@@ -812,7 +826,7 @@ public final class MainActivity extends Activity {
         return card;
     }
     private int aboutSecondary(){
-        return 0xff919eaf;
+        return signature?muted:0xff919eaf;
     }
     private void styleUpdateSwitch(android.widget.Switch toggle){
         int[][] states={{android.R.attr.state_checked},{}};
@@ -873,7 +887,8 @@ public final class MainActivity extends Activity {
         title.addView(aboutTitle("ION BATTERY MONITOR",12),titleParams);
         TextView badge=aboutTitle(display(version),10);
         badge.setSingleLine(true);
-        badge.setBackground(MinimalStyle.solid(this,palette.surface,fg,50));
+        badge.setTextColor(accent);
+        badge.setBackground(MinimalStyle.solid(this,palette.surface,accent,50));
         badge.setPadding(dp(10),dp(4),dp(10),dp(4));
         title.addView(badge);
         about.addView(title);
@@ -1429,17 +1444,17 @@ public final class MainActivity extends Activity {
             title.setMinimumHeight(dp(44));
             heading.setTextColor(Color.WHITE);
             TextView badge=aboutTitle("A",14);
-            badge.setTextColor(Color.WHITE);
+            badge.setTextColor(signature?palette.onAccent:Color.WHITE);
             badge.setGravity(Gravity.CENTER);
-            badge.setBackground(MinimalStyle.solid(this,Color.BLACK,Color.WHITE,8));
+            badge.setBackground(signature?MinimalStyle.solid(this,accent,0,8):MinimalStyle.solid(this,Color.BLACK,Color.WHITE,8));
             LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(dp(26),dp(26));
             badgeParams.rightMargin=dp(7);
             title.addView(badge,badgeParams);
-            card.setBackground(MinimalStyle.solid(this,Color.BLACK,Color.WHITE,6));
+            card.setBackground(signature?MinimalStyle.highlight(this):MinimalStyle.solid(this,Color.BLACK,Color.WHITE,6));
             card.setPadding(dp(18),dp(4),dp(8),dp(10));
         }else{
             TextView more=aboutTitle("More",12);
-            more.setTextColor(muted);
+            more.setTextColor(signature?accent:muted);
             more.setGravity(Gravity.CENTER);
             more.setPadding(dp(8),0,dp(8),0);
             more.setFocusable(true);
@@ -1482,7 +1497,7 @@ public final class MainActivity extends Activity {
             this.start=(float)start/100f;
             this.end=(float)end/100f;
             track=pinned?0xff555555:palette.line;
-            ink=pinned?Color.WHITE:fg;
+            ink=signature?accent:pinned?Color.WHITE:fg;
             surface=pinned?Color.BLACK:palette.surface;
             paint.setStrokeCap(Paint.Cap.ROUND);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -1566,9 +1581,10 @@ public final class MainActivity extends Activity {
             boolean deleting=dx>0;
             boolean unpin=entry.summary.uid.equals(pinnedUid);
             boolean compare=pinnedUid!=null&&!unpin;
-            int ink=deleting?DELETE_RED:compare?Color.BLACK:Color.WHITE;
-            paint.setColor(deleting?0xff3a1b22:compare?Color.WHITE:Color.BLACK);
-            canvas.drawRoundRect(0,0,getWidth(),getHeight(),dp(6),dp(6),paint);
+            int ink=deleting?DELETE_RED:signature?(compare?palette.onAccent:accent):compare?Color.BLACK:Color.WHITE;
+            paint.setColor(deleting?0xff3a1b22:signature?(compare?accent:palette.selection):compare?Color.WHITE:Color.BLACK);
+            int radius=dp(signature?16:6);
+            canvas.drawRoundRect(0,0,getWidth(),getHeight(),radius,radius,paint);
             canvas.save();
             canvas.clipRect(deleting?0:getWidth()+dx,0,deleting?dx:getWidth(),getHeight());
             float cy=getHeight()/2f;
@@ -1590,7 +1606,7 @@ public final class MainActivity extends Activity {
                 if(!unpin){
                     float size=dp(24),left=x-dp(8)-size;
                     canvas.drawRoundRect(left,cy-size/2,left+size,cy+size/2,dp(8),dp(8),paint);
-                    paint.setColor(compare?Color.WHITE:0xff0d121a);
+                    paint.setColor(compare?(signature?accent:Color.WHITE):0xff0d121a);
                     String letter=compare?"B":"A";
                     canvas.drawText(letter,left+(size-paint.measureText(letter))/2,baseline,paint);
                 }
