@@ -69,9 +69,11 @@ public final class MainActivity extends Activity {
     private Button usageButton,access;
     private int healthGeneration, designMah;
     private LiveGraph currentGraph;
-    private final ScrollView[] pages=new ScrollView[4];
-    private final TextView[] tabs=new TextView[4];
-    private final View[] indicators=new View[4];
+    private static final String[] TAB_NAMES={"Monitor","Sessions","Health","Settings","About"};
+    private static final int ABOUT_TAB=4;
+    private final ScrollView[] pages=new ScrollView[TAB_NAMES.length];
+    private final TextView[] tabs=new TextView[TAB_NAMES.length];
+    private final View[] indicators=new View[TAB_NAMES.length];
     private int selectedTab;
     private TextView counterValue;
     private BatterySnapshot lastSnapshot, renderedSnapshot;
@@ -119,14 +121,13 @@ public final class MainActivity extends Activity {
         nav.setId(R.id.ion_tabs);
         nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.setBackgroundColor(palette.bg);
-        String[] names={"Monitor","Sessions","Health","Settings"};
         for(int i=0;i<tabs.length;i++){
             final int index=i;
             LinearLayout item=new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
             item.setPadding(dp(2),dp(4),dp(2),dp(4));
-            TextView label=text(names[i],12,muted);
+            TextView label=text(TAB_NAMES[i],12,muted);
             label.setTypeface(null,Typeface.BOLD);
             label.setGravity(Gravity.CENTER);
             label.setSingleLine(true);
@@ -138,7 +139,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(dp(28),dp(2));
             line.topMargin=dp(4);
             item.addView(indicators[i],line);
-            item.setContentDescription(names[i]);
+            item.setContentDescription(TAB_NAMES[i]);
             item.setFocusable(true);
             item.setOnClickListener(v->showTab(index,true));
             nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));
@@ -315,6 +316,8 @@ public final class MainActivity extends Activity {
                     .setNegativeButton(android.R.string.cancel,null).show();
         });
         settingsCard.addView(restored);
+        content=body(ABOUT_TAB);
+        tabHeader("ABOUT");
         addAbout();
         content=body(1);
         LinearLayout toolbar=tabHeader("SESSIONS");
@@ -332,7 +335,7 @@ public final class MainActivity extends Activity {
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);
         content.addView(history,new LinearLayout.LayoutParams(-1,-2));
         if(saved!=null)pinnedUid=saved.getString("pin_uid");
-        showTab(saved==null?0:Math.max(0,Math.min(3,saved.getInt("tab",0))),false);
+        showTab(saved==null?0:Math.max(0,Math.min(tabs.length-1,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
     }
     private android.widget.ImageButton sessionIcon(int res,String description,View.OnClickListener listener){
@@ -460,7 +463,8 @@ public final class MainActivity extends Activity {
         if(refresh&&active){
             if(index==1)refreshHistory();
             else if(index==2){refreshHealth();maybeReadHardwareHealth();}
-            else if(index==3){refreshUsageAccess();updates.onShown();}
+            else if(index==3)refreshUsageAccess();
+            else if(index==ABOUT_TAB)updates.onShown();
         }
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putString("pin_uid",pinnedUid);super.onSaveInstanceState(state);}
@@ -565,7 +569,7 @@ public final class MainActivity extends Activity {
         if(selectedTab==1)refreshHistory();
         else if(selectedTab==2){refreshHealth();maybeReadHardwareHealth();}
         refreshUsageAccess();
-        if(selectedTab==3)updates.onShown();
+        if(selectedTab==ABOUT_TAB)updates.onShown();
         if(startAfterPermission){startAfterPermission=false;changeMonitoring(true);}
         if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}
         else maybeBackgroundPrompt();
@@ -641,23 +645,25 @@ public final class MainActivity extends Activity {
         return card;
     }
     private int aboutSecondary(){
-        // Keep small text legible against the light card surface.
-        return MinimalStyle.requestedLight(this)?0xff666f78:muted;
+        return 0xff919eaf;
     }
     private void styleUpdateSwitch(android.widget.Switch toggle){
         int[][] states={{android.R.attr.state_checked},{}};
-        GradientDrawable track=MinimalStyle.solid(this,palette.line,0,8);
-        track.setSize(dp(32),dp(16));
+        GradientDrawable track=MinimalStyle.solid(this,palette.line,0,10);
+        track.setSize(dp(36),dp(20));
         GradientDrawable thumb=MinimalStyle.solid(this,muted,0,8);
         thumb.setSize(dp(16),dp(16));
+        toggle.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         toggle.setShowText(false);
-        toggle.setSwitchMinWidth(dp(32));
+        toggle.setSplitTrack(false);
+        toggle.setSwitchMinWidth(dp(36));
         toggle.setSwitchPadding(dp(8));
-        toggle.setPaddingRelative(0,0,dp(6),0);
+        toggle.setPaddingRelative(0,dp(1),dp(2),dp(1));
+        toggle.setSingleLine(false);
         toggle.setTrackDrawable(track);
-        toggle.setThumbDrawable(thumb);
-        toggle.setTrackTintList(new ColorStateList(states,new int[]{fg,palette.line}));
-        toggle.setThumbTintList(new ColorStateList(states,new int[]{palette.surface,muted}));
+        toggle.setThumbDrawable(new android.graphics.drawable.InsetDrawable(thumb,dp(2)));
+        toggle.setTrackTintList(new ColorStateList(states,new int[]{MinimalStyle.requestedLight(this)?0xff858585:0xff838383,palette.line}));
+        toggle.setThumbTintList(new ColorStateList(states,new int[]{accent,muted}));
     }
     private TextView aboutCopy(String message){
         TextView copy=text(message,12,aboutSecondary());
@@ -665,11 +671,11 @@ public final class MainActivity extends Activity {
         copy.setPadding(0,dp(8),0,dp(12));
         return copy;
     }
-    private Button aboutAction(Button b){
+    private Button aboutAction(Button b,int height){
         b.setTypeface(null,Typeface.BOLD);
         b.setLetterSpacing(.025f);
-        b.setMinHeight(dp(44));
-        b.setMinimumHeight(dp(44));
+        b.setMinHeight(dp(height));
+        b.setMinimumHeight(dp(height));
         ((LinearLayout.LayoutParams)b.getLayoutParams()).topMargin=0;
         return b;
     }
@@ -692,11 +698,15 @@ public final class MainActivity extends Activity {
         try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
         catch(PackageManager.NameNotFoundException ignored){}
         LinearLayout about=aboutCard();
+        ((LinearLayout.LayoutParams)about.getLayoutParams()).topMargin=dp(12);
         LinearLayout title=new LinearLayout(this);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        title.addView(aboutTitle("ION BATTERY MONITOR",12),new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(0,-2,1);
+        titleParams.setMarginEnd(dp(16));
+        title.addView(aboutTitle("ION BATTERY MONITOR",12),titleParams);
         TextView badge=aboutTitle(display(version),10);
-        badge.setBackground(MinimalStyle.solid(this,palette.surface,fg,20));
+        badge.setSingleLine(true);
+        badge.setBackground(MinimalStyle.solid(this,palette.surface,fg,50));
         badge.setPadding(dp(10),dp(4),dp(10),dp(4));
         title.addView(badge);
         about.addView(title);
@@ -710,14 +720,48 @@ public final class MainActivity extends Activity {
         LinearLayout support=aboutCard();
         support.addView(aboutTitle("SUPPORT DEVELOPMENT",13));
         support.addView(aboutCopy("ION is free, ad-free and open source. If it helps you understand your battery usage, consider supporting the project."));
-        support.addView(aboutAction(link("BUY ME A COFFEE","https://buymeacoffee.com/klod9s")));
-        pairButtons(support,aboutAction(link("GITHUB",PROJECT)),aboutAction(link("REPORT ISSUE",PROJECT+"/issues/new")));
+        support.addView(aboutAction(link("BUY ME A COFFEE","https://buymeacoffee.com/klod9s"),46));
+        pairButtons(support,aboutAction(link("GITHUB",PROJECT),44),aboutAction(link("REPORT ISSUE",PROJECT+"/issues/new"),44));
         LinearLayout details=aboutCard();
-        details.addView(aboutTitle("HOW METRICS WORK",12));
-        details.addView(aboutCopy("Current shows charge flowing into (+) or out of (−) the battery. Power shows that flow in watts. Hourly estimates use charge readings and battery capacity. A dash means there is too little data."));
-        Button notices=aboutAction(button("Third-party notices"));
-        notices.setOnClickListener(v->info("Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. The update checker is adapted from Klod9s/ONYX under GNU GPLv3."));
-        details.addView(notices);
+        details.addView(aboutTitle("HOW METRICS WORK",13));
+        aboutMetric(details,"Current & Power","Positive current means the battery is charging. Negative current means it’s discharging. Power shows the same flow in watts.");
+        aboutMetric(details,"Battery Drain","Compare screen-on and screen-off drain to see how quickly your battery runs down during a session.");
+        aboutMetric(details,"Hourly Estimates","ION uses charge readings and battery capacity to estimate the rate per hour. A dash means there is too little data.");
+        aboutRow(details,"Metric Calculation Guide","Power (W) = current (A) × voltage (V). Divide milliamps by 1,000 to get amps.\n\nA drop from 80% to 74% over two hours averages 3 percentage points per hour.");
+
+        LinearLayout acknowledgments=aboutCard();
+        acknowledgments.addView(aboutTitle("CREDITS & ACKNOWLEDGMENTS",13));
+        acknowledgments.addView(aboutCopy("ION uses Android platform APIs for battery readings. Its update checker is adapted from Klod9s/ONYX."));
+        aboutRow(acknowledgments,"Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. The update checker is adapted from Klod9s/ONYX under GNU GPLv3.");
+    }
+    private void aboutMetric(LinearLayout card,String title,String description){
+        LinearLayout row=new LinearLayout(this);
+        row.setPadding(0,dp(10),0,0);
+        View dot=new View(this);
+        dot.setBackground(MinimalStyle.solid(this,accent,0,4));
+        LinearLayout.LayoutParams mark=new LinearLayout.LayoutParams(dp(7),dp(7));
+        mark.topMargin=dp(7);
+        mark.setMarginEnd(dp(10));
+        row.addView(dot,mark);
+        LinearLayout column=new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.addView(aboutTitle(title,14));
+        TextView copy=aboutCopy(description);
+        copy.setPadding(0,0,0,0);
+        column.addView(copy);
+        row.addView(column,new LinearLayout.LayoutParams(0,-2,1));
+        card.addView(row);
+    }
+    private void aboutRow(LinearLayout card,String title,String message){
+        divider(card);
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0,dp(12),0,dp(2));
+        row.addView(text(title,14,fg),new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(text("›",20,aboutSecondary()));
+        row.setFocusable(true);
+        row.setOnClickListener(v->info(title,message));
+        card.addView(row);
     }
     @Override protected void onDestroy(){
         if(updates!=null)updates.destroy();
@@ -744,12 +788,13 @@ public final class MainActivity extends Activity {
             installedVersion=ReleaseVersion.parse(version);
             prefix=display(version)+"_";
             LinearLayout card=aboutCard();
+            card.setPadding(dp(16),dp(16),dp(16),dp(14));
             card.addView(heading);
-            status.setPadding(0,dp(4),0,dp(16));
+            status.setPadding(0,dp(4),0,dp(14));
             card.addView(status);
             LinearLayout versions=new LinearLayout(MainActivity.this);
             versions.setBaselineAligned(false);
-            versions.setPadding(0,0,0,dp(8));
+            versions.setPadding(0,0,0,dp(12));
             aboutField(versions,"Installed",display(version),false);
             availableBox=aboutField(versions,"Available","",false);
             available=(TextView)availableBox.getChildAt(1);
@@ -764,14 +809,15 @@ public final class MainActivity extends Activity {
                 else prefs.edit().putString(prefix+"dismissed",update.tag).apply();
                 render();
             });
-            pairButtons(actions,aboutAction(later),aboutAction(view));
+            pairButtons(actions,aboutAction(later,42),aboutAction(view,42));
             card.addView(actions);
             android.widget.Switch auto=new android.widget.Switch(MainActivity.this);
             auto.setText("Automatically check for updates");
             auto.setTextColor(fg);
             auto.setTextSize(13);
             styleUpdateSwitch(auto);
-            auto.setMinHeight(dp(48));
+            auto.setMinHeight(dp(36));
+            auto.setMinimumHeight(dp(36));
             auto.setChecked(prefs.getBoolean(AUTO,false));
             auto.setOnCheckedChangeListener((v,on)->{
                 prefs.edit().putBoolean(AUTO,on).apply();
@@ -779,10 +825,10 @@ public final class MainActivity extends Activity {
             });
             card.addView(auto);
             check.setOnClickListener(v->check(true));
-            TextView explanation=text("Checks when Settings opens, at most every 6 hours after a successful check. No background checks.",11,aboutSecondary());
-            explanation.setPadding(0,0,0,dp(12));
+            TextView explanation=text("Checks when About is opened, at most every 6 hours after a successful check. No background checks.",11,aboutSecondary());
+            explanation.setPadding(0,dp(2),0,dp(10));
             card.addView(explanation);
-            card.addView(aboutAction(check));
+            card.addView(aboutAction(check,42));
             String tag=prefs.getString(prefix+"tag","");
             if(ReleaseVersion.eligible(tag,false,version))
                 update=new ReleaseUpdateClient.Release(tag,prefs.getString(prefix+"notes",""));
