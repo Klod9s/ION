@@ -627,37 +627,76 @@ public final class MainActivity extends Activity {
         row.setPadding(0,dp(8),0,0);
         card.addView(row);
     }
+    private TextView aboutTitle(String label,int size){
+        TextView t=text(label,size,fg);
+        t.setTypeface(null,Typeface.BOLD);
+        return t;
+    }
+    private LinearLayout aboutCard(){
+        LinearLayout card=panel(null);
+        card.setPadding(dp(16),dp(16),dp(16),dp(16));
+        ((LinearLayout.LayoutParams)card.getLayoutParams()).topMargin=dp(14);
+        return card;
+    }
+    private TextView aboutCopy(String message){
+        TextView copy=text(message,12,muted);
+        copy.setLineSpacing(dp(2),1f);
+        copy.setPadding(0,dp(8),0,dp(12));
+        return copy;
+    }
+    private Button aboutAction(Button b){
+        b.setTypeface(null,Typeface.BOLD);
+        b.setLetterSpacing(.025f);
+        b.setMinHeight(dp(44));
+        b.setMinimumHeight(dp(44));
+        ((LinearLayout.LayoutParams)b.getLayoutParams()).topMargin=0;
+        return b;
+    }
+    private LinearLayout aboutField(LinearLayout row,String label,String value,boolean framed){
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        if(framed){
+            box.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,10));
+            box.setPadding(dp(12),dp(10),dp(12),dp(10));
+        }
+        box.addView(framed?aboutTitle(label,11):text(label,11,muted));
+        box.addView(aboutTitle(value,14));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
+        if(row.getChildCount()>0)lp.setMarginStart(dp(8));
+        row.addView(box,lp);
+        return box;
+    }
     private void addAbout(){
         String version=null;
         try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
         catch(PackageManager.NameNotFoundException ignored){}
-        LinearLayout about=panel("About ION");
-        TextView title=text("ION   "+display(version),20,fg);
-        title.setTypeface(null,Typeface.BOLD);
-        title.setPadding(0,dp(8),0,dp(4));
+        LinearLayout about=aboutCard();
+        LinearLayout title=new LinearLayout(this);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.addView(aboutTitle("ION BATTERY MONITOR",12),new LinearLayout.LayoutParams(0,-2,1));
+        TextView badge=aboutTitle(display(version),10);
+        badge.setBackground(MinimalStyle.solid(this,palette.surface,fg,20));
+        badge.setPadding(dp(10),dp(4),dp(10),dp(4));
+        title.addView(badge);
         about.addView(title);
-        about.addView(text("Lightweight, real-time battery monitoring.",13,muted));
+        about.addView(aboutCopy("Track battery drain, charging speed and temperature in real time. Compare sessions, check battery health and see how much power your phone uses while the screen is off."));
         LinearLayout credits=new LinearLayout(this);
-        credits.setPadding(0,dp(14),0,dp(6));
-        for(String[] item:new String[][]{{"Developer","Klod9s"},{"License","GNU GPLv3"}}){
-            LinearLayout box=new LinearLayout(this);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.addView(text(item[0],12,muted));
-            TextView value=text(item[1],15,fg);
-            value.setTypeface(null,Typeface.BOLD);
-            box.addView(value);
-            credits.addView(box,new LinearLayout.LayoutParams(0,-2,1));
-        }
+        credits.setBaselineAligned(false);
+        aboutField(credits,"DEVELOPER","Klod9s",true);
+        aboutField(credits,"LICENSE","GNU GPLv3",true);
         about.addView(credits);
-        pairButtons(about,link("GitHub",PROJECT),link("Report an issue",PROJECT+"/issues/new"));
-        Button notices=button("Third-party notices");
-        notices.setOnClickListener(v->info("Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. The update checker is adapted from Klod9s/ONYX under GNU GPLv3."));
-        about.addView(notices);
         updates=new Updates(version);
-        LinearLayout support=panel("Support development");
-        Button coffee=link("Buy me a coffee","https://buymeacoffee.com/klod9s");
-        MinimalStyle.button(coffee,true,false);
-        support.addView(coffee);
+        LinearLayout support=aboutCard();
+        support.addView(aboutTitle("SUPPORT DEVELOPMENT",12));
+        support.addView(aboutCopy("ION is free, ad-free and open source. If it helps you understand your battery usage, consider supporting the project."));
+        support.addView(aboutAction(link("BUY ME A COFFEE","https://buymeacoffee.com/klod9s")));
+        pairButtons(support,aboutAction(link("GITHUB",PROJECT)),aboutAction(link("REPORT ISSUE",PROJECT+"/issues/new")));
+        LinearLayout details=aboutCard();
+        details.addView(aboutTitle("HOW METRICS WORK",12));
+        details.addView(aboutCopy("Current shows charge flowing into (+) or out of (−) the battery. Power shows that flow in watts. Hourly estimates use charge readings and battery capacity. A dash means there is too little data."));
+        Button notices=aboutAction(button("Third-party notices"));
+        notices.setOnClickListener(v->info("Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. The update checker is adapted from Klod9s/ONYX under GNU GPLv3."));
+        details.addView(notices);
     }
     @Override protected void onDestroy(){
         if(updates!=null)updates.destroy();
@@ -669,7 +708,9 @@ public final class MainActivity extends Activity {
         private final android.content.SharedPreferences prefs=getSharedPreferences("release_updates",MODE_PRIVATE);
         private final String installed,prefix;
         private final ReleaseVersion installedVersion;
-        private final TextView status=text("",14,fg),notes=text("",13,muted);
+        private final TextView heading=aboutTitle("App updates",15),status=text("",12,muted),notes=text("",12,muted);
+        private final LinearLayout availableBox;
+        private final TextView available;
         private final Button check=button("Check for updates"),later=button("Later");
         private final LinearLayout actions=new LinearLayout(MainActivity.this);
         private ReleaseUpdateClient.Release update;
@@ -681,9 +722,17 @@ public final class MainActivity extends Activity {
             installed=version;
             installedVersion=ReleaseVersion.parse(version);
             prefix=display(version)+"_";
-            LinearLayout card=panel("App updates");
-            status.setPadding(0,dp(8),0,dp(4));
+            LinearLayout card=aboutCard();
+            card.addView(heading);
+            status.setPadding(0,dp(4),0,dp(16));
             card.addView(status);
+            LinearLayout versions=new LinearLayout(MainActivity.this);
+            versions.setBaselineAligned(false);
+            versions.setPadding(0,0,0,dp(8));
+            aboutField(versions,"Installed",display(version),false);
+            availableBox=aboutField(versions,"Available","",false);
+            available=(TextView)availableBox.getChildAt(1);
+            card.addView(versions);
             card.addView(notes);
             actions.setOrientation(LinearLayout.VERTICAL);
             Button view=button("View release");
@@ -699,7 +748,7 @@ public final class MainActivity extends Activity {
             android.widget.Switch auto=new android.widget.Switch(MainActivity.this);
             auto.setText("Automatically check for updates");
             auto.setTextColor(fg);
-            auto.setTextSize(14);
+            auto.setTextSize(13);
             auto.setMinHeight(dp(48));
             auto.setChecked(prefs.getBoolean(AUTO,false));
             auto.setOnCheckedChangeListener((v,on)->{
@@ -708,7 +757,10 @@ public final class MainActivity extends Activity {
             });
             card.addView(auto);
             check.setOnClickListener(v->check(true));
-            card.addView(check);
+            TextView explanation=text("Checks when Settings opens, at most every 6 hours after a successful check. No background checks.",11,muted);
+            explanation.setPadding(0,0,0,dp(12));
+            card.addView(explanation);
+            card.addView(aboutAction(check));
             String tag=prefs.getString(prefix+"tag","");
             if(ReleaseVersion.eligible(tag,false,version))
                 update=new ReleaseUpdateClient.Release(tag,prefs.getString(prefix+"notes",""));
@@ -719,8 +771,11 @@ public final class MainActivity extends Activity {
         }
         private void render(){
             String message=installedVersion==null?"Installed version unavailable."
-                    :prefs.getLong(prefix+"success",0)>0?"No newer APK at last check.":"Check GitHub for a newer version.";
-            if(update!=null)message=display(update.tag)+" available";
+                    :prefs.getLong(prefix+"success",0)>0?"You're up to date as of the last check.":"Check GitHub for a newer version.";
+            heading.setText(update==null?"App updates":"Update available");
+            availableBox.setVisibility(update==null?View.INVISIBLE:View.VISIBLE);
+            available.setText(update==null?"":display(update.tag));
+            if(update!=null)message="A newer version of ION is available.";
             if(checking)message="Checking GitHub…";
             else if(!error.isEmpty())message=error;
             status.setText(message);
