@@ -122,7 +122,7 @@ public final class MainActivity extends Activity {
             pages[i]=page;page.setVisibility(View.GONE);
             frame.addView(page,new android.widget.FrameLayout.LayoutParams(-1,-1));
         }
-        installUndoBar(root);
+        installUndoBar(frame);
         divider(root);
         LinearLayout nav=new LinearLayout(this);
         nav.setId(R.id.ion_tabs);
@@ -241,7 +241,7 @@ public final class MainActivity extends Activity {
         LinearLayout healthHeading=tabHeader("HEALTH");
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_setting_info,"Battery health information",
                 v->new MinimalStyle.Builder(this).setTitle("Battery health")
-                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nION estimates current capacity from up to 20 qualifying charges. The health percentage compares that estimate with the battery’s original rated capacity.\n\nIn Root mode, ION reads design capacity from supported hardware. A manual value overrides it. Full capacity and hardware health also require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.")
+                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nION estimates current capacity from up to 20 qualifying charges. The health percentage compares that estimate with the battery’s original rated capacity.\n\nION checks the battery driver and Android power profile for design capacity. A manual value overrides automatic detection. Full capacity and hardware health also require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.")
                         .setPositiveButton(android.R.string.ok,null).show()));
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_action_refresh,getString(R.string.refresh_health),v->{refreshHealth();if(AccessMode.root(this))refreshHardwareHealth();}));
         LinearLayout health=panel("Battery health");
@@ -328,15 +328,15 @@ public final class MainActivity extends Activity {
         addAbout();
         content=body(1);
         LinearLayout toolbar=tabHeader("SESSIONS");
-        sessionCount=text("—",10,muted);sessionCount.setTypeface(null,Typeface.BOLD);
-        sessionCount.setPadding(dp(10),dp(7),dp(10),dp(7));
-        sessionCount.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,6));
-        toolbar.addView(sessionCount);
-        toolbar.addView(sessionIcon(R.drawable.ic_action_refresh,"Refresh sessions",v->refreshHistory()),new LinearLayout.LayoutParams(dp(44),dp(44)));
-        toolbar.addView(sessionIcon(R.drawable.ic_session_more,"Session management",this::showSessionMenu),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        toolbar.addView(sessionAction("Import",v->importSessions()));
+        toolbar.addView(sessionAction("More",this::showSessionMenu));
         TextView hint=text("Tap to open · Swipe for actions",11,muted);
         hint.setPadding(0,dp(8),0,dp(4));
         content.addView(hint);
+        sessionCount=text("—",10,muted);
+        sessionCount.setTypeface(Typeface.DEFAULT_BOLD);
+        sessionCount.setLetterSpacing(.06f);
+        content.addView(sessionCount);
         pinBanner=new LinearLayout(this);
         pinBanner.setGravity(Gravity.CENTER_VERTICAL);
         pinBanner.setMinimumHeight(dp(40));
@@ -359,6 +359,17 @@ public final class MainActivity extends Activity {
         if(saved!=null)pinnedUid=saved.getString("pin_uid");
         showTab(saved==null?0:Math.max(0,Math.min(tabs.length-1,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
+        if(HardwareHealth.detectionPending()){
+            new Thread(()->{
+                HardwareHealth.detect(getApplicationContext());
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    capacityDirection=Integer.MIN_VALUE;
+                    if(active&&selectedTab==2)refreshHealth();
+                    else syncHardwareHealth();
+                });
+            },"ION-design-capacity").start();
+        }
     }
     private android.widget.ImageButton sessionIcon(int res,String description,View.OnClickListener listener){
         android.widget.ImageButton button=new android.widget.ImageButton(this);
@@ -369,18 +380,29 @@ public final class MainActivity extends Activity {
         button.setContentDescription(description);button.setTooltipText(description);button.setOnClickListener(listener);
         return button;
     }
+    private TextView sessionAction(String label,View.OnClickListener action){
+        TextView view=aboutTitle(label,12);
+        view.setGravity(Gravity.CENTER);
+        view.setMinWidth(dp(52));
+        view.setLayoutParams(new LinearLayout.LayoutParams(-2,dp(44)));
+        view.setFocusable(true);
+        view.setBackground(MinimalStyle.ripple(this,null,6));
+        view.setOnClickListener(action);
+        return view;
+    }
+    private void importSessions(){
+        if(engine.isRecording())showMessage("Stop monitoring before importing sessions.");
+        else pickArchive(RESTORE_JSON);
+    }
     private void showSessionMenu(View anchor){
         String[] actions={getString(R.string.session_compare),getString(R.string.archive_export),
-                "Export","Import","Discharge summary","Delete all"};
+                "Export sessions","Import","Discharge summary","Delete all"};
         sessionPopup(anchor,actions,5,index->{
             switch(index){
                 case 0: chooseComparison();break;
                 case 1: pickArchive(EXPORT_CSV);break;
                 case 2: pickArchive(BACKUP_JSON);break;
-                case 3:
-                    if(engine.isRecording())showMessage("Stop monitoring before importing sessions.");
-                    else pickArchive(RESTORE_JSON);
-                    break;
+                case 3: importSessions();break;
                 case 4: startActivity(new Intent(this,BatteryUsageActivity.class));break;
                 case 5: confirmDeleteAll();break;
             }
@@ -460,11 +482,11 @@ public final class MainActivity extends Activity {
     private LinearLayout undoBar;
     private TextView undoMessage;
 
-    private void installUndoBar(LinearLayout root){
+    private void installUndoBar(FrameLayout frame){
         undoBar=new LinearLayout(this);
         undoBar.setGravity(Gravity.CENTER_VERTICAL);
-        undoBar.setPadding(dp(16),0,dp(8),0);
-        undoBar.setBackgroundColor(palette.selection);
+        undoBar.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,10));
+        undoBar.setPadding(dp(14),0,dp(4),0);
         undoBar.setVisibility(View.GONE);
         undoMessage=text("",14,fg);
         undoMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -472,7 +494,7 @@ public final class MainActivity extends Activity {
         TextView undo=aboutTitle("Undo",14);
         undo.setGravity(Gravity.CENTER);
         undo.setMinHeight(dp(48));
-        undo.setPadding(dp(16),0,dp(16),0);
+        undo.setPadding(dp(14),dp(12),dp(14),dp(12));
         undo.setFocusable(true);
         undo.setOnClickListener(v->{
             undoBar.removeCallbacks(finishDelete);
@@ -481,7 +503,9 @@ public final class MainActivity extends Activity {
             renderHistoryCards();
         });
         undoBar.addView(undo);
-        root.addView(undoBar,new LinearLayout.LayoutParams(-1,-2));
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-1,dp(48),Gravity.BOTTOM);
+        params.setMargins(dp(12),0,dp(12),dp(16));
+        frame.addView(undoBar,params);
     }
     private void queueDelete(java.util.Collection<String> ids){
         pendingDeletes.addAll(ids);
@@ -616,7 +640,10 @@ public final class MainActivity extends Activity {
         if(live)engine.attach(observer);
         else engine.detach(observer);
     }
-    private final Runnable recordingChanged=this::syncMonitoring;
+    private final Runnable recordingChanged=()->{
+        syncMonitoring();
+        if(active&&selectedTab==1)refreshHistory();
+    };
     private void syncMonitoring(){
         monitoring.removeCallbacks(recordingChanged);
         monitoring.display(engine.isRecording());
@@ -1158,7 +1185,7 @@ public final class MainActivity extends Activity {
         hardwareFull.setText(fmt(readings.full,"%.0f mAh"));
         hardwareHealth.setText(fmt(readings.retention,"%.1f%%"));
         int design=HardwareHealth.designFor(this);
-        designValue.setText(design>0?fmt(design,"%.0f mAh"):getString(R.string.design_optional));
+        designValue.setText(design>0?fmt(design,"%.0f mAh"):HardwareHealth.detectionPending()?"Checking…":"Tap to enter");
         double cycles=publicCycles>=0?publicCycles:readings.cycles;
         changedText(cycleText,fmt(cycles,"%.0f"));
         cycleText.setContentDescription(Double.isFinite(cycles)?getString(R.string.cycle_count,(int)cycles):getString(R.string.cycle_unavailable));
@@ -1269,7 +1296,7 @@ public final class MainActivity extends Activity {
             List<SessionEntry> rows=visibleHistory();
             history.removeAllViews();pinBanner.setVisibility(pinnedUid!=null?View.VISIBLE:View.GONE);
             if(rows.isEmpty()){
-                sessionCount.setText(getString(R.string.session_shown_count,0));
+                sessionCount.setText("0 SAVED");
                 TextView empty=text("Turn on monitoring to see sessions here.",14,muted);
                 empty.setPadding(dp(16),dp(18),dp(16),dp(18));
                 empty.setBackground(MinimalStyle.card(this));
@@ -1277,7 +1304,7 @@ public final class MainActivity extends Activity {
             }
             int saved=0;
             for(SessionEntry entry:rows)if(!"Recording".equals(entry.summary.state))saved++;
-            sessionCount.setText(getString(R.string.session_shown_count,saved));
+            sessionCount.setText(saved+" SAVED");
             canPin=saved>=2;
             for(int i=0;i<Math.min(rows.size(),visibleSessions);i++)addSessionCard(rows.get(i));
             appendMore(rows);
@@ -1303,13 +1330,11 @@ public final class MainActivity extends Activity {
         java.util.Date when=new java.util.Date(summary.start);
         String date=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(when);
         String time=java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(when);
-        android.text.SpannableString line=new android.text.SpannableString(date+"  ·  "+time);
-        line.setSpan(new android.text.style.ForegroundColorSpan(accent),date.length()+5,line.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextView heading=text("",15,fg);heading.setTypeface(null,Typeface.BOLD);heading.setText(line);
+        TextView heading=aboutTitle(date+"  ·  "+time,15);
         title.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         boolean pinned=summary.uid.equals(pinnedUid);
         if(pinned){
-            heading.setText(date+"  ·  "+time);
+            title.setMinimumHeight(dp(44));
             heading.setTextColor(Color.WHITE);
             TextView badge=aboutTitle("A",14);
             badge.setTextColor(Color.WHITE);
@@ -1330,20 +1355,61 @@ public final class MainActivity extends Activity {
             title.addView(more,new LinearLayout.LayoutParams(-2,dp(44)));
         }
         card.addView(title);
+        int secondary=pinned?0xffd0d0d0:muted;
         LinearLayout stats=new LinearLayout(this);
-        stats.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView levels=text(entry.levels,19,pinned?0xffd0d0d0:fg);
-        levels.setTypeface(null,Typeface.BOLD);
+        stats.setGravity(Gravity.CENTER_VERTICAL);
+        stats.setPadding(0,0,dp(10),0);
+        TextView levels=text(entry.levels,16,pinned?Color.WHITE:fg);
+        levels.setTypeface(Typeface.DEFAULT_BOLD);
+        levels.setFontFeatureSettings("tnum");
         stats.addView(levels,new LinearLayout.LayoutParams(0,-2,1));
-        stats.addView(text(ReadingFormat.time(summary.duration),15,pinned?0xffd0d0d0:fg));
+        stats.addView(text(ReadingFormat.time(summary.duration),13,secondary));
         card.addView(stats);
         String status="Completed".equals(summary.state)?summary.mode:summary.mode+" · "+summary.state;
-        TextView mode=text(status,13,pinned?0xffb0b0b0:"Recording".equals(summary.state)?accent:muted);
-        mode.setPadding(0,dp(4),0,0);
+        TextView mode=text(status,12,"Recording".equals(summary.state)?accent:secondary);
+        mode.setPadding(0,dp(3),0,dp(2));
         card.addView(mode);
+        if(entry.startLevel>=0&&entry.startLevel<=100&&entry.endLevel>=0&&entry.endLevel<=100){
+            LevelRange range=new LevelRange(entry.startLevel,entry.endLevel,pinned);
+            LinearLayout.LayoutParams rangeParams=new LinearLayout.LayoutParams(-1,dp(8));
+            rangeParams.setMargins(0,dp(6),dp(10),0);
+            card.addView(range,rangeParams);
+        }
         card.setOnClickListener(v->sessionDetails(entry));card.setFocusable(true);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
         history.addView("Recording".equals(summary.state)?card:new SwipeRow(card,entry),lp);
+    }
+
+    /** Battery scale, with an open start marker and a solid end marker. */
+    private final class LevelRange extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float start,end;
+        private final int track,ink,surface;
+        LevelRange(double start,double end,boolean pinned){
+            super(MainActivity.this);
+            this.start=(float)start/100f;
+            this.end=(float)end/100f;
+            track=pinned?0xff555555:palette.line;
+            ink=pinned?Color.WHITE:fg;
+            surface=pinned?Color.BLACK:palette.surface;
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            float y=getHeight()/2f,r=dp(3),width=getWidth()-2*r;
+            float a=r+width*start,b=r+width*end;
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(track);
+            canvas.drawLine(r,y,r+width,y,paint);
+            paint.setColor(ink);
+            paint.setStrokeWidth(dp(2));
+            canvas.drawLine(a,y,b,y,paint);
+            canvas.drawCircle(a,y,r,paint);
+            paint.setColor(surface);
+            canvas.drawCircle(a,y,dp(2),paint);
+            paint.setColor(ink);
+            canvas.drawCircle(b,y,r,paint);
+        }
     }
 
     private final class SwipeRow extends FrameLayout {

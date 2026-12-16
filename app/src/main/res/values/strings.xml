@@ -17,7 +17,7 @@
     <string name="design_capacity">Design capacity</string>
     <string name="design_capacity_hint">Capacity in mAh</string>
     <string name="design_optional">Optional</string>
-    <string name="design_capacity_message">ION learns current capacity from charging sessions. Enter the original rated capacity in mAh to calculate battery health.\n\nLeave blank to clear your entry and use the hardware value when available in Root mode.</string>
+    <string name="design_capacity_message">ION learns current capacity from charging sessions. Enter the original rated capacity in mAh to calculate battery health.\n\nLeave blank to use the automatic value from the battery driver or Android power profile, when available.</string>
     <string name="design_capacity_invalid">Enter 500–30,000 mAh or leave blank.</string>
     <string name="refresh_health">Refresh</string>
     <string name="cycle_count">Reported charge cycles: %1$d</string>
