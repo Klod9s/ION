@@ -46,6 +46,8 @@ public final class MainActivity extends Activity {
     private static final int EXPORT_CSV=201, BACKUP_JSON=202, RESTORE_JSON=203;
     private int fg,muted,accent;
     private boolean signature;
+    private static final int[] TAB_ICONS={R.drawable.nav_monitor,R.drawable.nav_sessions,
+            R.drawable.nav_health,R.drawable.nav_settings,R.drawable.ic_setting_info};
     private MinimalStyle.Palette palette;
     private boolean observing;
     private boolean active, startAfterPermission;
@@ -111,12 +113,12 @@ public final class MainActivity extends Activity {
         header.setPadding(0,dp(8),0,dp(8));
         ImageView wordmark=new ImageView(this);
         wordmark.setImageResource(R.drawable.ic_ion_wordmark);
-        wordmark.setColorFilter(accent);
+        wordmark.setColorFilter(fg);
         wordmark.setScaleType(ImageView.ScaleType.FIT_CENTER);
         wordmark.setContentDescription(getString(R.string.ion_name));
         header.addView(wordmark,new LinearLayout.LayoutParams(dp(64),dp(32)));
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
-        divider(root);
+        divider(root,true);
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
         root.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
         for(int i=0;i<pages.length;i++){
@@ -127,11 +129,11 @@ public final class MainActivity extends Activity {
             frame.addView(page,new android.widget.FrameLayout.LayoutParams(-1,-1));
         }
         installUndoBar(frame);
-        divider(root);
+        divider(root,true);
         LinearLayout nav=new LinearLayout(this);
         nav.setId(R.id.ion_tabs);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setBackgroundColor(signature?0xff181503:palette.bg);
+        nav.setBackgroundColor(signature?0xff141411:palette.bg);
         for(int i=0;i<tabs.length;i++){
             final int index=i;
             LinearLayout item=new LinearLayout(this);
@@ -141,6 +143,10 @@ public final class MainActivity extends Activity {
             TextView label=text(TAB_NAMES[i],12,muted);
             label.setTypeface(null,Typeface.BOLD);
             label.setGravity(Gravity.CENTER);
+            if(signature){
+                label.setTextSize(10);
+                setTabIcon(label,TAB_ICONS[i],muted,18,true);
+            }
             label.setSingleLine(true);
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -197,7 +203,7 @@ public final class MainActivity extends Activity {
         projection=text("",14,muted);
         projection.setVisibility(View.GONE);
         hero.addView(projection);
-        TextView live=text("Live",13,accent);
+        TextView live=signature?sectionTitle("Live readings"):text("Live",13,accent);
         live.setTypeface(null,Typeface.BOLD);
         live.setPadding(0,dp(16),0,dp(4));
         content.addView(live);
@@ -404,7 +410,7 @@ public final class MainActivity extends Activity {
     }
     private android.widget.ImageButton sessionIcon(int res,String description,View.OnClickListener listener){
         android.widget.ImageButton button=new android.widget.ImageButton(this);
-        button.setImageResource(res);button.setColorFilter(signature?accent:muted);
+        button.setImageResource(res);button.setColorFilter(muted);
         button.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         button.setPadding(dp(11),dp(11),dp(11),dp(11));
         button.setBackground(MinimalStyle.ripple(this,null,6));
@@ -586,10 +592,21 @@ public final class MainActivity extends Activity {
             if(!pendingDeletes.contains(entry.summary.uid))rows.add(entry);
         return rows;
     }
-    private void divider(LinearLayout parent){
+    private void divider(LinearLayout parent){divider(parent,false);}
+    private void divider(LinearLayout parent,boolean edge){
         View line=new View(this);
-        line.setBackgroundColor(palette.line);
+        if(signature&&edge){
+            line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0x00ffea00,0x70ffea00,0x00ffea00}));
+        }else line.setBackgroundColor(palette.line);
         parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
+    }
+    private void setTabIcon(TextView label,int res,int tint,int size,boolean above){
+        android.graphics.drawable.Drawable icon=getDrawable(res).mutate();
+        icon.setTint(tint);
+        icon.setBounds(0,0,dp(size),dp(size));
+        label.setCompoundDrawablePadding(dp(above?2:9));
+        label.setCompoundDrawablesRelative(above?null:icon,above?icon:null,null,null);
     }
     private LinearLayout tabHeader(String title){
         LinearLayout header=new LinearLayout(this);
@@ -597,6 +614,14 @@ public final class MainActivity extends Activity {
         header.setMinimumHeight(dp(44));
         TextView titleView=text(title,20,fg);
         titleView.setTypeface(null,Typeface.BOLD);
+        if(signature){
+            for(int i=0;i<TAB_NAMES.length;i++){
+                if(TAB_NAMES[i].equalsIgnoreCase(title)){
+                    setTabIcon(titleView,TAB_ICONS[i],muted,20,false);
+                    break;
+                }
+            }
+        }
         titleView.setTranslationY(-dp(1));
         header.addView(titleView,new LinearLayout.LayoutParams(0,-2,1));
         content.addView(header);
@@ -627,6 +652,7 @@ public final class MainActivity extends Activity {
             boolean chosen=i==index;
             pages[i].setVisibility(chosen?View.VISIBLE:View.GONE);
             tabs[i].setTextColor(chosen?accent:muted);
+            if(signature)tabs[i].getCompoundDrawables()[1].setTint(chosen?accent:muted);
             indicators[i].setBackgroundColor(chosen?accent:android.graphics.Color.TRANSPARENT);
             ((View)tabs[i].getParent()).setSelected(chosen);
         }
@@ -659,7 +685,7 @@ public final class MainActivity extends Activity {
         LinearLayout header=new LinearLayout(this);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);header.setMinimumHeight(dp(20));
         android.widget.ImageView icon=new android.widget.ImageView(this);
-        icon.setImageResource(iconRes);icon.setColorFilter(signature?accent:muted);
+        icon.setImageResource(iconRes);icon.setColorFilter(muted);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(14),dp(14));ip.setMarginEnd(dp(6));
         header.addView(icon,ip);
@@ -814,6 +840,19 @@ public final class MainActivity extends Activity {
         row.setPadding(0,dp(8),0,0);
         card.addView(row);
     }
+    private TextView sectionTitle(String label){
+        TextView title=aboutTitle(label.toUpperCase(Locale.ROOT),13);
+        title.setTextColor(accent);
+        android.graphics.Path path=new android.graphics.Path();
+        path.moveTo(3,0);path.lineTo(10,0);path.lineTo(7,12);path.lineTo(0,12);path.close();
+        android.graphics.drawable.ShapeDrawable mark=new android.graphics.drawable.ShapeDrawable(
+                new android.graphics.drawable.shapes.PathShape(path,10,12));
+        mark.getPaint().setColor(accent);
+        mark.setBounds(0,0,dp(10),dp(12));
+        title.setCompoundDrawablesRelative(mark,null,null,null);
+        title.setCompoundDrawablePadding(dp(8));
+        return title;
+    }
     private TextView aboutTitle(String label,int size){
         TextView t=text(label,size,fg);
         t.setTypeface(null,Typeface.BOLD);
@@ -867,7 +906,9 @@ public final class MainActivity extends Activity {
             box.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,10));
             box.setPadding(dp(12),dp(10),dp(12),dp(10));
         }
-        box.addView(framed?aboutTitle(label,11):text(label,11,aboutSecondary()));
+        TextView caption=framed?aboutTitle(label,11):text(label,11,aboutSecondary());
+        if(signature&&framed)caption.setTextColor(accent);
+        box.addView(caption);
         box.addView(aboutTitle(value,14));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
         if(row.getChildCount()>0)lp.setMarginStart(dp(8));
@@ -884,7 +925,7 @@ public final class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(0,-2,1);
         titleParams.setMarginEnd(dp(16));
-        title.addView(aboutTitle("ION BATTERY MONITOR",12),titleParams);
+        title.addView(signature?sectionTitle("ION BATTERY MONITOR"):aboutTitle("ION BATTERY MONITOR",12),titleParams);
         TextView badge=aboutTitle(display(version),10);
         badge.setSingleLine(true);
         badge.setTextColor(accent);
@@ -900,12 +941,12 @@ public final class MainActivity extends Activity {
         about.addView(credits);
         updates=new Updates(version);
         LinearLayout support=aboutCard();
-        support.addView(aboutTitle("SUPPORT DEVELOPMENT",13));
+        support.addView(signature?sectionTitle("SUPPORT DEVELOPMENT"):aboutTitle("SUPPORT DEVELOPMENT",13));
         support.addView(aboutCopy("ION is free, ad-free and open source. If it helps you understand your battery usage, consider supporting the project."));
         support.addView(aboutAction(link("BUY ME A COFFEE","https://buymeacoffee.com/klod9s"),46));
         pairButtons(support,aboutAction(link("GITHUB",PROJECT),44),aboutAction(link("REPORT ISSUE",PROJECT+"/issues/new"),44));
         LinearLayout details=aboutCard();
-        details.addView(aboutTitle("HOW METRICS WORK",13));
+        details.addView(signature?sectionTitle("HOW METRICS WORK"):aboutTitle("HOW METRICS WORK",13));
         aboutMetric(details,"Current & Power","Positive current means the battery is charging. Negative current means it’s discharging. Power shows the same flow in watts.");
         aboutMetric(details,"Battery Drain","Compare screen-on and screen-off drain to see how quickly your battery runs down during a session.");
         aboutMetric(details,"Hourly Estimates","ION uses charge readings and battery capacity to estimate the rate per hour. A dash means there is too little data.");
@@ -913,7 +954,7 @@ public final class MainActivity extends Activity {
         aboutRow(details,"Metric Calculation Guide","Power (W) = current (A) × voltage (V). Divide milliamps by 1,000 to get amps.\n\nA drop from 80% to 74% over two hours averages 3 percentage points per hour.");
 
         LinearLayout acknowledgments=aboutCard();
-        acknowledgments.addView(aboutTitle("CREDITS & ACKNOWLEDGMENTS",13));
+        acknowledgments.addView(signature?sectionTitle("CREDITS & ACKNOWLEDGMENTS"):aboutTitle("CREDITS & ACKNOWLEDGMENTS",13));
         acknowledgments.addView(aboutCopy("ION uses Android platform APIs for battery readings. Its update checker is adapted from Klod9s/ONYX."));
         aboutRow(acknowledgments,"Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. The update checker is adapted from Klod9s/ONYX under GNU GPLv3.");
     }
@@ -1438,6 +1479,11 @@ public final class MainActivity extends Activity {
         String date=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(when);
         String time=java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(when);
         TextView heading=aboutTitle(date+"  ·  "+time,15);
+        if(signature){
+            android.text.SpannableString line=new android.text.SpannableString(heading.getText());
+            line.setSpan(new android.text.style.ForegroundColorSpan(accent),line.length()-time.length(),line.length(),0);
+            heading.setText(line);
+        }
         title.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         boolean pinned=summary.uid.equals(pinnedUid);
         if(pinned){
@@ -1454,7 +1500,7 @@ public final class MainActivity extends Activity {
             card.setPadding(dp(18),dp(4),dp(8),dp(10));
         }else{
             TextView more=aboutTitle("More",12);
-            more.setTextColor(signature?accent:muted);
+            more.setTextColor(muted);
             more.setGravity(Gravity.CENTER);
             more.setPadding(dp(8),0,dp(8),0);
             more.setFocusable(true);
@@ -1462,7 +1508,7 @@ public final class MainActivity extends Activity {
             title.addView(more,new LinearLayout.LayoutParams(-2,dp(44)));
         }
         card.addView(title);
-        int secondary=pinned?(signature?0xfff5e699:0xffd0d0d0):muted;
+        int secondary=pinned?(signature?0xffe3e2d9:0xffd0d0d0):muted;
         LinearLayout stats=new LinearLayout(this);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(0,0,dp(10),0);
@@ -1496,7 +1542,7 @@ public final class MainActivity extends Activity {
             super(MainActivity.this);
             this.start=(float)start/100f;
             this.end=(float)end/100f;
-            track=pinned?(signature?0xff8c7715:0xff555555):palette.line;
+            track=pinned?(signature?0xff625e43:0xff555555):palette.line;
             ink=signature?accent:pinned?Color.WHITE:fg;
             surface=pinned?(signature?palette.selection:Color.BLACK):palette.surface;
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -1649,7 +1695,7 @@ public final class MainActivity extends Activity {
         l.setBackground(MinimalStyle.card(this));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);content.addView(l,lp);
         if(label!=null){
-            TextView heading=text(label,14,muted);
+            TextView heading=signature?sectionTitle(label):text(label,14,muted);
             heading.setTypeface(null,Typeface.BOLD);
             l.addView(heading);
         }
