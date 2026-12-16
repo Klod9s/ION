@@ -69,7 +69,7 @@ final class MinimalStyle {
     private static Drawable goldSurface(Context c,int radius,int outline,int top,int middle,int bottom){
         GradientDrawable base=gradient(c,radius,outline,top,middle,bottom);
         base.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
-        GradientDrawable gleam=gradient(c,radius,0,0x04ffdf00,0x00ffdf00);
+        GradientDrawable gleam=gradient(c,radius,0,0x0afffa72,0x00fffa72);
         gleam.setOrientation(GradientDrawable.Orientation.BR_TL);
         return new android.graphics.drawable.LayerDrawable(new Drawable[]{base,gleam});
     }
@@ -79,14 +79,14 @@ final class MinimalStyle {
     }
     static Drawable card(Context c){
         Palette p=palette(c);
-        return p==YELLOW?goldSurface(c,16,0xff514d30,0xff201f19,p.surface,0xff121210):solid(c,p.surface,p.line,6);
+        return p==YELLOW?goldSurface(c,16,0xff797845,0xff343424,0xff25251b,0xff181810):solid(c,p.surface,p.line,6);
     }
     static Drawable highlight(Context c){
-        return gradient(c,18,0xff615932,0xff272619,0xff1b1b15,0xff131310);
+        return gradient(c,18,0xff95924b,0xff414028,0xff2b2b1c,0xff1c1c13);
     }
     static Drawable floating(Context c,int radius){
         Palette p=palette(c);
-        return p==YELLOW?goldSurface(c,18,0xff4e4c38,0xff24241d,p.surface,0xff151512):solid(c,p.surface,p.line,radius);
+        return p==YELLOW?goldSurface(c,18,0xff717044,0xff302f22,0xff222219,0xff191912):solid(c,p.surface,p.line,radius);
     }
     static Drawable ripple(Context c,Drawable body,int radius){
         return new RippleDrawable(ColorStateList.valueOf(palette(c).ripple),body,solid(c,Color.WHITE,0,radius));
