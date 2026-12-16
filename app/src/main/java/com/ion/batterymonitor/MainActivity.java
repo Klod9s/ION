@@ -110,6 +110,8 @@ public final class MainActivity extends Activity {
         });
         LinearLayout header=new LinearLayout(this);
         header.setGravity(Gravity.CENTER);
+        if(signature)header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff151e2b,0xff0e1620}));
         header.setPadding(0,dp(8),0,dp(8));
         ImageView wordmark=new ImageView(this);
         wordmark.setImageResource(R.drawable.ic_ion_wordmark);
@@ -133,7 +135,7 @@ public final class MainActivity extends Activity {
         LinearLayout nav=new LinearLayout(this);
         nav.setId(R.id.ion_tabs);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setBackgroundColor(signature?0xcc101218:palette.bg);
+        nav.setBackgroundColor(signature?0xff121a26:palette.bg);
         for(int i=0;i<tabs.length;i++){
             final int index=i;
             LinearLayout item=new LinearLayout(this);
@@ -145,7 +147,7 @@ public final class MainActivity extends Activity {
             label.setGravity(Gravity.CENTER);
             if(signature){
                 label.setTextSize(10);
-                setTabIcon(label,TAB_ICONS[i],muted,18,true);
+                setTabIcon(label,TAB_ICONS[i],muted,21,true);
             }
             label.setSingleLine(true);
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -196,6 +198,15 @@ public final class MainActivity extends Activity {
         state=text("Reading…",14,muted);
         watts=text("—",narrow?18:22,fg);
         watts.setTypeface(null,Typeface.BOLD);
+        if(signature){
+            state.setTextSize(11);
+            state.setAllCaps(true);
+            state.setTypeface(Typeface.DEFAULT_BOLD);
+            state.setLetterSpacing(.04f);
+            state.setGravity(Gravity.END);
+            watts.setGravity(Gravity.END);
+            watts.setFontFeatureSettings("tnum");
+        }
         flow.addView(state);
         flow.addView(watts);
         summary.addView(flow,new LinearLayout.LayoutParams(0,-2,1));
@@ -203,58 +214,47 @@ public final class MainActivity extends Activity {
         projection=text("",14,muted);
         projection.setVisibility(View.GONE);
         hero.addView(projection);
-        LinearLayout readings=signature?panel("Live readings"):content;
-        if(signature)readings.setPadding(dp(14),dp(14),dp(14),dp(6));
-        else{
-            TextView live=text("Live",13,accent);
-            live.setTypeface(null,Typeface.BOLD);
-            live.setPadding(0,dp(16),0,dp(4));
-            readings.addView(live);
+        TextView live=signature?sectionTitle("Live readings"):text("Live",13,accent);
+        live.setTypeface(null,Typeface.BOLD);
+        live.setPadding(0,dp(signature?18:16),0,dp(4));
+        content.addView(live);
+        LinearLayout readings=signature?panel(null):content;
+        if(signature){
+            ((LinearLayout.LayoutParams)readings.getLayoutParams()).topMargin=dp(4);
+            readings.setPadding(dp(14),dp(4),dp(14),dp(12));
         }
         current=reading(readings,"Current · 60 s",false);
         currentGraph=new LiveGraph(this,muted,accent);
         currentGraph.metric(0);
         readings.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(64)));
         currentGraph.setBackground(signature?MinimalStyle.solid(this,0x5504060b,0,10):MinimalStyle.solid(this,palette.surface,palette.fg,4));
-        average=reading(readings,"Average usage",true);
-        averageLabel=(TextView)((LinearLayout)average.getParent()).getChildAt(0);
-        voltage=reading(readings,"Voltage",true);
-        temp=reading(readings,"Temperature",true);
-        counterValue=reading(readings,"Charge counter",!signature);
+        if(signature&&!narrow){
+            LinearLayout top=metricRow();
+            averageLabel=metricCaption("Average usage");
+            average=metricTile(top,R.drawable.nav_monitor,averageLabel,false);
+            voltage=metricTile(top,R.drawable.ic_metric_bolt,metricCaption("Voltage"),true);
+            LinearLayout bottom=metricRow();
+            temp=metricTile(bottom,R.drawable.ic_metric_temp,metricCaption("Temperature"),false);
+            counterValue=metricTile(bottom,R.drawable.ic_metric_battery,metricCaption("Charge counter"),true);
+        }else{
+            average=reading(readings,"Average usage",true);
+            averageLabel=(TextView)((LinearLayout)average.getParent()).getChildAt(0);
+            voltage=reading(readings,"Voltage",true);
+            temp=reading(readings,"Temperature",true);
+            counterValue=reading(readings,"Charge counter",!signature);
+        }
+        if(signature){
+            TextView totals=sectionTitle("Session usage");
+            totals.setPadding(0,dp(18),0,0);
+            content.addView(totals);
+        }
         usagePanel=new UsagePanel(this);
         usagePanel.setId(R.id.ion_monitor_cards);
         content.addView(usagePanel);
         content=body(3);
         tabHeader("SETTINGS");
-        settingsCard=panel("Color mode");
-        String[] choices={"System default","Light","Dark","Signature · Yellow"};
-        boolean paired=signature && config.screenWidthDp/config.fontScale>=360;
-        Button firstOption=null;
-        for(int i=0;i<choices.length;i++){
-            final int choice=i;
-            boolean checked=i==MinimalStyle.choice(this);
-            Button option=button(choices[i]);
-            MinimalStyle.button(option,checked,false);
-            option.setSelected(checked);
-            option.setTextSize(14);
-            option.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
-            option.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-            option.setPadding(dp(12),dp(9),dp(12),dp(9));
-            if(choice==MinimalStyle.SIGNATURE&&!checked){
-                GradientDrawable swatch=MinimalStyle.solid(this,MinimalStyle.YELLOW.accent,0xff887c00,8);
-                swatch.setBounds(0,0,dp(14),dp(14));
-                option.setCompoundDrawablesRelative(null,null,swatch,null);
-            }
-            if(!checked)option.setBackground(MinimalStyle.ripple(this,null,6));
-            option.setOnClickListener(v->{
-                if(checked)return;
-                getSharedPreferences(MinimalStyle.PREF,MODE_PRIVATE).edit().putInt(MinimalStyle.KEY,choice).apply();
-                recreate();
-            });
-            if(!paired)settingsCard.addView(option);
-            else if(i%2==0)firstOption=option;
-            else pairButtons(settingsCard,firstOption,option);
-        }
+        settingsCard=panel("Theme");
+        addThemePicker();
         if(signature)settingsCard.setPadding(dp(14),dp(14),dp(14),dp(6));
         unitButton=setting("Current unit",R.drawable.ic_action_tune,v->showUnitInfo());
         updateUnitLabel();
@@ -370,15 +370,33 @@ public final class MainActivity extends Activity {
         addAbout();
         content=body(1);
         LinearLayout toolbar=tabHeader("SESSIONS");
-        toolbar.addView(sessionAction("Import",v->importSessions()));
-        toolbar.addView(sessionAction("More",this::showSessionMenu));
-        TextView hint=text("Tap to open · Swipe for actions",11,muted);
-        hint.setPadding(0,dp(8),0,dp(4));
-        content.addView(hint);
-        sessionCount=text("—",10,muted);
+        sessionCount=text("—",10,signature?0xffcdd6e1:muted);
         sessionCount.setTypeface(Typeface.DEFAULT_BOLD);
-        sessionCount.setLetterSpacing(.06f);
-        content.addView(sessionCount);
+        sessionCount.setLetterSpacing(signature?.08f:.06f);
+        if(signature){
+            sessionCount.setSingleLine(true);
+            sessionCount.setPadding(dp(12),dp(7),dp(12),dp(7));
+            sessionCount.setBackground(MinimalStyle.solid(this,0xff19212d,0xff2b3441,50));
+            // Leave enough room for the title at large font sizes and in split screen.
+            if(config.screenWidthDp/config.fontScale>=348){
+                LinearLayout.LayoutParams countParams=new LinearLayout.LayoutParams(-2,-2);
+                countParams.setMarginEnd(dp(4));
+                toolbar.addView(sessionCount,countParams);
+            }else content.addView(sessionCount,new LinearLayout.LayoutParams(-2,-2));
+        }else{
+            TextView hint=text("Tap to open · Swipe for actions",11,muted);
+            hint.setPadding(0,dp(8),0,dp(4));
+            content.addView(hint);
+            content.addView(sessionCount);
+        }
+        View importAction=signature?sessionHeaderIcon(R.drawable.ic_import,"Import sessions",v->importSessions())
+                :sessionAction("Import",v->importSessions());
+        View moreAction=signature?sessionHeaderIcon(R.drawable.ic_session_more,"More options",this::showSessionMenu)
+                :sessionAction("More",this::showSessionMenu);
+        importAction.setId(R.id.ion_session_import);
+        moreAction.setId(R.id.ion_session_more);
+        toolbar.addView(importAction);
+        toolbar.addView(moreAction);
         pinBanner=new LinearLayout(this);
         pinBanner.setGravity(Gravity.CENTER_VERTICAL);
         pinBanner.setMinimumHeight(dp(40));
@@ -423,6 +441,13 @@ public final class MainActivity extends Activity {
         button.setPadding(dp(11),dp(11),dp(11),dp(11));
         button.setBackground(MinimalStyle.ripple(this,null,6));
         button.setContentDescription(description);button.setTooltipText(description);button.setOnClickListener(listener);
+        return button;
+    }
+    private View sessionHeaderIcon(int res,String label,View.OnClickListener action){
+        android.widget.ImageButton button=sessionIcon(res,label,action);
+        button.setPadding(dp(8),dp(8),dp(8),dp(8));
+        button.setBackground(MinimalStyle.ripple(this,null,22));
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(44),dp(44)));
         return button;
     }
     private TextView sessionAction(String label,View.OnClickListener action){
@@ -605,7 +630,7 @@ public final class MainActivity extends Activity {
         View line=new View(this);
         if(signature&&edge){
             line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{0x00ffea00,0x70ffea00,0x00ffea00}));
+                    new int[]{0x008ca2bb,0x807896b4,0x008ca2bb}));
         }else line.setBackgroundColor(palette.line);
         parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
     }
@@ -625,7 +650,7 @@ public final class MainActivity extends Activity {
         if(signature){
             for(int i=0;i<TAB_NAMES.length;i++){
                 if(TAB_NAMES[i].equalsIgnoreCase(title)){
-                    setTabIcon(titleView,TAB_ICONS[i],muted,20,false);
+                    setTabIcon(titleView,TAB_ICONS[i],muted,22,false);
                     break;
                 }
             }
@@ -683,8 +708,17 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
         content.addView(row,lp);return row;
     }
-    /** Compact capacity and health tile. */
+    private TextView metricCaption(String label){
+        TextView caption=text(label,10,muted);
+        caption.setAllCaps(true);
+        caption.setLetterSpacing(.035f);
+        caption.setTypeface(Typeface.DEFAULT_BOLD);
+        return caption;
+    }
     private TextView metricTile(LinearLayout row,int iconRes,String label,boolean last){
+        return metricTile(row,iconRes,text(label,12,muted),last);
+    }
+    private TextView metricTile(LinearLayout row,int iconRes,TextView labelView,boolean last){
         LinearLayout tile=new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setPadding(dp(14),dp(11),dp(14),dp(12));
@@ -697,10 +731,10 @@ public final class MainActivity extends Activity {
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(14),dp(14));ip.setMarginEnd(dp(6));
         header.addView(icon,ip);
-        TextView labelView=text(label,12,muted);
         header.addView(labelView,new LinearLayout.LayoutParams(0,-2,1));
         tile.addView(header);
         TextView value=text("—",21,fg);value.setTypeface(null,Typeface.BOLD);
+        value.setFontFeatureSettings("tnum");
         value.setPadding(0,dp(4),0,0);
         // Wrap on narrow screens / large accessibility fonts rather than truncate a reading.
         tile.addView(value,new LinearLayout.LayoutParams(-1,-2));
@@ -850,7 +884,7 @@ public final class MainActivity extends Activity {
     }
     private TextView sectionTitle(String label){
         TextView title=aboutTitle(label.toUpperCase(Locale.ROOT),13);
-        title.setTextColor(accent);
+        title.setTextColor(MinimalStyle.SECTION_INK);
         android.graphics.Path path=new android.graphics.Path();
         path.moveTo(3,0);path.lineTo(10,0);path.lineTo(7,12);path.lineTo(0,12);path.close();
         android.graphics.drawable.ShapeDrawable mark=new android.graphics.drawable.ShapeDrawable(
@@ -890,7 +924,7 @@ public final class MainActivity extends Activity {
         toggle.setSingleLine(false);
         toggle.setTrackDrawable(track);
         toggle.setThumbDrawable(new android.graphics.drawable.InsetDrawable(thumb,dp(2)));
-        toggle.setTrackTintList(new ColorStateList(states,new int[]{signature?0xff80751c:MinimalStyle.requestedLight(this)?0xff858585:0xff838383,palette.line}));
+        toggle.setTrackTintList(new ColorStateList(states,new int[]{signature?0xff655f36:MinimalStyle.requestedLight(this)?0xff858585:0xff838383,palette.line}));
         toggle.setThumbTintList(new ColorStateList(states,new int[]{accent,muted}));
     }
     private TextView aboutCopy(String message){
@@ -902,6 +936,8 @@ public final class MainActivity extends Activity {
     private Button aboutAction(Button b,int height){
         b.setTypeface(null,Typeface.BOLD);
         b.setLetterSpacing(.025f);
+        if(signature)b.setBackground(MinimalStyle.ripple(this,
+                MinimalStyle.solid(this,Color.TRANSPARENT,0xff39495d,50),50));
         b.setMinHeight(dp(height));
         b.setMinimumHeight(dp(height));
         ((LinearLayout.LayoutParams)b.getLayoutParams()).topMargin=0;
@@ -911,11 +947,11 @@ public final class MainActivity extends Activity {
         LinearLayout box=new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         if(framed){
-            box.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,10));
+            box.setBackground(MinimalStyle.solid(this,palette.surface,signature?0:palette.line,10));
             box.setPadding(dp(12),dp(10),dp(12),dp(10));
         }
         TextView caption=framed?aboutTitle(label,11):text(label,11,aboutSecondary());
-        if(signature&&framed)caption.setTextColor(accent);
+        if(signature&&framed)caption.setTextColor(MinimalStyle.SECTION_INK);
         box.addView(caption);
         box.addView(aboutTitle(value,14));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
@@ -1023,9 +1059,29 @@ public final class MainActivity extends Activity {
             prefix=display(version)+"_";
             LinearLayout card=aboutCard();
             card.setPadding(dp(16),dp(16),dp(16),dp(14));
-            card.addView(heading);
-            status.setPadding(0,dp(4),0,dp(14));
-            card.addView(status);
+            if(signature){
+                LinearLayout updateTitle=new LinearLayout(MainActivity.this);
+                updateTitle.setGravity(Gravity.CENTER_VERTICAL);
+                ImageView icon=new ImageView(MainActivity.this);
+                icon.setImageResource(R.drawable.ic_update_download);
+                icon.setColorFilter(accent);
+                icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(22),dp(22));
+                iconParams.setMarginEnd(dp(10));
+                updateTitle.addView(icon,iconParams);
+                LinearLayout copy=new LinearLayout(MainActivity.this);
+                copy.setOrientation(LinearLayout.VERTICAL);
+                copy.addView(heading);
+                status.setPadding(0,dp(4),0,0);
+                copy.addView(status);
+                updateTitle.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+                updateTitle.setPadding(0,0,0,dp(14));
+                card.addView(updateTitle);
+            }else{
+                card.addView(heading);
+                status.setPadding(0,dp(4),0,dp(14));
+                card.addView(status);
+            }
             LinearLayout versions=new LinearLayout(MainActivity.this);
             versions.setBaselineAligned(false);
             versions.setPadding(0,0,0,dp(12));
@@ -1044,6 +1100,12 @@ public final class MainActivity extends Activity {
                 render();
             });
             pairButtons(actions,aboutAction(later,42),aboutAction(view,42));
+            if(signature){
+                available.setTextColor(accent);
+                view.setTextColor(palette.onAccent);
+                view.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x30000000),
+                        MinimalStyle.solid(MainActivity.this,accent,0,50),null));
+            }
             card.addView(actions);
             android.widget.Switch auto=new android.widget.Switch(MainActivity.this);
             auto.setText("Automatically check for updates");
@@ -1403,6 +1465,39 @@ public final class MainActivity extends Activity {
             row.addView(text(fmt(report.estimate(i),"%.0f mAh"),14,fg));capacityHistory.addView(row);
         }
     }
+    private void addThemePicker(){
+        int[] modes={MinimalStyle.SIGNATURE,MinimalStyle.LIGHT,MinimalStyle.DARK};
+        String[] labels={"Signature","Light","Dark"};
+        int selected=MinimalStyle.choice(this);
+        LinearLayout strip=new LinearLayout(this);
+        strip.setId(R.id.ion_theme_picker);
+        strip.setBaselineAligned(false);
+        strip.setPadding(dp(3),dp(3),dp(3),dp(3));
+        int base=signature?0xff19212d:palette.selection;
+        strip.setBackground(MinimalStyle.solid(this,base,0,signature?24:6));
+        for(int i=0;i<modes.length;i++){
+            int choice=modes[i];
+            boolean checked=selected==choice;
+            int radius=signature?21:6;
+            TextView option=aboutTitle(labels[i],13);
+            option.setMinHeight(dp(42));
+            option.setPadding(dp(3),dp(6),dp(3),dp(6));
+            option.setGravity(Gravity.CENTER);
+            option.setSelected(checked);
+            option.setFocusable(true);
+            option.setBackground(MinimalStyle.ripple(this,MinimalStyle.solid(this,
+                    checked?(signature?palette.selection:palette.surface):base,checked?accent:0,radius),radius));
+            option.setOnClickListener(v->{
+                if(checked)return;
+                getSharedPreferences(MinimalStyle.PREF,MODE_PRIVATE).edit().putInt(MinimalStyle.KEY,choice).apply();
+                recreate();
+            });
+            strip.addView(option,new LinearLayout.LayoutParams(0,-1,1));
+        }
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.setMargins(0,dp(10),0,dp(12));
+        settingsCard.addView(strip,params);
+    }
     private Button setting(String title,int icon,View.OnClickListener help){
         divider(settingsCard);
         LinearLayout row=new LinearLayout(this);
@@ -1506,6 +1601,8 @@ public final class MainActivity extends Activity {
             title.addView(badge,badgeParams);
             card.setBackground(signature?MinimalStyle.highlight(this):MinimalStyle.solid(this,Color.BLACK,Color.WHITE,6));
             card.setPadding(dp(18),dp(4),dp(8),dp(10));
+        }else if(signature){
+            title.addView(sessionHeaderIcon(R.drawable.ic_session_more,"Session options",v->cardMenu(v,entry)));
         }else{
             TextView more=aboutTitle("More",12);
             more.setTextColor(muted);
@@ -1516,7 +1613,7 @@ public final class MainActivity extends Activity {
             title.addView(more,new LinearLayout.LayoutParams(-2,dp(44)));
         }
         card.addView(title);
-        int secondary=pinned?(signature?0xffe3e2d9:0xffd0d0d0):muted;
+        int secondary=pinned?(signature?0xffd1deea:0xffd0d0d0):muted;
         LinearLayout stats=new LinearLayout(this);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(0,0,dp(10),0);

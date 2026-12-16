@@ -3,6 +3,7 @@ package com.ion.batterymonitor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -21,7 +22,7 @@ import android.widget.TextView;
 /** Shared native palettes and surfaces for Minimal and Signature. */
 final class MinimalStyle {
     static final String PREF="appearance", KEY="theme";
-    static final int SYSTEM=0,LIGHT=1,DARK=2,SIGNATURE=3;
+    static final int LIGHT=1,DARK=2,SIGNATURE=3;
     static final class Palette {
         final int bg,surface,fg,muted,line,accent,onAccent,selection,danger,ripple;
         Palette(int bg,int surface,int fg,int muted,int line,int accent,int onAccent,int selection,int danger,int ripple){
@@ -31,10 +32,23 @@ final class MinimalStyle {
     }
     private static final Palette DAY=new Palette(0xffffffff,0xfffafafa,0xff000000,0xff595959,0xffd4d4d4,0xff000000,0xffffffff,0xffe6e6e6,0xffb3261e,0x16000000);
     private static final Palette NIGHT=new Palette(0xff101010,0xff191919,0xffffffff,0xffb0b0b0,0xff353535,0xffffffff,0xff101010,0xff282828,0xffff9292,0x22ffffff);
-    static final Palette YELLOW=new Palette(0xff0b0b09,0xff1a1a16,0xffffffff,0xffaaa99f,0xff393932,0xffffea00,0xff141300,0xff29281b,0xffff858e,0x18ffea00);
-    static int choice(Context c){int value=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getInt(KEY,SYSTEM);return value>=SYSTEM&&value<=SIGNATURE?value:SYSTEM;}
-    static boolean requestedLight(Context c){int choice=choice(c);return choice==LIGHT||(choice==SYSTEM&&(c.getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)!=Configuration.UI_MODE_NIGHT_YES);}
-    static void apply(Activity a){a.setTheme(choice(a)==SIGNATURE?R.style.Theme_ION_Signature:requestedLight(a)?R.style.Theme_ION_Light:R.style.Theme_ION);}
+    static final int SECTION_INK=0xffffdf76;
+    static final Palette YELLOW=new Palette(0xff070c14,0xff1b2636,0xfff5f8fc,0xff9daec2,0xff334153,0xffffea00,0xff141300,0xff283649,0xffff858e,0x22ffffff);
+    static int choice(Context c){
+        SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+        int value=prefs.getInt(KEY,SIGNATURE);
+        if(value==LIGHT || value==DARK || value==SIGNATURE)return value;
+        // Old explicit "System default" was 0. Resolve once so the picker always has a real selection.
+        int mode=c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        int migrated=mode==Configuration.UI_MODE_NIGHT_YES?DARK:LIGHT;
+        prefs.edit().putInt(KEY,migrated).apply();
+        return migrated;
+    }
+    static boolean requestedLight(Context c){return choice(c)==LIGHT;}
+    static void apply(Activity a){
+        int selected=choice(a);
+        a.setTheme(selected==SIGNATURE?R.style.Theme_ION_Signature:selected==LIGHT?R.style.Theme_ION_Light:R.style.Theme_ION);
+    }
     static void systemBars(Activity a){
         Palette p=palette(a);
         if(android.os.Build.VERSION.SDK_INT>=30){
@@ -75,7 +89,7 @@ final class MinimalStyle {
         return p==YELLOW?new SignatureSurface(dp(c,18),dp(c,1),false,true):solid(c,p.surface,p.line,radius);
     }
     static Drawable ripple(Context c,Drawable body,int radius){
-        if(body instanceof SignatureSurface)radius=16;
+        if(body instanceof SignatureSurface && radius==6)radius=16;
         return new RippleDrawable(ColorStateList.valueOf(palette(c).ripple),body,solid(c,Color.WHITE,0,radius));
     }
     static ImageButton icon(Context c,int drawable,String description,View.OnClickListener click) {

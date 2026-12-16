@@ -8,7 +8,9 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.view.View;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import androidx.test.platform.app.InstrumentationRegistry;
 import android.view.ContextThemeWrapper;
 import android.widget.Button;
@@ -24,7 +26,7 @@ public final class SignatureThemeTest {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         SharedPreferences prefs=context.getSharedPreferences(MinimalStyle.PREF,Context.MODE_PRIVATE);
         boolean hadTheme=prefs.contains(MinimalStyle.KEY);
-        int previous=prefs.getInt(MinimalStyle.KEY,MinimalStyle.SYSTEM);
+        int previous=prefs.getInt(MinimalStyle.KEY,MinimalStyle.SIGNATURE);
         prefs.edit().putInt(MinimalStyle.KEY,MinimalStyle.SIGNATURE).apply();
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
@@ -35,10 +37,20 @@ public final class SignatureThemeTest {
                 Bitmap pixels=Bitmap.createBitmap(200,400,Bitmap.Config.ARGB_8888);
                 backdrop.setBounds(0,0,200,400);
                 backdrop.draw(new Canvas(pixels));
-                assertTrue(Color.green(pixels.getPixel(190,48)) > Color.green(pixels.getPixel(10,48))+15);
-                assertTrue(Color.red(pixels.getPixel(10,248)) > Color.red(pixels.getPixel(190,248))+10);
+                int top=pixels.getPixel(190,48), side=pixels.getPixel(10,248);
+                assertTrue(Color.blue(top)>Color.blue(pixels.getPixel(10,48))+12);
+                assertTrue(Color.blue(side)>Color.blue(pixels.getPixel(190,248))+6);
+                assertTrue(Color.blue(top)>Color.green(top) && Color.blue(side)>Color.red(side));
                 pixels.recycle();
+                tabs.getChildAt(1).performClick();
+                View importer=activity.findViewById(R.id.ion_session_import);
+                View menu=activity.findViewById(R.id.ion_session_more);
+                assertTrue(importer instanceof ImageButton && importer.hasOnClickListeners());
+                assertTrue(menu instanceof ImageButton && menu.hasOnClickListeners());
+                assertEquals("Import sessions",importer.getContentDescription().toString());
+                assertEquals("More options",menu.getContentDescription().toString());
                 tabs.getChildAt(3).performClick();
+                assertThemePicker(activity,0);
                 View alerts=activity.findViewById(R.id.ion_alerts);
                 View access=activity.findViewById(R.id.ion_access_mode);
                 assertTrue(alerts.isShown());
@@ -53,16 +65,72 @@ public final class SignatureThemeTest {
         }
     }
 
+    private static void assertThemePicker(MainActivity activity,int selected){
+        LinearLayout strip=activity.findViewById(R.id.ion_theme_picker);
+        assertTrue(strip.isShown());
+        assertEquals(LinearLayout.HORIZONTAL,strip.getOrientation());
+        assertEquals(3,strip.getChildCount());
+        String[] names={"Signature","Light","Dark"};
+        for(int i=0;i<names.length;i++){
+            TextView choice=(TextView)strip.getChildAt(i);
+            assertEquals(names[i],choice.getText().toString());
+            assertEquals(i==selected,choice.isSelected());
+            assertTrue(choice.hasOnClickListeners());
+            assertEquals(1f,((LinearLayout.LayoutParams)choice.getLayoutParams()).weight,0f);
+        }
+    }
+
+    @Test public void pickerSwitchesThemesAndMinimalSessionsKeepTextActions(){
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        SharedPreferences prefs=context.getSharedPreferences(MinimalStyle.PREF,Context.MODE_PRIVATE);
+        boolean hadTheme=prefs.contains(MinimalStyle.KEY);
+        int previous=prefs.getInt(MinimalStyle.KEY,0);
+        try{
+            prefs.edit().remove(MinimalStyle.KEY).apply();
+            assertEquals(MinimalStyle.SIGNATURE,MinimalStyle.choice(context));
+            prefs.edit().putInt(MinimalStyle.KEY,0).apply();
+            int migrated=MinimalStyle.choice(context);
+            assertTrue(migrated==MinimalStyle.LIGHT || migrated==MinimalStyle.DARK);
+            assertEquals(migrated,prefs.getInt(MinimalStyle.KEY,0));
+            prefs.edit().putInt(MinimalStyle.KEY,MinimalStyle.LIGHT).apply();
+            try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+                for(int i=1;i<=2;i++){
+                    int selected=i;
+                    scenario.onActivity(activity->{
+                        LinearLayout tabs=activity.findViewById(R.id.ion_tabs);
+                        tabs.getChildAt(1).performClick();
+                        TextView importer=activity.findViewById(R.id.ion_session_import);
+                        TextView menu=activity.findViewById(R.id.ion_session_more);
+                        assertEquals("Import",importer.getText().toString());
+                        assertEquals("More",menu.getText().toString());
+                        tabs.getChildAt(3).performClick();
+                        assertThemePicker(activity,selected);
+                        LinearLayout strip=activity.findViewById(R.id.ion_theme_picker);
+                        strip.getChildAt((selected+1)%3).performClick();
+                    });
+                    InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                }
+                scenario.onActivity(activity->{
+                    assertSame(MinimalStyle.YELLOW,MinimalStyle.palette(activity));
+                    assertThemePicker(activity,0);
+                });
+            }
+        }finally{
+            if(hadTheme)prefs.edit().putInt(MinimalStyle.KEY,previous).apply();
+            else prefs.edit().remove(MinimalStyle.KEY).apply();
+        }
+    }
+
     @Test public void signatureControlsAndDialogsUseTheSamePalette(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
                 ContextThemeWrapper themed=new ContextThemeWrapper(activity,R.style.Theme_ION_Signature);
                 MinimalStyle.Palette colors=MinimalStyle.palette(themed);
                 assertEquals(0xffffea00,colors.accent);
-                assertEquals(0xff0b0b09,colors.bg);
-                assertEquals(0xff1a1a16,colors.surface);
-                assertEquals(0xff393932,colors.line);
-                assertEquals(0xffaaa99f,colors.muted);
+                assertEquals(0xff070c14,colors.bg);
+                assertEquals(0xff1b2636,colors.surface);
+                assertEquals(0xff334153,colors.line);
+                assertEquals(0xff9daec2,colors.muted);
                 Button selected=new Button(themed);
                 MinimalStyle.button(selected,true,false);
                 assertEquals(colors.accent,selected.getCurrentTextColor());

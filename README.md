@@ -7,7 +7,7 @@ ION is a free, open-source battery monitor for Android 8.0 and newer. See how fa
 ## Record your first session
 
 1. Install the APK from the [Releases page](https://github.com/Klod9s/ION/releases) and allow notifications.
-2. Open **Monitor** and turn monitoring on. You can close the app or lock your screen.
+2. Open **Monitor** and tap the **Off** pill to start recording. You can close the app or lock your screen.
 3. When you’re done, turn monitoring off and open **Sessions**. Tap a recording to see how your battery level changed.
 
 If a setup reminder appears, tap **Unrestricted** to help ION keep recording with the screen off. **Usage Access** is optional. It lets ION show which apps were active during a session.
@@ -31,7 +31,7 @@ Open **Settings → Battery alerts** and choose the alerts you want. **Keep moni
 
 ## Save or restore your history
 
-In **Sessions → More**, choose **Export sessions** to make a backup or **Export CSV** for a spreadsheet. To restore a backup, turn monitoring off and tap **Import** in Sessions.
+In **Sessions**, tap the three dots (**More** in Light and Dark) and choose **Export sessions** to make a backup or **Export CSV** for a spreadsheet. To restore a backup, turn monitoring off and tap the download arrow (**Import** in Light and Dark) in Sessions.
 
 Swipe right to delete a session. Tap **Undo** if you change your mind.
 

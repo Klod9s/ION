@@ -22,7 +22,10 @@ public final class MonitorUiTest {
                 List<Boolean> requests=new ArrayList<>();
                 toggle.onRequest(requests::add);
                 toggle.display(false);
+                assertNotNull(toggle.getCompoundDrawablesRelative()[0]);
+                assertEquals(android.widget.Switch.class.getName(),toggle.getAccessibilityClassName());
                 toggle.performClick();
+                assertFalse(toggle.isChecked());
                 toggle.display(false); // Permission denied.
                 assertFalse(toggle.isChecked());
                 assertEquals("Off",toggle.getText().toString());
@@ -30,7 +33,10 @@ public final class MonitorUiTest {
                 assertTrue(toggle.isChecked());
                 assertEquals("On",toggle.getText().toString());
                 toggle.performClick();
+                assertTrue(toggle.isChecked());
                 toggle.display(false);
+                toggle.setEnabled(false);
+                toggle.toggle();
                 assertEquals(Arrays.asList(true,false),requests);
             });
         }

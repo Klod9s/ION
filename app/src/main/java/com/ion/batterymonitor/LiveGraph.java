@@ -40,7 +40,7 @@ public final class LiveGraph extends View {
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         super.onSizeChanged(w,h,oldW,oldH);
         if(fillPaint!=null&&h>0)fillPaint.setShader(new android.graphics.LinearGradient(
-                0,0,0,h,0x55ffea00,0x00ffea00,android.graphics.Shader.TileMode.CLAMP));
+                0,0,0,h,0x38ffdf76,0x00ffdf76,android.graphics.Shader.TileMode.CLAMP));
     }
     // Each graph instance receives the same snapshot; no extra sensor reads.
     void metric(int m) { metric=m; }

@@ -1,56 +1,73 @@
 package com.ion.batterymonitor;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.view.Gravity;
-import android.widget.Switch;
+import android.widget.CompoundButton;
 import java.util.function.Consumer;
 
-/** Native touch, drag and accessibility support. Only the service confirms a change. */
-final class MonitoringSwitch extends Switch {
-    private boolean syncing;
+/** The whole status pill is tappable. Only the service can confirm the checked state. */
+final class MonitoringSwitch extends CompoundButton {
+    private final MinimalStyle.Palette colors;
+    private final GradientDrawable dot = new GradientDrawable();
+    private Consumer<Boolean> request;
+    private boolean initialized;
 
     public MonitoringSwitch(Context context) {
-        super(context);
-        MinimalStyle.Palette colors=MinimalStyle.palette(context);
+        super(context, null, 0);
+        colors = MinimalStyle.palette(context);
+        setButtonDrawable((Drawable) null);
         setSaveEnabled(false);
+        setClickable(true);
+        setFocusable(true);
         setContentDescription(context.getString(R.string.monitoring_switch));
-        setTextColor(colors.fg);
-        setTextSize(13);
-        setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-        setShowText(false);
-        setSplitTrack(false);
-        GradientDrawable track=MinimalStyle.solid(context,Color.WHITE,0,10);
-        track.setSize(dp(36),dp(20));
-        setTrackDrawable(track);
-        GradientDrawable thumb=MinimalStyle.solid(context,Color.WHITE,0,8);
-        thumb.setSize(dp(16),dp(16));
-        setThumbDrawable(new InsetDrawable(thumb,dp(2)));
-        setSwitchMinWidth(dp(36));
-        setSwitchPadding(dp(8));
-        int[][] states={{android.R.attr.state_checked},{}};
-        setThumbTintList(new ColorStateList(states,new int[]{colors.accent,colors.muted}));
-        setTrackTintList(new ColorStateList(states,new int[]{colors==MinimalStyle.YELLOW?0xff80751c:colors.bg==Color.WHITE?0xff848484:0xff828282,colors.line}));
-        setPadding(dp(8),dp(1),dp(2),dp(1));
-        setMinimumHeight(dp(48));
-        setBackground(MinimalStyle.ripple(context,null,8));
+        setTypeface(Typeface.DEFAULT_BOLD);
+        setTextSize(10);
+        setLetterSpacing(.08f);
+        setSingleLine(true);
+        setAllCaps(true);
+        setGravity(Gravity.CENTER);
+        setMinWidth(dp(80));
+        setMinHeight(dp(48));
+        setStateListAnimator(null);
+        setBackgroundTintList(null);
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setBounds(0, 0, dp(7), dp(7));
+        setCompoundDrawablePadding(dp(8));
+        setCompoundDrawablesRelative(dot, null, null, null);
+        display(false);
     }
 
-    void onRequest(Consumer<Boolean> request) {
-        setOnCheckedChangeListener((button,enabled)->{
-            if(!syncing) request.accept(enabled);
-        });
+    void onRequest(Consumer<Boolean> request) { this.request = request; }
+
+    @Override public void toggle() {
+        if (isEnabled() && request != null) request.accept(!isChecked());
+    }
+
+    @Override public CharSequence getAccessibilityClassName() {
+        return android.widget.Switch.class.getName();
     }
 
     void display(boolean recording) {
-        syncing=true;
+        if (initialized && isChecked() == recording) return;
+        initialized = true;
         setChecked(recording);
-        setText(recording?R.string.monitor_on:R.string.monitor_off);
-        syncing=false;
+        boolean signature = colors == MinimalStyle.YELLOW;
+        setText(recording ? R.string.monitor_on : R.string.monitor_off);
+        setTextColor(recording ? colors.accent : signature ? 0xffcdd6e1 : colors.fg);
+        dot.setColor(recording ? colors.accent : colors.muted);
+        Drawable body = signature
+                ? new SignatureSurface(dp(50), dp(1), recording, false)
+                : MinimalStyle.solid(getContext(), recording ? colors.selection : colors.surface,
+                        recording ? colors.accent : colors.line, 50);
+        // A compact ONYX-style face inside a full-height touch target.
+        setBackground(new InsetDrawable(MinimalStyle.ripple(getContext(), body, 50),
+                0, dp(10), 0, dp(10)));
+        setPadding(dp(14), dp(16), dp(14), dp(16));
     }
 
-    private int dp(int value) { return MinimalStyle.dp(getContext(),value); }
+    private int dp(int value) { return MinimalStyle.dp(getContext(), value); }
 }
