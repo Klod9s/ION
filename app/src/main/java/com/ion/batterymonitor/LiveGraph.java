@@ -6,6 +6,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
 import com.ion.batterymonitor.telemetry.BatterySnapshot;
+import com.ion.batterymonitor.monitoring.CalibrationAccounting;
 
 /** Fixed ring, actual elapsed time on x axis, no interpolation across missing intervals. */
 public final class LiveGraph extends View {
@@ -44,7 +45,14 @@ public final class LiveGraph extends View {
     // Each graph instance receives the same snapshot; no extra sensor reads.
     void metric(int m) { metric=m; }
     void add(BatterySnapshot s) {
-        if(metric<=1&&!s.calibration.equals(calibration)){head=0;size=0;calibration=s.calibration;}
+        if(metric<=1){
+            // Confirming the displayed scale should not erase the first ten seconds.
+            if(calibration!=null&&!CalibrationAccounting.sameScaleAndSign(calibration,s.calibration)){
+                head=0;
+                size=0;
+            }
+            calibration=s.calibration;
+        }
         times[head]=s.elapsedMs;
         values[head]=metric==0?s.milliamps:metric==1?s.watts:metric==2?s.celsius:s.percent;
         head=(head+1)%CAPACITY; size=Math.min(CAPACITY,size+1); if(isShown())invalidate();

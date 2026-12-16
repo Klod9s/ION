@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 base=app/src/main/java/com/ion/batterymonitor/telemetry
-javac --release 11 -d "$out" "$base/CurrentCalibration.java" "$base/BatterySnapshot.java" app/src/test/java/com/ion/batterymonitor/telemetry/CoreChecks.java
+javac --release 11 -d "$out" "$base/CurrentCalibration.java" "$base/BatteryPowerUnitWindow.java" "$base/BatterySnapshot.java" app/src/test/java/com/ion/batterymonitor/telemetry/CoreChecks.java
 java -cp "$out" com.ion.batterymonitor.telemetry.CoreChecks
 monitor=app/src/main/java/com/ion/batterymonitor/monitoring
 javac --release 11 -cp "$out" -d "$out" "$monitor/SamplingPolicy.java" "$monitor/CalibrationAccounting.java" "$monitor/EnergyInterval.java" app/src/test/java/com/ion/batterymonitor/monitoring/MonitoringChecks.java

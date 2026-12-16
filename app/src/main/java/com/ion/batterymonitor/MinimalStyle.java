@@ -59,39 +59,23 @@ final class MinimalStyle {
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,radius));
         if(stroke!=0)d.setStroke(dp(c,1),stroke);return d;
     }
-    private static GradientDrawable gradient(Context c,int radius,int outline,int... stops){
-        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,stops);
-        d.setCornerRadius(dp(c,radius));
-        if(outline!=0)d.setStroke(dp(c,1),outline);
-        return d;
-    }
-    // Keep the hue identical to the label accent. Vary only the coverage.
-    private static Drawable signatureCard(Context c,int radius,boolean featured){
-        int yellow=YELLOW.accent;
-        GradientDrawable base=gradient(c,radius,0,0xff202020,0xff141414);
-        base.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
-        int rgb=yellow & 0x00ffffff;
-        GradientDrawable tint=gradient(c,radius,0,rgb | (featured?0x21000000:0x11000000),rgb | 0x03000000,rgb);
-        tint.setOrientation(GradientDrawable.Orientation.TR_BL);
-        GradientDrawable rim=solid(c,0,featured?yellow:rgb | 0x83000000,radius);
-        return new android.graphics.drawable.LayerDrawable(new Drawable[]{base,tint,rim});
-    }
     static Drawable page(Context c){
         Palette p=palette(c);
-        return p==YELLOW?gradient(c,0,0,0xff10100d,p.bg,0xff090908):solid(c,p.bg,0,0);
+        return p==YELLOW?SignatureSurface.page():solid(c,p.bg,0,0);
     }
     static Drawable card(Context c){
         Palette p=palette(c);
-        return p==YELLOW?signatureCard(c,16,false):solid(c,p.surface,p.line,6);
+        return p==YELLOW?new SignatureSurface(dp(c,16),dp(c,1),false,false):solid(c,p.surface,p.line,6);
     }
     static Drawable highlight(Context c){
-        return signatureCard(c,18,true);
+        return new SignatureSurface(dp(c,18),dp(c,1),true,false);
     }
     static Drawable floating(Context c,int radius){
         Palette p=palette(c);
-        return p==YELLOW?signatureCard(c,18,false):solid(c,p.surface,p.line,radius);
+        return p==YELLOW?new SignatureSurface(dp(c,18),dp(c,1),false,true):solid(c,p.surface,p.line,radius);
     }
     static Drawable ripple(Context c,Drawable body,int radius){
+        if(body instanceof SignatureSurface)radius=16;
         return new RippleDrawable(ColorStateList.valueOf(palette(c).ripple),body,solid(c,Color.WHITE,0,radius));
     }
     static ImageButton icon(Context c,int drawable,String description,View.OnClickListener click) {

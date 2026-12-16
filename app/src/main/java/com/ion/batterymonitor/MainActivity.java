@@ -133,7 +133,7 @@ public final class MainActivity extends Activity {
         LinearLayout nav=new LinearLayout(this);
         nav.setId(R.id.ion_tabs);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setBackgroundColor(signature?0xff141411:palette.bg);
+        nav.setBackgroundColor(signature?0xcc101218:palette.bg);
         for(int i=0;i<tabs.length;i++){
             final int index=i;
             LinearLayout item=new LinearLayout(this);
@@ -203,27 +203,33 @@ public final class MainActivity extends Activity {
         projection=text("",14,muted);
         projection.setVisibility(View.GONE);
         hero.addView(projection);
-        TextView live=signature?sectionTitle("Live readings"):text("Live",13,accent);
-        live.setTypeface(null,Typeface.BOLD);
-        live.setPadding(0,dp(16),0,dp(4));
-        content.addView(live);
-        current=reading("Current · 60 s",false);
+        LinearLayout readings=signature?panel("Live readings"):content;
+        if(signature)readings.setPadding(dp(14),dp(14),dp(14),dp(6));
+        else{
+            TextView live=text("Live",13,accent);
+            live.setTypeface(null,Typeface.BOLD);
+            live.setPadding(0,dp(16),0,dp(4));
+            readings.addView(live);
+        }
+        current=reading(readings,"Current · 60 s",false);
         currentGraph=new LiveGraph(this,muted,accent);
         currentGraph.metric(0);
-        content.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(64)));
-        currentGraph.setBackground(signature?MinimalStyle.card(this):MinimalStyle.solid(this,palette.surface,palette.fg,4));
-        average=reading("Average usage",true);
+        readings.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(64)));
+        currentGraph.setBackground(signature?MinimalStyle.solid(this,0x5504060b,0,10):MinimalStyle.solid(this,palette.surface,palette.fg,4));
+        average=reading(readings,"Average usage",true);
         averageLabel=(TextView)((LinearLayout)average.getParent()).getChildAt(0);
-        voltage=reading("Voltage",true);
-        temp=reading("Temperature",true);
-        counterValue=reading("Charge counter",true);
+        voltage=reading(readings,"Voltage",true);
+        temp=reading(readings,"Temperature",true);
+        counterValue=reading(readings,"Charge counter",!signature);
         usagePanel=new UsagePanel(this);
         usagePanel.setId(R.id.ion_monitor_cards);
         content.addView(usagePanel);
         content=body(3);
         tabHeader("SETTINGS");
-        settingsCard=signature?settingsGroup("Appearance","Signature · Yellow"):panel("Color mode");
+        settingsCard=panel("Color mode");
         String[] choices={"System default","Light","Dark","Signature · Yellow"};
+        boolean paired=signature && config.screenWidthDp/config.fontScale>=360;
+        Button firstOption=null;
         for(int i=0;i<choices.length;i++){
             final int choice=i;
             boolean checked=i==MinimalStyle.choice(this);
@@ -245,9 +251,11 @@ public final class MainActivity extends Activity {
                 getSharedPreferences(MinimalStyle.PREF,MODE_PRIVATE).edit().putInt(MinimalStyle.KEY,choice).apply();
                 recreate();
             });
-            settingsCard.addView(option);
+            if(!paired)settingsCard.addView(option);
+            else if(i%2==0)firstOption=option;
+            else pairButtons(settingsCard,firstOption,option);
         }
-        if(signature)settingsCard=settingsGroup("Current calibration","Current unit and calibration reset");
+        if(signature)settingsCard.setPadding(dp(14),dp(14),dp(14),dp(6));
         unitButton=setting("Current unit",R.drawable.ic_action_tune,v->showUnitInfo());
         updateUnitLabel();
         unitButton.setOnClickListener(v->{
@@ -255,7 +263,6 @@ public final class MainActivity extends Activity {
             new MinimalStyle.Builder(this).setTitle("Current unit").setSingleChoiceItems(new String[]{"Automatic","Microamps (µA)","Milliamps (mA)"},selected.ordinal(),(d,i)->{selected=units[i];engine.setUnit(selected);updateUnitLabel();d.dismiss();}).setNegativeButton("Cancel",null).show();
         });
         Button reset=button("Reset calibration");styleSettingRow(reset,R.drawable.ic_action_refresh,true);settingsCard.addView(reset);reset.setOnClickListener(v->new MinimalStyle.Builder(this).destructive().setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset",(d,w)->{selected=CurrentCalibration.Unit.AUTO;engine.resetCalibration();updateUnitLabel();}).setNegativeButton("Cancel",null).show());
-        if(signature)settingsCard=settingsGroup("App activity","Activity history and Usage Access");
         usageButton=setting(getString(R.string.app_activity),R.drawable.nav_monitor,v->
                 info(getString(R.string.app_activity),getString(R.string.usage_idle)));
         usageButton.setOnClickListener(v->readUsage());
@@ -306,12 +313,10 @@ public final class MainActivity extends Activity {
         }
         capacityHistory=panel("Recent charges");
         content=body(3);
-        if(signature)settingsCard=settingsGroup("Battery alerts","Charge target, low battery and temperature");
         Button alertsButton=setting(getString(R.string.alerts_title),R.drawable.ic_action_bell,v->
                 info(getString(R.string.alerts_title),getString(R.string.alerts_explain)));
         alertsButton.setId(R.id.ion_alerts);
         alertsButton.setOnClickListener(v->editAlerts());
-        if(signature)settingsCard=settingsGroup("Battery readings","Cell configuration and restored sessions");
         Button cells=setting("Battery cells",R.drawable.ic_metric_battery,v->
                 info("Battery cells","Auto looks for a series battery and compares the battery driver with the rated capacity. Single-cell keeps the original readings. Use Dual-cell for two cells in series if Auto misses them. If only one rating is available, ION keeps it unchanged. For parallel cells, keep Auto.\n\nEnter the advertised total in Health → Design capacity if needed. Capacity estimates use the equivalent mAh. Voltage, current, power and the live counter stay as reported."));
         String[] modes={"Auto","Single-cell","Dual-cell (series)"};
@@ -327,13 +332,10 @@ public final class MainActivity extends Activity {
                     monitorCapacity=Double.NaN;
                     syncHardwareHealth();
                 }).setNegativeButton(android.R.string.cancel,null).show());
-        LinearLayout readingsCard=settingsCard;
-        if(signature)settingsCard=settingsGroup("Advanced","Access mode and diagnostics");
         Button accessMode=setting("Access mode",R.drawable.nav_settings,v->
                 info("Access mode","Standard uses public Android APIs. Root enables optional read-only battery diagnostics. Changing modes does not interrupt monitoring or request root."));
         accessMode.setId(R.id.ion_access_mode);
         accessMode.setText(getString(R.string.access_mode_label,AccessMode.label(this)));
-        divider(settingsCard);
         Button open=button("Detailed diagnostics");
         styleSettingRow(open,R.drawable.nav_health,false);
         settingsCard.addView(open);
@@ -348,7 +350,6 @@ public final class MainActivity extends Activity {
                     open.setVisibility(i==1?View.VISIBLE:View.GONE);
                     hardwareAttempted=false;syncHardwareHealth();
                 }).setNegativeButton(android.R.string.cancel,null).show());
-        settingsCard=readingsCard;
         divider(settingsCard);
         android.widget.Switch restored=new android.widget.Switch(this);
         restored.setText(R.string.include_restored);
@@ -634,7 +635,7 @@ public final class MainActivity extends Activity {
         content.addView(header);
         return header;
     }
-    private TextView reading(String label,boolean underline){
+    private TextView reading(LinearLayout parent,String label,boolean underline){
         LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0,dp(8),0,dp(8));
@@ -646,8 +647,8 @@ public final class MainActivity extends Activity {
         value.setTypeface(null,Typeface.BOLD);
         value.setFontFeatureSettings("tnum");
         row.addView(value,new LinearLayout.LayoutParams(0,-2,3));
-        content.addView(row);
-        if(underline)divider(content);
+        parent.addView(row);
+        if(underline)divider(parent);
         return value;
     }
     private LinearLayout body(int i){return (LinearLayout)pages[i].getChildAt(0);}
@@ -962,8 +963,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout acknowledgments=aboutCard();
         acknowledgments.addView(signature?sectionTitle("CREDITS & ACKNOWLEDGMENTS"):aboutTitle("CREDITS & ACKNOWLEDGMENTS",13));
-        acknowledgments.addView(aboutCopy("ION uses Android platform APIs for battery readings. Its update checker is adapted from Klod9s/ONYX."));
-        aboutRow(acknowledgments,"Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. The update checker is adapted from Klod9s/ONYX under GNU GPLv3.");
+        acknowledgments.addView(aboutCopy("ION uses Android platform APIs for battery readings. Signature styling, current calibration and the update checker are adapted from Klod9s/ONYX."));
+        aboutRow(acknowledgments,"Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. Signature styling, current calibration and the update checker are adapted from Klod9s/ONYX under GNU GPLv3.");
     }
     private void aboutMetric(LinearLayout card,String title,String description){
         LinearLayout row=new LinearLayout(this);
@@ -1402,40 +1403,6 @@ public final class MainActivity extends Activity {
             row.addView(text(fmt(report.estimate(i),"%.0f mAh"),14,fg));capacityHistory.addView(row);
         }
     }
-    private LinearLayout settingsGroup(String title,String summary){
-        LinearLayout card=panel(null);
-        card.setPadding(dp(16),dp(10),dp(16),dp(10));
-        LinearLayout header=new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setMinimumHeight(dp(48));
-        header.setBackground(MinimalStyle.ripple(this,null,10));
-        LinearLayout labels=new LinearLayout(this);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        labels.addView(sectionTitle(title));
-        TextView description=text(summary,12,muted);
-        description.setPadding(0,dp(4),0,0);
-        labels.addView(description);
-        header.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-        ImageView arrow=new ImageView(this);
-        arrow.setImageResource(R.drawable.ic_usage_open);
-        arrow.setColorFilter(muted);
-        arrow.setRotation(90);
-        header.addView(arrow,new LinearLayout.LayoutParams(dp(24),dp(24)));
-        card.addView(header);
-        LinearLayout controls=new LinearLayout(this);
-        controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setVisibility(View.GONE);
-        controls.setPadding(0,dp(6),0,0);
-        card.addView(controls,new LinearLayout.LayoutParams(-1,-2));
-        header.setContentDescription(title+", "+summary+", collapsed");
-        header.setOnClickListener(v->{
-            boolean expand=controls.getVisibility()!=View.VISIBLE;
-            controls.setVisibility(expand?View.VISIBLE:View.GONE);
-            arrow.setRotation(expand?270:90);
-            header.setContentDescription(title+", "+summary+(expand?", expanded":", collapsed"));
-        });
-        return controls;
-    }
     private Button setting(String title,int icon,View.OnClickListener help){
         divider(settingsCard);
         LinearLayout row=new LinearLayout(this);
@@ -1453,7 +1420,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton(android.R.string.ok,null).show();
     }
     private void showUnitInfo(){
-        String message="ION detects the current unit automatically. Override it only if readings look wrong.";
+        String message="Automatic checks current against battery voltage. Keep Monitor open for about 10 seconds while charging or discharging. If the result is unclear, ION checks changes in the charge counter. You can also choose the unit manually.";
         BatterySnapshot s=lastSnapshot;
         if(s!=null){
             String unavailable=getString(R.string.sensor_unavailable);

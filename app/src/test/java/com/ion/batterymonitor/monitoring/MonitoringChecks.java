@@ -34,6 +34,11 @@ public final class MonitoringChecks {
         check(EnergyInterval.between(uncertain,s(2000,-1,4,"Discharging",uncertain.calibration),1000,false).durationMs==0);
         check(EnergyInterval.between(uncertain,s(2000,-1000,4,"Discharging","mA · Inferred"),1000,false).durationMs==0);
         check(EnergyInterval.between(s(1000,-1000,4,"Discharging","mA · Inferred"),s(2000,-1000,4,"Discharging","mA · Inferred"),1000,false).durationMs==1000);
+        String checking="mA · Checking (unverified)", inferred="mA · Inferred from power";
+        check(CalibrationAccounting.sameScaleAndSign(checking,inferred));
+        check(EnergyInterval.between(s(0,-400,4,"Discharging",checking),s(1000,-400,4,"Discharging",checking),1000,false).durationMs==0);
+        check(EnergyInterval.between(s(0,-400,4,"Discharging",checking),s(1000,-400,4,"Discharging",inferred),1000,false).durationMs==0);
+        check(EnergyInterval.between(s(0,-400,4,"Discharging",inferred),s(1000,-400,4,"Discharging",inferred),1000,false).durationMs==1000);
         check(CalibrationAccounting.sameScaleAndSign("µA · Android default (unverified)","µA · Inferred"));
         check(CalibrationAccounting.sameScaleAndSign("mA · Manual · inverted sign","mA · Inferred · inverted sign"));
         check(!CalibrationAccounting.sameScaleAndSign("µA · Manual","mA · Manual"));

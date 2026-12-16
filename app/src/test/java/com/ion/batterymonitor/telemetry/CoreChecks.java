@@ -62,7 +62,64 @@ public final class CoreChecks {
         check(c.learned()==CurrentCalibration.Unit.MICROAMP,"30 second background high readings");
         c.resetEvidence();
         check(c.learned()==CurrentCalibration.Unit.MICROAMP,"pause retains learned unit");
+        powerChecks();
         return passed;
+    }
+    private static void powerChecks() {
+        for(long raw:new long[]{-400,-400000,400,400000}) {
+            CurrentCalibration c=new CurrentCalibration();
+            int flow=raw<0?-1:1;
+            for(int i=0;i<=10;i++) {
+                double ma=c.observe(raw,CurrentCalibration.MISSING,flow,i*1000L,4);
+                BatterySnapshot s=new BatterySnapshot(i*1000L,raw,0,50,ma,4,30,"","","");
+                check(close(ma,flow*400) && close(s.watts,flow*1.6),"equivalent mA and µA readings");
+                if(i<10)check(c.learned()==CurrentCalibration.Unit.AUTO && c.confidence().contains("unverified"),
+                        "no early lock or trusted energy");
+            }
+            CurrentCalibration.Unit expected=Math.abs(raw)==400?CurrentCalibration.Unit.MILLIAMP:CurrentCalibration.Unit.MICROAMP;
+            check(c.powerInferred() && c.learned()==expected,"ten seconds of consistent power");
+            c.resetEvidence();
+            check(c.learned()==expected && !c.confidence().contains("unverified"),"pause retains inferred scale");
+        }
+        CurrentCalibration c=new CurrentCalibration();
+        for(int i=0;i<=10;i++)c.observe(i==5?-400000:-400,0,-1,i*1000L,4);
+        check(c.learned()==CurrentCalibration.Unit.AUTO,"one opposing vote vetoes the window");
+        for(int i=11;i<=21;i++)c.observe(-400,0,-1,i*1000L,4);
+        check(c.learned()==CurrentCalibration.Unit.MILLIAMP,"an inconclusive window retries");
+        c=new CurrentCalibration();
+        for(int i=0;i<6;i++)c.observe(-400,0,-1,i*5000L,4);
+        check(c.learned()==CurrentCalibration.Unit.MILLIAMP,"six slow samples");
+        c=new CurrentCalibration();
+        for(int i=0;i<5;i++)c.observe(-400,0,-1,i*3000L,4);
+        check(c.learned()==CurrentCalibration.Unit.AUTO,"five samples cannot lock");
+        c.observe(-400,0,-1,30000,4);
+        check(c.learned()==CurrentCalibration.Unit.AUTO,"long gap breaks fast window");
+        for(int i=31;i<=36;i++)c.observe(-400,0,-1,i*1000L,4);
+        for(int i=37;i<=42;i++)c.observe(400,0,1,i*1000L,4);
+        check(c.learned()==CurrentCalibration.Unit.AUTO,"direction change breaks fast window");
+        for(long raw:new long[]{0,-5,-15000,-20000000}){
+            c=new CurrentCalibration();
+            for(int i=0;i<=10;i++)c.observe(raw,0,-1,i*1000L,4);
+            check(c.learned()==CurrentCalibration.Unit.AUTO,"ambiguous power cannot lock");
+        }
+        c=new CurrentCalibration();
+        for(int i=0;i<=10;i++)c.observe(-400,0,0,i*1000L,4);
+        check(c.learned()==CurrentCalibration.Unit.AUTO,"unknown flow cannot vote");
+        c=new CurrentCalibration();
+        for(int i=0;i<=120;i++)c.observe(-360,5000000-i*100L,-1,i*1000L,1.8);
+        check(c.learned()==CurrentCalibration.Unit.MILLIAMP && !c.powerInferred(),"counter rescues invalid voltage");
+        c=new CurrentCalibration();
+        for(int i=0;i<=10;i++)c.observe(400,0,-1,i*1000L,4);
+        check(c.inverted() && close(c.observe(-400,0,1,11000,4),400),"reversed mA sensor sign");
+        c.restore(CurrentCalibration.Unit.MICROAMP,CurrentCalibration.Unit.MILLIAMP,false,true);
+        check(close(c.observe(-400,0,-1,0,4),-.4),"manual µA takes priority");
+        c.restore(CurrentCalibration.Unit.AUTO,c.learned(),false,c.powerInferred());
+        check(close(c.observe(-40,0,-1,0,4),-40) && c.powerInferred(),"restored scale at low current");
+        c=new CurrentCalibration("OnePlus","CPH2645",35);
+        check(close(c.observe(-40,0,-1,0,4),-40),"ONYX compatibility default");
+        check(close(c.observe(-400000,0,-1,1000,4),-400),"compatibility default yields to µA");
+        c=new CurrentCalibration("OnePlus","CPH2645",36);
+        check(close(c.observe(-40,0,-1,0,4),-.04),"compatibility default limited to known firmware");
     }
     public static void main(String[] args) { System.out.println(run()+" checks passed"); }
 }
