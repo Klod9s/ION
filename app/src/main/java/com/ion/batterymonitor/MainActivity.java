@@ -986,7 +986,7 @@ public final class MainActivity extends Activity {
         }
         if(old==null||!same(old.milliamps,s.milliamps))changedText(current,ReadingFormat.current(s.milliamps));
         if(old==null||!same(old.watts,s.watts))changedText(watts,ReadingFormat.power(s.watts));
-        if(old==null||!same(old.volts,s.volts))changedText(voltage,fmt(s.volts*1000,"%,.0f mV"));
+        if(old==null||!same(old.volts,s.volts))changedText(voltage,ReadingFormat.voltage(s.volts));
         if(old==null||!same(old.celsius,s.celsius))changedText(temp,fmt(s.celsius,"%.1f °C"));
 
     }

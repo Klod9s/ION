@@ -49,9 +49,8 @@
     <string name="monitoring_switch">Session monitoring</string>
     <string name="monitor_on">On</string>
     <string name="monitor_off">Off</string>
-    <string name="monitoring_notification">Battery session monitoring</string>
+    <string name="monitoring_notification">Monitoring : On</string>
     <string name="monitoring_stop">Turn off</string>
-    <string name="monitoring_status">%1$s · %2$s · %3$s</string>
     <string name="session_shown_count">Saved  %1$d</string>
     <string name="app_activity">App usage</string>
     <string name="time_to_full">~%1$s until full</string>

@@ -4,6 +4,18 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class DrainDisplayTest {
+    @Test public void screenEstimatesDistinguishMissingSmallAndZeroReadings(){
+        java.util.Locale locale=java.util.Locale.getDefault();
+        assertEquals(String.format(locale,"~%.1f%%",16.0),DrainDisplay.estimatedUse(1200,7500));
+        assertEquals(String.format(locale,"~%.2f%%/h",0.4),DrainDisplay.estimatedRate(0.4));
+        assertEquals(String.format(locale,"~%.1f%%",0.0),DrainDisplay.estimatedUse(0,7500));
+        assertEquals(String.format(locale,"<%.1f%%",0.1),DrainDisplay.estimatedUse(0.5,7500));
+        assertEquals(String.format(locale,"<%.2f%%/h",0.01),DrainDisplay.estimatedRate(0.001));
+        assertEquals("—",DrainDisplay.estimatedUse(Double.NaN,7500));
+        assertEquals("—",DrainDisplay.estimatedUse(100,Double.NaN));
+        assertEquals("—",DrainDisplay.estimatedUse(100,0));
+        assertEquals("—",DrainDisplay.estimatedRate(Double.NaN));
+    }
     @Test public void sharesUseOnlyExplicitDenominator(){
         assertEquals(25,DrainDisplay.share(50,200),0);
         assertEquals(0,DrainDisplay.share(0,200),0);

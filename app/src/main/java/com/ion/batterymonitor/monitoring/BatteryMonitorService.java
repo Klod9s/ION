@@ -47,7 +47,7 @@ public final class BatteryMonitorService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         try {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery monitoring",NotificationManager.IMPORTANCE_LOW));
-            startForeground(100,notification(this,getString(R.string.monitoring_notification)));
+            startForeground(100,notification(this));
             if(!canNotify(this)){stopSelf();return START_NOT_STICKY;}
         }catch(RuntimeException failure){
             android.util.Log.w("IonMonitor","Foreground start failed",failure);stopSelf();return START_NOT_STICKY;
@@ -70,11 +70,11 @@ public final class BatteryMonitorService extends Service {
         NotificationChannel channel=nm.getNotificationChannel(CHANNEL);
         return channel==null||channel.getImportance()!=NotificationManager.IMPORTANCE_NONE;
     }
-    static Notification notification(Context c,String message){
+    static Notification notification(Context c){
         PendingIntent open=PendingIntent.getActivity(c,1,new Intent(c,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent stop=PendingIntent.getService(c,2,new Intent(c,BatteryMonitorService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_ion)
-                .setContentTitle("ION").setContentText(message).setContentIntent(open)
+                .setContentTitle("ION").setContentText(c.getString(R.string.monitoring_notification)).setContentIntent(open)
                 .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
                 .addAction(new Notification.Action.Builder(null,c.getString(R.string.monitoring_stop),stop).build()).build();
     }

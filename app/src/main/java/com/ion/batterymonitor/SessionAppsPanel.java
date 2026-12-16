@@ -105,13 +105,11 @@ final class SessionAppsPanel extends LinearLayout {
         }else{
             if(!UsageHistory.allowed(host)){addView(button("Allow Usage Access",this::permission));return;}
             if(local==null||!local.available){addView(text(local==null?"App usage unavailable":local.title,false));return;}
-            addView(text(local.title+" · % of retained measured screen-on drain",false));
+            if(session==null || session.endWall-session.start>86400000L)addView(text(local.title,false));
             total=local.eligibleMah();
-            renderCoverage(local,total);
             backgroundAvailable=local.serviceEvents;
             for(AppUsage.Row r:local.rows){
                 rows.add(new Entry(r.packageName,r,r.observedMah()));
-
             }
         }
         rows.sort((a,b)->{
@@ -123,19 +121,33 @@ final class SessionAppsPanel extends LinearLayout {
         if(rows.isEmpty()){addView(text("No app usage available",false));return;}
         LinearLayout list=new LinearLayout(host);list.setOrientation(VERTICAL);addView(list);append(list,rows,0,total,backgroundAvailable);
     }
-    private void renderCoverage(AppUsage usage,double total){
-        if(usage.eligibleDuration()<=0){
-            addView(text("No retained eligible drain measurements",false));return;
-        }
-        double coverage=usage.attributionCoverage();
-        addView(text("Attribution coverage: "+(Double.isFinite(coverage)?String.format(Locale.getDefault(),"%.1f%%",coverage):"—")
-                +" · "+ReadingFormat.time(usage.matchedDuration())+" / "+ReadingFormat.time(usage.eligibleDuration()),false));
-        double unassigned=usage.unassignedMah();
-        addView(text("Measured screen-on drain: "+ReadingFormat.counterChange(total)
-                +" · Unassigned: "+ReadingFormat.counterChange(unassigned)
-                +" ("+DrainDisplay.format(unassigned,total,true)+")",false));
-        addView(text("Retained eligible intervals only; missing samples and expired history are excluded. Includes system and background drain.",false));
+    String reportInfo(){
+        String activity="Foreground is time an app was visible. Background counts reported foreground services while the app was in the background or the screen was off. Android may miss activity. A dash means unavailable.";
+        if(system)return "Android estimates battery use over its own reporting period. Percentages use the system total and may overlap.\n\n"+activity;
+        String help="Tap an app for details. Battery use includes everything the phone ran while that app alone was in front, including the screen and other services.\n\n"
+                +"Each percentage is a share of measured screen-on drain, including any drain ION could not assign to one app. Activity time includes charging.\n\n"+activity;
+        if(local==null||!local.available||!UsageHistory.allowed(host))return help;
+        if(local.eligibleDuration()==0)return "No screen-on discharge measurements for this period.\n\n"+help;
+        double total=local.eligibleMah(),unassigned=local.unassignedMah();
+        return local.title+"\nMeasured screen-on drain  "+ReadingFormat.counterChange(total)
+                +"\nUnassigned  "+ReadingFormat.counterChange(unassigned)+" ("+DrainDisplay.format(unassigned,total,true)+")"
+                +"\nMatched time  "+ReadingFormat.time(local.matchedDuration())+" of "+ReadingFormat.time(local.eligibleDuration())
+                +" ("+DrainDisplay.percent(local.attributionCoverage())+")"
+                +"\n\nMatched time counts only readings taken while one app was in front for the entire interval. Missing or expired readings are excluded.\n\n"+help;
     }
+
+    private String appInfo(Entry entry,String foreground,String background){
+        String summary="Foreground  "+foreground+"\nBackground  "+background;
+        if(system)return summary+"\nEstimated drain  "+ReadingFormat.counterChange(entry.mah);
+        AppUsage.Row row=entry.activity;
+        summary+="\nPhone battery used  "+ReadingFormat.counterChange(entry.mah);
+        if(row==null||row.foreground()<=0)return summary;
+        return summary+"\nMatched time  "+ReadingFormat.time(row.coverage())+" ("+DrainDisplay.percent(row.coveragePercent())+")"
+                +"\nAverage current  "+ReadingFormat.current(row.averageMa())
+                +"\n\nMatched time is how long this app was alone in front during complete battery readings. Drain includes the whole phone."
+                +"\n\nION shows average current after a measurable drop and at least one minute of matched time covering half or more of foreground time.";
+    }
+
     private void permission(){
         try{host.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));}
         catch(RuntimeException missing){addView(text("Usage Access unavailable",false));}
@@ -153,27 +165,17 @@ final class SessionAppsPanel extends LinearLayout {
             String foreground=r.activity==null?"—":ReadingFormat.time(r.activity.foreground());
             String background=r.activity==null||!backgroundAvailable?"—":ReadingFormat.time(r.activity.background());
             times.addView(text("Foreground: "+foreground,false));times.addView(text("Background: "+background,false));
-            String matched="";
-            if(!system&&r.activity!=null&&r.activity.foreground()>0){
-                matched=String.format(Locale.getDefault(),"Matched %.1f%%",r.activity.coveragePercent());
-                times.addView(text(matched,false));
-            }
             line.addView(times,new LayoutParams(0,-2,1));
             LinearLayout drain=new LinearLayout(host);drain.setOrientation(VERTICAL);drain.setGravity(Gravity.END);
             drain.setPadding(dp(8),0,0,0);
             TextView share=text(DrainDisplay.format(r.mah,total,true),true);share.setGravity(Gravity.END);
             TextView charge=text(DrainDisplay.format(r.mah,total,false),false);charge.setGravity(Gravity.END);
             drain.addView(share);drain.addView(charge);
-            String rate=ReadingFormat.current(r.activity==null?Double.NaN:r.activity.averageMa());
-            if(!system&&r.activity!=null&&r.activity.foreground()>0)drain.addView(text(rate,false));
             line.addView(drain);
-            String detail=matched;
-            line.setOnClickListener(v->new MinimalStyle.Builder(host).setTitle(r.name)
-                    .setMessage("Foreground: "+foreground+"\nBackground: "+background+"\n"+(system?"Estimated drain: ":"Matched phone drain: ")+ReadingFormat.counterChange(r.mah)
-                            +(system?"": "\nMatched duration: "+(r.activity==null?"—":ReadingFormat.time(r.activity.coverage()))
-                            +"\n"+detail+"\nAverage phone drain: "+rate
-                            +"\n\nAverage current uses matched time only. It needs at least one minute, half the foreground time and a measurable drop. Other apps, the screen and radios also use power."))
-                    .setPositiveButton(android.R.string.ok,null).show());list.addView(line,lp);
+            line.setOnClickListener(v->new MinimalStyle.Builder(host).setTitle(name.getText())
+                    .setMessage(appInfo(r,foreground,background))
+                    .setPositiveButton(android.R.string.ok,null).show());
+            list.addView(line,lp);
         }
         if(end<rows.size())list.addView(button("Show more",()->{list.removeViewAt(list.getChildCount()-1);append(list,rows,end,total,backgroundAvailable);}));
     }

@@ -7,7 +7,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 import com.ion.batterymonitor.telemetry.BatteryReader;
-import com.ion.batterymonitor.ReadingFormat;
 import com.ion.batterymonitor.telemetry.BatterySnapshot;
 import com.ion.batterymonitor.telemetry.CurrentCalibration;
 import java.util.List;
@@ -51,10 +50,6 @@ public final class MonitoringEngine {
     public DashboardUsage dashboard(){return currentRun.snapshot;}
 
     public long projectedMinutes() { return recordingVisible ? projectedMinutes : -1; }
-    private long lastNotice=-1;
-    // Main-thread only: cache successful notification posts, never failed attempts.
-    private String lastNoticeText;
-    private long lastNoticeGeneration=-1;
     private volatile long recordingGeneration;
     private long activeGeneration;
     private final java.util.concurrent.atomic.AtomicReference<Delivery> latestDelivery=new java.util.concurrent.atomic.AtomicReference<>();
@@ -123,7 +118,7 @@ public final class MonitoringEngine {
             activeGeneration=generation;
             if (recording == enabled) {refreshTile();return;}
             try {
-                if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); lastNotice=-1; screenBoundary=-1; }
+                if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); screenBoundary=-1; }
                 else if (store != null) {
                     // Capture background samples even if the Monitor tab was detached.
                     DashboardUsage last=store.dashboard();
@@ -362,21 +357,6 @@ public final class MonitoringEngine {
         Log.w("IonMonitor","Archive operation failed",e);
         archiveDone(callback,"Archive operation failed. Check file format, size, access and monitoring state.");
     }
-    private void updateNotification(BatterySnapshot s) {
-        if(lastNotice>=0&&s.elapsedMs-lastNotice<30000)return;
-        lastNotice=s.elapsedMs;
-        String level=Double.isFinite(s.percent)?String.format(java.util.Locale.getDefault(),"%.0f%%",s.percent):"—";
-        String powerText=ReadingFormat.power(s.watts);
-        String message=context.getString(com.ion.batterymonitor.R.string.monitoring_status,level,s.status,powerText);
-        long generation=activeGeneration;
-        main.post(()->{
-            if(!recordingVisible||generation!=recordingGeneration)return;
-            if(lastNoticeGeneration==generation&&message.equals(lastNoticeText))return;
-            android.app.NotificationManager nm=context.getSystemService(android.app.NotificationManager.class);
-            if(nm!=null)try{nm.notify(100,BatteryMonitorService.notification(context,message));lastNoticeGeneration=generation;lastNoticeText=message;}
-            catch(RuntimeException e){Log.w("IonMonitor","Notification update failed",e);}
-        });
-    }
     private long delay(boolean interactive) {
         return SamplingPolicy.delay(listener != null, recording, interactive, latest != null && "Charging".equals(latest.status));
     }
@@ -403,7 +383,7 @@ public final class MonitoringEngine {
                     projectedMinutes = store.projectedMinutes();
                     if(listener!=null)workerRun.snapshot=store.dashboard();
                     screenBoundary = -1;
-                    try { alerts.observe(s); updateNotification(s); } catch (RuntimeException e) { Log.w("IonMonitor","Notification unavailable",e); }
+                    try { alerts.observe(s); } catch (RuntimeException e) { Log.w("IonMonitor","Battery alert unavailable",e); }
                     if (!interactive) store.checkpoint();
                 } catch (RuntimeException storageError) {
                     Log.e("IonMonitor","Recording stopped after storage error",storageError);

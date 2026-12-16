@@ -14,6 +14,13 @@ public class ReadingFormatTest {
         assertEquals("—", ReadingFormat.power(Double.NaN));
     }
 
+    @Test public void voltageUsesVoltsAndPreservesMillivoltPrecision() {
+        for (double v : new double[] { 4.121, 4.0, 3.905 }) {
+            assertEquals(String.format(Locale.getDefault(), "%.3f V", v), ReadingFormat.voltage(v));
+        }
+        assertEquals("—", ReadingFormat.voltage(Double.NaN));
+    }
+
     @Test public void sessionChangesFollowTheSameConvention() {
         for (double v : new double[] { 7.5, -7.5, 0 }) {
             assertEquals(String.format(Locale.getDefault(), "%.1f mAh", v), ReadingFormat.counterChange(v));

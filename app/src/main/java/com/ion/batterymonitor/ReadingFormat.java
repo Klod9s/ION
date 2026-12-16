@@ -7,6 +7,7 @@ public final class ReadingFormat {
     private ReadingFormat() {}
 
     public static String power(double watts) { return number(watts, "%.2f W"); }
+    static String voltage(double volts) { return number(volts, "%.3f V"); }
     static String current(double ma) { return number(ma, "%.1f mA"); }
     public static String counterChange(double mah) { return number(mah, "%.1f mAh"); }
     public static String levelRate(double rate) { return number(rate, "%.2f%%/h"); }

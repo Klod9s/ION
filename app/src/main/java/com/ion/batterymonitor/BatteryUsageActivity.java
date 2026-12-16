@@ -114,8 +114,8 @@ public final class BatteryUsageActivity extends Activity {
     private void showUnifiedApps(int ticket,SessionSummary session){
         if(!valid(ticket))return;
         body.removeAllViews();refresh.setEnabled(true);
-        LinearLayout list=card("Apps","Foreground and observed background service time come from Usage Access. Session/usage drain is whole-device drain during exclusive foreground use. Percentages include unassigned retained eligible screen-on drain. Coverage is matched time divided by eligible measured time; missing or expired readings are excluded. System estimates use Android's own window and may overlap; activity durations include charging. A dash means unavailable.");
-        list.addView(new SessionAppsPanel(this,session,getIntent().getBooleanExtra(DAY,false),()->valid(ticket)));
+        SessionAppsPanel panel=new SessionAppsPanel(this,session,getIntent().getBooleanExtra(DAY,false),()->valid(ticket));
+        card("Apps",panel::reportInfo).addView(panel);
     }
 
     private void overview(BatteryUsage report) {
@@ -124,11 +124,12 @@ public final class BatteryUsageActivity extends Activity {
         String label=session!=null && "Recording".equals(session.state) ? "Current" : "Latest";
         segments(new String[]{label,"24 hours","7 days"},range,index->{ range=index; overview(report); });
         DrainSummary data=range==0 ? report.recent : range==1 ? report.day : report.week;
+        String capacity=Double.isFinite(report.capacity)
+                ? report.capacitySource+" · "+format(report.capacity,"%.0f mAh","—")
+                : "Set design capacity in Health or record longer charges or discharges for screen estimates.";
         String period=range==0 && session!=null ? session.label()
-                : "Only recorded discharge sessions fully inside this period count, including an active session.";
-        if(range!=0)period=data.count()+" recorded sessions. "+period;
-        LinearLayout box=card("Time on battery",period+"\n\nThe bar shows screen-on and screen-off time. Gaps mean screen state was unknown. Deep sleep can overlap screen-off time."
-                +"\n\nBattery used adds the percentage points lost across these sessions. The total can exceed 100% after recharging.");
+                : data.count()+" recorded sessions. Only discharges that started in this period count, including an active session.";
+        LinearLayout box=card("Time on battery",()->usageInfo(data,period,capacity));
         if(data.count()>0) {
             LinearLayout totals=line();
             totals.addView(text(time(data.duration()),28,true),weight(1));
@@ -136,10 +137,14 @@ public final class BatteryUsageActivity extends Activity {
             box.addView(totals);
             long on=data.screen(true), off=data.screen(false);
             split(box,on,off,data.duration());
-            values(box,"Screen on","Screen off",time(on),time(off));
-            if(data.duration()>on+off) metric(box,"Unknown",time(data.duration()-on-off));
+            table(box,"","Screen on","Screen off",false);
+            table(box,"Duration",time(on),time(off),true);
+            table(box,"Battery used",DrainDisplay.estimatedUse(data.charge(true),report.capacity),
+                    DrainDisplay.estimatedUse(data.charge(false),report.capacity),true);
+            table(box,"Per hour",DrainDisplay.estimatedRate(report.screenRate(data,true)),
+                    DrainDisplay.estimatedRate(report.screenRate(data,false)),true);
+            if(data.duration()>on+off)metric(box,"Unknown time",time(data.duration()-on-off));
             metric(box,"Deep sleep",time(data.sleep())+format(data.sleepPercent(),"  ·  %.0f%%",""));
-            metric(box,"Average drain",format(data.levelRate(),"%.2f%%/h","—"));
         } else {
             box.addView(text(range==0?"Turn on monitoring while unplugged.":"No discharge sessions in this period.",14,false));
         }
@@ -155,10 +160,7 @@ public final class BatteryUsageActivity extends Activity {
         actionLayout.topMargin=dp(10);
         body.addView(actions,actionLayout);
 
-        String capacity=Double.isFinite(report.capacity)
-                ? report.capacitySource+" · "+format(report.capacity,"%.0f mAh","—")
-                : "Set design capacity in Health or record longer charges or discharges for screen estimates.";
-        LinearLayout forecast=card("Estimated runtime",
+        LinearLayout forecast=card("Estimated runtime",()->
                 "Each row is a separate forecast using the past seven days, regardless of the selected period. A dash means more data is needed.\n\n"
                 +"Mixed use needs 30 minutes and a three-point drop. Screen estimates need 15 minutes on or an hour off, with readings covering half the time and at least 0.5% of capacity.\n\n"
                 +capacity+"\n\nIf both charge estimates and design capacity are missing, ION can use discharges of at least 30 minutes and 10 points each, with 20 points total.");
@@ -173,19 +175,6 @@ public final class BatteryUsageActivity extends Activity {
         }
         if(!ready) forecast.addView(text("Learning from your discharge sessions…",14,false));
 
-        if(data.covered(true)>0 || data.covered(false)>0) {
-            LinearLayout drain=card("Drain by screen state",
-                    "Only time with usable charge-counter readings is included. Estimated percentages use the available battery capacity.\n\n"+capacity);
-            table(drain,"","Screen on","Screen off",false);
-            table(drain,"Charge",charge(data,true),charge(data,false),true);
-            table(drain,"Avg. current",current(data,true),current(data,false),true);
-            if(Double.isFinite(report.capacity)){
-                table(drain,"Est. used",used(data,true,report.capacity),used(data,false,report.capacity),true);
-                table(drain,"Drain rate",ReadingFormat.levelRate(report.screenRate(data,true)),
-                        ReadingFormat.levelRate(report.screenRate(data,false)),true);
-            }
-            table(drain,"Measured duration",time(data.covered(true)),time(data.covered(false)),true);
-        }
         int ticket=++generation;
         Button trends=button("Battery trends · 28 days",false,v->{
             v.setEnabled(false);
@@ -226,9 +215,25 @@ public final class BatteryUsageActivity extends Activity {
     private static String format(double v,String pattern,String missing){
         return Double.isFinite(v)?String.format(Locale.getDefault(),pattern,v):missing;
     }
-    private String charge(DrainSummary d,boolean on) { return format(d.charge(on),"%.1f mAh","—"); }
-    private String current(DrainSummary d,boolean on) { return format(d.screenRate(on),"%.1f mA","—"); }
-    private String used(DrainSummary d,boolean on,double capacity) { return format(d.charge(on)*100/capacity,"%.1f%%","—"); }
+    private static String usageInfo(DrainSummary data,String period,String capacity){
+        String guide="The bar shows screen-on and screen-off time. Gaps mean the screen state was unknown. Deep sleep can overlap screen-off time.";
+        if(data.count()==0)return guide+"\n\n"+capacity;
+        return period+"\nAverage drain  "+ReadingFormat.levelRate(data.levelRate())
+                +"\n\n"+guide
+                +"\n\nThe total uses battery level changes and can exceed 100% across charges. The columns estimate battery use (~) from measured charge and battery capacity. The hourly rate uses measured time only. Missing readings and rounding can make the columns differ from the total. A dash means unavailable."
+                +"\n\n"+screenInfo("Screen on",data,true)
+                +"\n\n"+screenInfo("Screen off",data,false)
+                +"\n\n"+capacity;
+    }
+
+    private static String screenInfo(String label,DrainSummary data,boolean on){
+        long covered=data.covered(on),duration=data.screen(on);
+        return label+"\nMeasured  "+time(covered)+" of "+time(duration)
+                +(duration>0?" ("+DrainDisplay.percent(100.0*covered/duration)+")":"")
+                +"\nCharge used  "+ReadingFormat.counterChange(data.charge(on))
+                +"\nAverage current  "+ReadingFormat.current(data.screenRate(on));
+    }
+
     private void segments(String[] labels,int selected,java.util.function.IntConsumer onSelect) {
         body.addView(new ChoiceStrip(this,labels,selected,onSelect));
     }
@@ -246,16 +251,6 @@ public final class BatteryUsageActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(4));
         lp.topMargin=dp(5); lp.bottomMargin=dp(6);
         box.addView(track,lp);
-    }
-    private void values(LinearLayout box,String left,String right,String a,String b){
-        LinearLayout row=line();
-        for(int i=0;i<2;i++){
-            LinearLayout col=column();
-            col.addView(text(i==0?left:right,12,false));
-            col.addView(text(i==0?a:b,20,true));
-            row.addView(col,weight(1));
-        }
-        box.addView(row);
     }
     private void metric(LinearLayout box,String label,String value){
         LinearLayout row=line();
@@ -277,14 +272,13 @@ public final class BatteryUsageActivity extends Activity {
     private int dp(int n){return MinimalStyle.dp(this,n);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
     private LinearLayout line(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER_VERTICAL);v.setBaselineAligned(false);return v;}
-    private LinearLayout card(String title){return card(title,null);}
-    private LinearLayout card(String title,String help){
+    private LinearLayout card(String title,java.util.function.Supplier<String> help){
         LinearLayout box=column();
         box.setPadding(dp(14),dp(4),dp(14),dp(12));
         box.setBackground(MinimalStyle.card(this));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.topMargin=dp(10); body.addView(box,lp);
-        box.addView(MinimalStyle.heading(this,title,help));
+        box.addView(MinimalStyle.headingWithInfo(this,title,help));
         return box;
     }
     private TextView text(String s,int size,boolean strong){

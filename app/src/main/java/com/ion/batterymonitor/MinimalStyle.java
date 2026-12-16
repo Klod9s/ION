@@ -76,6 +76,10 @@ final class MinimalStyle {
         return b;
     }
     static LinearLayout heading(Context c,String title,String help) {
+        return headingWithInfo(c,title,help==null?null:()->help);
+    }
+    // Resolve report details on tap, after asynchronous app data has arrived.
+    static LinearLayout headingWithInfo(Context c,String title,java.util.function.Supplier<String> help) {
         LinearLayout row=new LinearLayout(c);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView label=new TextView(c);
@@ -86,7 +90,7 @@ final class MinimalStyle {
         row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         if(help!=null) {
             row.addView(icon(c,R.drawable.ic_setting_info,title+" information",v->
-                    new Builder(c).setTitle(title).setMessage(help).setPositiveButton(android.R.string.ok,null).show()));
+                    new Builder(c).setTitle(title).setMessage(help.get()).setPositiveButton(android.R.string.ok,null).show()));
         } else label.setPadding(0,dp(c,4),0,dp(c,6));
         return row;
     }

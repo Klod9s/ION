@@ -10,6 +10,7 @@ import android.widget.*;
 import android.graphics.Typeface;
 import com.ion.batterymonitor.monitoring.*;
 import java.util.Locale;
+import java.util.function.Supplier;
 import static com.ion.batterymonitor.ReadingFormat.time;
 
 /** Read-only analysis screen. Uses the existing worker and stored summaries, not live polling. */
@@ -58,10 +59,10 @@ public final class SessionAnalysisActivity extends Activity {
         if(bold)t.setTypeface(null,Typeface.BOLD);return t;
     }
     private LinearLayout card(String label){return card(label,null);}
-    private LinearLayout card(String label,String help){
+    private LinearLayout card(String label,Supplier<String> help){
         LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);c.setPadding(dp(14),dp(12),dp(14),dp(12));
         c.setBackground(MinimalStyle.card(this));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);body.addView(c,p);
-        c.addView(MinimalStyle.heading(this,label,help));return c;
+        c.addView(MinimalStyle.headingWithInfo(this,label,help));return c;
     }
     private void row(LinearLayout c,String label,String value){
         LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(0,dp(8),0,dp(6));
@@ -73,7 +74,7 @@ public final class SessionAnalysisActivity extends Activity {
     private static double avg(SessionEntry e){return ratio(e.summary.wh*3600000,e.summary.covered);}
     private static String coverage(SessionEntry e){return fmt(ratio(e.summary.covered*100.0,e.summary.duration),"%.0f%%");}
     private static String rate(double mah,double ms){return fmt(ratio(mah*3600000,ms),"%.1f mA");}
-    private LinearLayout section(String title,String help){
+    private LinearLayout section(String title,Supplier<String> help){
         LinearLayout shell=card(title,help);
         LinearLayout header=(LinearLayout)shell.getChildAt(0);
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);shell.addView(content);
@@ -111,7 +112,7 @@ public final class SessionAnalysisActivity extends Activity {
         if(eta>0)row(hero,charging?"Until full":"Time left","~"+time(eta*60000L));
         if(Double.isFinite(e.capacity))row(hero,"Est. capacity",fmt(e.capacity,"%.0f mAh"));
 
-        LinearLayout screen=section("Activity","Deep sleep percentage is the share of known elapsed time (awake plus asleep). Unknown screen time is not assigned.");
+        LinearLayout screen=section("Activity",()->"Deep sleep percentage is the share of known elapsed time (awake plus asleep). Unknown screen time is not assigned.");
         row(screen,"Screen on",time(e.onMs));
         row(screen,"Screen off",time(e.offMs));
         row(screen,"Awake",time(e.awakeMs));
@@ -120,11 +121,11 @@ public final class SessionAnalysisActivity extends Activity {
         double unassigned=session.duration-e.onMs-e.offMs;
         if(unassigned>0)row(screen,"Unknown",time(unassigned));
 
-        LinearLayout apps=section("App usage","Foreground and observed background service time come from Usage Access, not all background jobs. Session drain is whole-phone drain during exclusive foreground use. Percentages use all retained eligible screen-on discharge windows, including unassigned drain. Coverage is matched time divided by eligible measured time, not session duration. Missing or expired measurements are excluded. Only the last 24 hours of the selected session are shown. Activity times include charging. A dash means unavailable.");
         int ticket=generation;
-        apps.addView(new SessionAppsPanel(this,session,()->ticket==generation&&!isFinishing()&&!isDestroyed()));
+        SessionAppsPanel apps=new SessionAppsPanel(this,session,()->ticket==generation&&!isFinishing()&&!isDestroyed());
+        section(getString(R.string.app_activity),apps::reportInfo).addView(apps);
 
-        LinearLayout energy=section("Battery readings","Average power and current use valid samples only. Charge used/gained is the net gauge change; sampled charge and energy integrate valid endpoint readings, including prompt awake screen-off transitions when qualified. Mixed screen-state charge is not assigned to either measured screen bucket. Incomplete coverage is not extrapolated.");
+        LinearLayout energy=section("Battery readings",()->"Average power and current use valid samples only. Charge used/gained is the net gauge change; sampled charge and energy integrate valid endpoint readings, including prompt awake screen-off transitions when qualified. Mixed screen-state charge is not assigned to either measured screen bucket. Incomplete coverage is not extrapolated.");
         if(e.directional()){
             row(energy,"Average power",ReadingFormat.power(avg(e)));
             row(energy,"Average current",rate(session.mah,session.covered));
@@ -191,7 +192,7 @@ public final class SessionAnalysisActivity extends Activity {
         return ReadingFormat.levelRate(ratio((entry.endLevel-entry.startLevel)*3600000,entry.summary.levelMs));
     }
     private void compare(SessionEntry a,SessionEntry b){
-        LinearLayout metrics=card("Sessions A and B",getString(R.string.session_compare_notice));
+        LinearLayout metrics=card("Sessions A and B",()->getString(R.string.session_compare_notice));
         if(!a.summary.mode.equals(b.summary.mode))
             metrics.addView(text("Different battery states limit comparison.",13,palette.danger,false));
         java.text.DateFormat date=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT);
