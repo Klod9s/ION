@@ -59,6 +59,20 @@ public final class SessionReliabilityTest {
             try(Cursor count=store.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM drain_windows",null)){
                 assertTrue(count.moveToFirst());assertEquals(1,count.getInt(0));
             }
+            // Simulate a duplicate left by an older build. A repeat restore repairs it.
+            store.getWritableDatabase().execSQL("INSERT INTO drain_windows(uid,start_wall,duration,uah) "
+                    +"SELECT uid,start_wall,duration,uah FROM drain_windows");
+            assertEquals(0,store.restoreFrom(new java.io.ByteArrayInputStream(archive)));
+            assertArrayEquals(new long[]{10000,1000},store.readWindows(saved,false).new Cursor(saved.uid)
+                    .eligible(wall,wall+10000));
+            // Same time range with a different charge must still fail atomically.
+            json.getJSONArray("drain_windows").getJSONArray(0).put(3,999);
+            try{
+                store.restoreFrom(new java.io.ByteArrayInputStream(json.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                fail("Conflicting drain window accepted");
+            }catch(org.json.JSONException expected){}
+            assertArrayEquals(new long[]{10000,1000},store.readWindows(saved,false).new Cursor(saved.uid)
+                    .eligible(wall,wall+10000));
             json.getJSONArray("drain_windows").getJSONArray(0).put(3,Long.MAX_VALUE);
             assertTrue(store.deleteSession(saved.uid));
             try{

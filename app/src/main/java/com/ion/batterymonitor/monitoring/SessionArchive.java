@@ -194,13 +194,23 @@ final class SessionArchive {
                 // An older or foreign archive cannot supplement a locally attributed record.
                 if(!java.util.Objects.equals(c.getString(4),session.getAsString("usage_origin")))continue;
             }
-            try(Cursor c=db.rawQuery("SELECT start_wall,duration,uah FROM drain_windows WHERE uid=? AND start_wall>? AND start_wall<? AND start_wall+duration>?",
-                    new String[]{uid,Long.toString(start-66000),Long.toString(start+duration),Long.toString(start)})){
-                if(c.moveToFirst()){
-                    if(c.getLong(0)!=start||c.getLong(1)!=duration||c.getLong(2)!=uah||c.moveToNext())throw bad();
-                    continue;
+            // rawQuery binds strings. The computed endpoint has no SQLite column
+            // affinity, so explicitly compare it to a numeric timestamp.
+            long keepId=0;
+            int matches=0;
+            try(Cursor c=db.rawQuery("SELECT _id,start_wall,duration,uah FROM drain_windows "
+                    +"WHERE uid=? AND start_wall>? AND start_wall<? AND start_wall+duration>CAST(? AS INTEGER)",
+                    new String[]{uid,Long.toString(start-DrainWindows.MAX_DURATION_MS),Long.toString(start+duration),Long.toString(start)})){
+                while(c.moveToNext()){
+                    if(c.getLong(1)!=start||c.getLong(2)!=duration||c.getLong(3)!=uah)throw bad();
+                    if(matches++==0)keepId=c.getLong(0);
                 }
             }
+            // Earlier builds could reinsert the same row on every restore.
+            // Repair only exact copies after checking all overlaps for conflicts.
+            if(matches>1)db.execSQL("DELETE FROM drain_windows WHERE uid=? AND start_wall=? "
+                    +"AND duration=? AND uah=? AND _id<>?",new Object[]{uid,start,duration,uah,keepId});
+            if(matches>0)continue;
             values.put("uid",uid);values.put("start_wall",start);values.put("duration",duration);values.put("uah",uah);
             db.insertOrThrow("drain_windows",null,values);
         }
