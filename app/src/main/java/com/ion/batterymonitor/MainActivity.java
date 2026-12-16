@@ -313,10 +313,7 @@ public final class MainActivity extends Activity {
                     .setNegativeButton(android.R.string.cancel,null).show();
         });
         settingsCard.addView(restored);
-        Button about=button("About ION");
-        styleSettingRow(about,R.drawable.ic_setting_info,false);
-        settingsCard.addView(about);
-        about.setOnClickListener(v->info("About ION","Standard monitoring works without root. Root mode adds optional read-only battery insights."));
+        addAbout();
         content=body(1);
         LinearLayout toolbar=tabHeader("SESSIONS");
         sessionCount=text("—",10,muted);sessionCount.setTypeface(null,Typeface.BOLD);
@@ -461,7 +458,7 @@ public final class MainActivity extends Activity {
         if(refresh&&active){
             if(index==1)refreshHistory();
             else if(index==2){refreshHealth();maybeReadHardwareHealth();}
-            else if(index==3)refreshUsageAccess();
+            else if(index==3){refreshUsageAccess();updates.onShown();}
         }
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putString("pin_uid",pinnedUid);super.onSaveInstanceState(state);}
@@ -566,6 +563,7 @@ public final class MainActivity extends Activity {
         if(selectedTab==1)refreshHistory();
         else if(selectedTab==2){refreshHealth();maybeReadHardwareHealth();}
         refreshUsageAccess();
+        if(selectedTab==3)updates.onShown();
         if(startAfterPermission){startAfterPermission=false;changeMonitoring(true);}
         if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}
         else maybeBackgroundPrompt();
@@ -603,6 +601,188 @@ public final class MainActivity extends Activity {
             if(!isFinishing()&&!isDestroyed()){showMessage(message);if(active){refreshHistory();if(selectedTab==2)refreshHealth();}}
         });
     }
+    private static String display(String version){
+        if(version==null || version.isEmpty())return "Unknown";
+        return version.startsWith("v") || version.startsWith("V")?version:"v"+version;
+    }
+    private static final String PROJECT="https://github.com/Klod9s/ION";
+    private Updates updates;
+
+    private void openLink(String url){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(RuntimeException unavailable){showMessage("No app could open this link.");}
+    }
+    private Button link(String label,String url){
+        Button b=button(label);
+        b.setOnClickListener(v->openLink(url));
+        return b;
+    }
+    private void pairButtons(LinearLayout card,Button left,Button right){
+        LinearLayout row=new LinearLayout(this);
+        row.setBaselineAligned(false);
+        LinearLayout.LayoutParams first=new LinearLayout.LayoutParams(0,-1,1);
+        first.setMarginEnd(dp(8));
+        row.addView(left,first);
+        row.addView(right,new LinearLayout.LayoutParams(0,-1,1));
+        row.setPadding(0,dp(8),0,0);
+        card.addView(row);
+    }
+    private void addAbout(){
+        String version=null;
+        try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(PackageManager.NameNotFoundException ignored){}
+        LinearLayout about=panel("About ION");
+        TextView title=text("ION   "+display(version),20,fg);
+        title.setTypeface(null,Typeface.BOLD);
+        title.setPadding(0,dp(8),0,dp(4));
+        about.addView(title);
+        about.addView(text("Lightweight, real-time battery monitoring.",13,muted));
+        LinearLayout credits=new LinearLayout(this);
+        credits.setPadding(0,dp(14),0,dp(6));
+        for(String[] item:new String[][]{{"Developer","Klod9s"},{"License","GNU GPLv3"}}){
+            LinearLayout box=new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.addView(text(item[0],12,muted));
+            TextView value=text(item[1],15,fg);
+            value.setTypeface(null,Typeface.BOLD);
+            box.addView(value);
+            credits.addView(box,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        about.addView(credits);
+        pairButtons(about,link("GitHub",PROJECT),link("Report an issue",PROJECT+"/issues/new"));
+        Button notices=button("Third-party notices");
+        notices.setOnClickListener(v->info("Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. The update checker is adapted from Klod9s/ONYX under GNU GPLv3."));
+        about.addView(notices);
+        updates=new Updates(version);
+        LinearLayout support=panel("Support development");
+        Button coffee=link("Buy me a coffee","https://buymeacoffee.com/klod9s");
+        MinimalStyle.button(coffee,true,false);
+        support.addView(coffee);
+    }
+    @Override protected void onDestroy(){
+        if(updates!=null)updates.destroy();
+        super.onDestroy();
+    }
+    private final class Updates {
+        private static final long CACHE_MS=6*3600000L,RETRY_MS=900000L;
+        private static final String AUTO="auto";
+        private final android.content.SharedPreferences prefs=getSharedPreferences("release_updates",MODE_PRIVATE);
+        private final String installed,prefix;
+        private final ReleaseVersion installedVersion;
+        private final TextView status=text("",14,fg),notes=text("",13,muted);
+        private final Button check=button("Check for updates"),later=button("Later");
+        private final LinearLayout actions=new LinearLayout(MainActivity.this);
+        private ReleaseUpdateClient.Release update;
+        private String error="";
+        private Thread worker;
+        private boolean checking,destroyed;
+
+        Updates(String version){
+            installed=version;
+            installedVersion=ReleaseVersion.parse(version);
+            prefix=display(version)+"_";
+            LinearLayout card=panel("App updates");
+            status.setPadding(0,dp(8),0,dp(4));
+            card.addView(status);
+            card.addView(notes);
+            actions.setOrientation(LinearLayout.VERTICAL);
+            Button view=button("View release");
+            view.setOnClickListener(v->{if(update!=null)openLink(update.url());});
+            later.setOnClickListener(v->{
+                if(update==null)return;
+                if(dismissed())prefs.edit().remove(prefix+"dismissed").apply();
+                else prefs.edit().putString(prefix+"dismissed",update.tag).apply();
+                render();
+            });
+            pairButtons(actions,later,view);
+            card.addView(actions);
+            android.widget.Switch auto=new android.widget.Switch(MainActivity.this);
+            auto.setText("Automatically check for updates");
+            auto.setTextColor(fg);
+            auto.setTextSize(14);
+            auto.setMinHeight(dp(48));
+            auto.setChecked(prefs.getBoolean(AUTO,false));
+            auto.setOnCheckedChangeListener((v,on)->{
+                prefs.edit().putBoolean(AUTO,on).apply();
+                if(on)check(false);
+            });
+            card.addView(auto);
+            check.setOnClickListener(v->check(true));
+            card.addView(check);
+            String tag=prefs.getString(prefix+"tag","");
+            if(ReleaseVersion.eligible(tag,false,version))
+                update=new ReleaseUpdateClient.Release(tag,prefs.getString(prefix+"notes",""));
+            render();
+        }
+        private boolean dismissed(){
+            return update!=null && update.tag.equals(prefs.getString(prefix+"dismissed",""));
+        }
+        private void render(){
+            String message=installedVersion==null?"Installed version unavailable."
+                    :prefs.getLong(prefix+"success",0)>0?"No newer APK at last check.":"Check GitHub for a newer version.";
+            if(update!=null)message=display(update.tag)+" available";
+            if(checking)message="Checking GitHub…";
+            else if(!error.isEmpty())message=error;
+            status.setText(message);
+            notes.setText(update==null?"":update.notes);
+            notes.setVisibility(update==null||dismissed()?View.GONE:View.VISIBLE);
+            actions.setVisibility(update==null?View.GONE:View.VISIBLE);
+            later.setText(dismissed()?"What's new":"Later");
+            check.setEnabled(!checking && installedVersion!=null);
+            check.setText(checking?"Checking…":"Check for updates");
+        }
+        private boolean recent(long timestamp, long now, long duration) {
+            return timestamp > 0 && now >= timestamp && now - timestamp < duration;
+        }
+
+        void onShown() {
+            if (prefs.getBoolean(AUTO, false)) check(false);
+        }
+
+        private void check(boolean manual) {
+            if (destroyed || checking || installedVersion == null) return;
+            long now = System.currentTimeMillis();
+            if (!manual && (recent(prefs.getLong(prefix + "success", 0), now, CACHE_MS)
+                    || recent(prefs.getLong(prefix + "attempt", 0), now, RETRY_MS))) return;
+            prefs.edit().putLong(prefix + "attempt", now).apply();
+            checking = true;
+            error = "";
+            render();
+            worker = new Thread(() -> {
+                ReleaseUpdateClient.Release result = null;
+                boolean ok = false;
+                try {
+                    result = ReleaseUpdateClient.fetch(installed);
+                    ok = true;
+                } catch (Exception ignored) {}
+                final ReleaseUpdateClient.Release fetched = result;
+                final boolean success = ok;
+                MainActivity.this.runOnUiThread(() -> {
+                    if (destroyed || MainActivity.this.isDestroyed() || MainActivity.this.isFinishing()) return;
+                    checking = false;
+                    worker = null;
+                    if (success) {
+                        update = fetched;
+                        android.content.SharedPreferences.Editor edit = prefs.edit().putLong(prefix + "success", System.currentTimeMillis());
+                        if (fetched == null) edit.remove(prefix + "tag").remove(prefix + "notes");
+                        else edit.putString(prefix + "tag", fetched.tag).putString(prefix + "notes", fetched.notes);
+                        edit.apply();
+                    } else {
+                        error = "Couldn't check GitHub. Check your connection and try again.";
+                    }
+                    render();
+                });
+            }, "IonReleaseCheck");
+            worker.start();
+        }
+
+        void destroy() {
+            destroyed = true;
+            if (worker != null) worker.interrupt();
+        }
+    }
+
+
     private void showMessage(String message){
         android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
     }
