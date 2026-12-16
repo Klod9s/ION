@@ -14,4 +14,5 @@
     <item type="id" name="ion_battery_level"/>
     <item type="id" name="ion_battery_status"/>
     <item type="id" name="ion_battery_power"/>
+    <item type="id" name="ion_signature_logo"/>
 </resources>

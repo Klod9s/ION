@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
     private static final int EXPORT_CSV=201, BACKUP_JSON=202, RESTORE_JSON=203;
     private int fg,muted,accent;
     private boolean signature;
+    private IonLogoView signatureLogo;
     private static final int[] TAB_ICONS={R.drawable.nav_monitor,R.drawable.nav_sessions,
             R.drawable.nav_health,R.drawable.nav_settings,R.drawable.ic_setting_info};
     private MinimalStyle.Palette palette;
@@ -109,15 +110,22 @@ public final class MainActivity extends Activity {
         });
         LinearLayout header=new LinearLayout(this);
         header.setGravity(Gravity.CENTER);
-        if(signature)header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff201f1b,0xff141413}));
-        header.setPadding(0,dp(8),0,dp(8));
-        ImageView wordmark=new ImageView(this);
-        wordmark.setImageResource(R.drawable.ic_ion_wordmark);
-        wordmark.setColorFilter(fg);
-        wordmark.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        wordmark.setContentDescription(getString(R.string.ion_name));
-        header.addView(wordmark,new LinearLayout.LayoutParams(dp(64),dp(32)));
+        if(signature){
+            header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xff201f1b,0xff141413}));
+            boolean compact=getResources().getConfiguration().screenHeightDp<480;
+            signatureLogo=new IonLogoView(this);
+            signatureLogo.setId(R.id.ion_signature_logo);
+            header.addView(signatureLogo,new LinearLayout.LayoutParams(dp(compact?96:190),-2));
+        }else{
+            header.setPadding(0,dp(8),0,dp(8));
+            ImageView wordmark=new ImageView(this);
+            wordmark.setImageResource(R.drawable.ic_ion_wordmark);
+            wordmark.setColorFilter(fg);
+            wordmark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            wordmark.setContentDescription(getString(R.string.ion_name));
+            header.addView(wordmark,new LinearLayout.LayoutParams(dp(64),dp(32)));
+        }
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         divider(root,true);
         android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
@@ -860,6 +868,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();
+        if(signatureLogo!=null)signatureLogo.setResumed(true);
         active=true;
         syncHardwareHealth();
         engine.observeRecording(recordingChanged);
@@ -873,6 +882,7 @@ public final class MainActivity extends Activity {
         if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}
     }
     @Override protected void onPause(){
+        if(signatureLogo!=null)signatureLogo.setResumed(false);
         active=false;
         healthGeneration++;
         historyGeneration++;

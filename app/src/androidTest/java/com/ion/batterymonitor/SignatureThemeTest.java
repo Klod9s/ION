@@ -31,6 +31,7 @@ public final class SignatureThemeTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
                 LinearLayout tabs=activity.findViewById(R.id.ion_tabs);
+                assertTrue(activity.findViewById(R.id.ion_signature_logo) instanceof IonLogoView);
                 TextView level=activity.findViewById(R.id.ion_battery_level);
                 assertTrue(level.getBackground() instanceof BatteryLevelRing);
                 assertTrue(activity.findViewById(R.id.ion_battery_status).isShown());
@@ -128,6 +129,7 @@ public final class SignatureThemeTest {
                 for(int i=1;i<=2;i++){
                     int selected=i;
                     scenario.onActivity(activity->{
+                        assertNull(activity.findViewById(R.id.ion_signature_logo));
                         LinearLayout tabs=activity.findViewById(R.id.ion_tabs);
                         tabs.getChildAt(1).performClick();
                         TextView importer=activity.findViewById(R.id.ion_session_import);
