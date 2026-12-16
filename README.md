@@ -4,6 +4,12 @@ ION is a free, open-source battery monitor for Android 8.0 and newer. See how fa
 
 [Download ION](https://github.com/Klod9s/ION/releases) · [Release notes](RELEASE_NOTES.md) · [Report a problem](https://github.com/Klod9s/ION/issues/new)
 
+## Upgrading from v1.0.0
+
+Stop recording and choose **Sessions → More → Export sessions** to save a JSON backup. Install the signed v1.1.0 APK over your existing app. The update keeps your history and manual current setting. Automatic calibration starts fresh once.
+
+The update changes how ION stores screen-off time. Older builds may be unable to open the upgraded database. Older sessions show a dash when ION lacks enough data to separate awake time from deep sleep.
+
 ## Record your first session
 
 1. Install the APK from the [Releases page](https://github.com/Klod9s/ION/releases) and allow notifications.
@@ -21,7 +27,8 @@ In **Settings**, choose **Signature**, **Light** or **Dark**. You can turn off t
 | Question | Where to look |
 | --- | --- |
 | How much battery did I lose overnight? | Record overnight, then open **Health → Battery usage** to see screen-off drain and deep sleep. |
-| How has drain changed? | In **Battery trends**, tap a day or week to compare average drain and peak temperature. |
+| How has drain changed? | Open **Health → Battery usage → Battery trends · 28 days** and tap a day or week to compare average drain and peak temperature. |
+| Why do the two session bars differ? | **Duration** shows screen-on and screen-off time. **Sample coverage** shows how much of the session had usable power readings. |
 | Is my battery wearing out? | Open **Health** after a few charges. ION needs at least 10 minutes and a gain of 20 percentage points, such as 30% to 50%, for a charge to count. |
 | Did changing a setting help? | In **Sessions**, swipe left on one recording to pin it, then tap another to compare. |
 
