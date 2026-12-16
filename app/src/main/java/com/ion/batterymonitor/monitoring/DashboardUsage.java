@@ -21,8 +21,8 @@ public final class DashboardUsage {
     private boolean sawCharge,sawDischarge;
     private double sessionPoints;
     private long sessionLevelTime;
-    private double chargeGained,chargeUsed;
-    private long chargingCovered,dischargingCovered;
+    private final double[] gained=new double[5], used=new double[5];
+    private final boolean[] hasGain=new boolean[5], hasUse=new boolean[5];
     public boolean mixed(){return sawCharge && sawDischarge;}
 
     DashboardUsage(String status){direction=SessionMode.direction(status);}
@@ -41,10 +41,10 @@ public final class DashboardUsage {
         sessionLevelTime=0;
     }
     private void copyTotals(DashboardUsage other){
-        chargeGained=other.chargeGained;chargeUsed=other.chargeUsed;
-        chargingCovered=other.chargingCovered;dischargingCovered=other.dischargingCovered;
         sawCharge=other.sawCharge;sawDischarge=other.sawDischarge;
         for(int i=0;i<duration.length;i++){
+            gained[i]=other.gained[i];used[i]=other.used[i];
+            hasGain[i]=other.hasGain[i];hasUse[i]=other.hasUse[i];
             duration[i]=other.duration[i];covered[i]=other.covered[i];levelTime[i]=other.levelTime[i];
             charge[i]=other.charge[i];change[i]=other.change[i];
         }
@@ -59,10 +59,6 @@ public final class DashboardUsage {
             sessionLevelTime+=dt;
         }
         include(TOTAL,dt,dt,points,mah);
-        if(Double.isFinite(mah)&&mah>=0){
-            if(direction>0){chargeGained+=mah;chargingCovered+=dt;}
-            else if(direction<0){chargeUsed+=mah;dischargingCovered+=dt;}
-        }
         if(on<0||off<0||on+off!=dt)return;
         include(ON,on,dt,points,mah);
         include(OFF,off,dt,points,mah);
@@ -83,14 +79,21 @@ public final class DashboardUsage {
         }
         if(Double.isFinite(mah)){
             covered[i]+=ms;
-            charge[i]+=mah*ms/dt;
+            double share=mah*ms/dt;
+            charge[i]+=share;
+            if(mah>=0){
+                if(direction>0){gained[i]+=share;hasGain[i]=true;}
+                else{used[i]+=share;hasUse[i]=true;}
+            }
         }
     }
     public long duration(int i){return duration[i];}
     public double observedMah(int i){return covered[i]>0?charge[i]:Double.NaN;}
     public double counterCoverage(int i){return duration[i]>0?100.0*covered[i]/duration[i]:Double.NaN;}
-    public double gainedMah(){return chargingCovered>0?chargeGained:Double.NaN;}
-    public double usedMah(){return dischargingCovered>0?chargeUsed:Double.NaN;}
+    public double gainedMah(){return gainedMah(TOTAL);}
+    public double usedMah(){return usedMah(TOTAL);}
+    public double gainedMah(int i){return hasGain[i]?gained[i]:Double.NaN;}
+    public double usedMah(int i){return hasUse[i]?used[i]:Double.NaN;}
     public double mah(int i){return covered[i]>0&&covered[i]==duration[i]?charge[i]:Double.NaN;}
     public double points(int i){return levelTime[i]>0&&levelTime[i]==duration[i]&&change[i]>=0?change[i]:Double.NaN;}
     public long sessionDuration(int state){
