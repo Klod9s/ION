@@ -111,7 +111,7 @@ public final class MainActivity extends Activity {
         LinearLayout header=new LinearLayout(this);
         header.setGravity(Gravity.CENTER);
         if(signature)header.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff151e2b,0xff0e1620}));
+                new int[]{0xff201f1b,0xff141413}));
         header.setPadding(0,dp(8),0,dp(8));
         ImageView wordmark=new ImageView(this);
         wordmark.setImageResource(R.drawable.ic_ion_wordmark);
@@ -135,7 +135,7 @@ public final class MainActivity extends Activity {
         LinearLayout nav=new LinearLayout(this);
         nav.setId(R.id.ion_tabs);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.setBackgroundColor(signature?0xff121a26:palette.bg);
+        nav.setBackgroundColor(signature?0xff171716:palette.bg);
         for(int i=0;i<tabs.length;i++){
             final int index=i;
             LinearLayout item=new LinearLayout(this);
@@ -227,7 +227,7 @@ public final class MainActivity extends Activity {
         currentGraph=new LiveGraph(this,muted,accent);
         currentGraph.metric(0);
         readings.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(64)));
-        currentGraph.setBackground(signature?MinimalStyle.solid(this,0x5504060b,0,10):MinimalStyle.solid(this,palette.surface,palette.fg,4));
+        currentGraph.setBackground(signature?MinimalStyle.solid(this,0x55050505,0,10):MinimalStyle.solid(this,palette.surface,palette.fg,4));
         if(signature&&!narrow){
             LinearLayout top=metricRow();
             averageLabel=metricCaption("Average usage");
@@ -370,13 +370,13 @@ public final class MainActivity extends Activity {
         addAbout();
         content=body(1);
         LinearLayout toolbar=tabHeader("SESSIONS");
-        sessionCount=text("—",10,signature?0xffcdd6e1:muted);
+        sessionCount=text("—",10,signature?0xffe3e1d9:muted);
         sessionCount.setTypeface(Typeface.DEFAULT_BOLD);
         sessionCount.setLetterSpacing(signature?.08f:.06f);
         if(signature){
             sessionCount.setSingleLine(true);
             sessionCount.setPadding(dp(12),dp(7),dp(12),dp(7));
-            sessionCount.setBackground(MinimalStyle.solid(this,0xff19212d,0xff2b3441,50));
+            sessionCount.setBackground(MinimalStyle.solid(this,0xff20201e,palette.line,50));
             // Leave enough room for the title at large font sizes and in split screen.
             if(config.screenWidthDp/config.fontScale>=348){
                 LinearLayout.LayoutParams countParams=new LinearLayout.LayoutParams(-2,-2);
@@ -630,7 +630,7 @@ public final class MainActivity extends Activity {
         View line=new View(this);
         if(signature&&edge){
             line.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{0x008ca2bb,0x807896b4,0x008ca2bb}));
+                    new int[]{0x00ffea00,0x6bffea00,0x00ffea00}));
         }else line.setBackgroundColor(palette.line);
         parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
     }
@@ -937,7 +937,7 @@ public final class MainActivity extends Activity {
         b.setTypeface(null,Typeface.BOLD);
         b.setLetterSpacing(.025f);
         if(signature)b.setBackground(MinimalStyle.ripple(this,
-                MinimalStyle.solid(this,Color.TRANSPARENT,0xff39495d,50),50));
+                MinimalStyle.solid(this,Color.TRANSPARENT,0xff504d41,50),50));
         b.setMinHeight(dp(height));
         b.setMinimumHeight(dp(height));
         ((LinearLayout.LayoutParams)b.getLayoutParams()).topMargin=0;
@@ -1473,7 +1473,7 @@ public final class MainActivity extends Activity {
         strip.setId(R.id.ion_theme_picker);
         strip.setBaselineAligned(false);
         strip.setPadding(dp(3),dp(3),dp(3),dp(3));
-        int base=signature?0xff19212d:palette.selection;
+        int base=signature?0xff20201e:palette.selection;
         strip.setBackground(MinimalStyle.solid(this,base,0,signature?24:6));
         for(int i=0;i<modes.length;i++){
             int choice=modes[i];
@@ -1613,7 +1613,7 @@ public final class MainActivity extends Activity {
             title.addView(more,new LinearLayout.LayoutParams(-2,dp(44)));
         }
         card.addView(title);
-        int secondary=pinned?(signature?0xffd1deea:0xffd0d0d0):muted;
+        int secondary=pinned?(signature?0xffe8e5d9:0xffd0d0d0):muted;
         LinearLayout stats=new LinearLayout(this);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(0,0,dp(10),0);

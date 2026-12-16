@@ -57,7 +57,7 @@ final class MonitoringSwitch extends CompoundButton {
         setChecked(recording);
         boolean signature = colors == MinimalStyle.YELLOW;
         setText(recording ? R.string.monitor_on : R.string.monitor_off);
-        setTextColor(recording ? colors.accent : signature ? 0xffcdd6e1 : colors.fg);
+        setTextColor(recording ? colors.accent : signature ? 0xffe3e1d9 : colors.fg);
         dot.setColor(recording ? colors.accent : colors.muted);
         Drawable body = signature
                 ? new SignatureSurface(dp(50), dp(1), recording, false)

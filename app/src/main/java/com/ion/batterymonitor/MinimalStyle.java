@@ -32,8 +32,8 @@ final class MinimalStyle {
     }
     private static final Palette DAY=new Palette(0xffffffff,0xfffafafa,0xff000000,0xff595959,0xffd4d4d4,0xff000000,0xffffffff,0xffe6e6e6,0xffb3261e,0x16000000);
     private static final Palette NIGHT=new Palette(0xff101010,0xff191919,0xffffffff,0xffb0b0b0,0xff353535,0xffffffff,0xff101010,0xff282828,0xffff9292,0x22ffffff);
-    static final int SECTION_INK=0xffffdf76;
-    static final Palette YELLOW=new Palette(0xff070c14,0xff1b2636,0xfff5f8fc,0xff9daec2,0xff334153,0xffffea00,0xff141300,0xff283649,0xffff858e,0x22ffffff);
+    static final int SECTION_INK=0xffffe766;
+    static final Palette YELLOW=new Palette(0xff0e0e0e,0xff262625,0xfffaf9f6,0xffb8b7b1,0xff41403b,0xffffea00,0xff141300,0xff393422,0xffff858e,0x1affea00);
     static int choice(Context c){
         SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
         int value=prefs.getInt(KEY,SIGNATURE);

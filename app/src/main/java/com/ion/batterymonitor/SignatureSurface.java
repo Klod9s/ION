@@ -14,8 +14,8 @@ import android.graphics.drawable.Drawable;
 /** Adapted from Klod9s/ONYX GlassStyle. Shaders are built only when bounds change. */
 final class SignatureSurface extends Drawable {
     private static final Shader.TileMode CLAMP = Shader.TileMode.CLAMP;
-    // Keep the lighting cool. Yellow belongs to foreground marks and active controls.
-    private static final int GLOW = 0x00669bd1;
+    // Neutral graphite keeps the yellow concentrated at the highlights and edges.
+    private static final int GLOW = MinimalStyle.SECTION_INK & 0x00ffffff;
     private final Paint body = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
@@ -43,23 +43,23 @@ final class SignatureSurface extends Drawable {
         if (b.isEmpty()) return;
         float w = b.width(), h = b.height();
         if (stroke == 0) {
-            body.setShader(new LinearGradient(0, b.top, 0, b.bottom, MinimalStyle.YELLOW.bg, 0xff04080e, CLAMP));
+            body.setShader(new LinearGradient(0, b.top, 0, b.bottom, MinimalStyle.YELLOW.bg, 0xff070707, CLAMP));
             light.setShader(new RadialGradient(b.left + w * .95f, b.top + h * .12f,
-                    w * .85f, 0x1a000000 | GLOW, GLOW, CLAMP));
+                    w * .85f, 0x16000000 | GLOW, GLOW, CLAMP));
             edge.setShader(new RadialGradient(b.left + w * .05f, b.top + h * .62f,
-                    w * .9f, 0x105675c3, 0x005675c3, CLAMP));
+                    w * .9f, 0x0effd044, 0x00ffd044, CLAMP));
             return;
         }
         rim.set(area);
         rim.inset(stroke / 2, stroke / 2);
         int alpha = opaque ? 0xff000000 : 0xeb000000;
         body.setShader(new LinearGradient(0, b.top, 0, b.bottom,
-                alpha | 0x162134, alpha | 0x0f1724, CLAMP));
+                alpha | 0x232323, alpha | 0x171717, CLAMP));
         light.setShader(new RadialGradient(b.left + w * .88f, b.bottom,
-                Math.max(w, h) * .8f, (featured ? 0x24000000 : 0x18000000) | GLOW, GLOW, CLAMP));
+                Math.max(w, h) * .8f, (featured ? 0x12000000 : 0x09000000) | GLOW, GLOW, CLAMP));
         edge.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom,
-                new int[]{featured ? 0x997d9dbd : 0x696f91b3, 0x40556e87,
-                        (featured ? 0x82000000 : 0x56000000) | GLOW},
+                new int[]{featured ? 0x88ffe766 : 0x58d1be74, 0x40888270,
+                        (featured ? 0x86000000 : 0x4c000000) | GLOW},
                 new float[]{0f, .55f, 1f}, CLAMP));
     }
 
