@@ -84,7 +84,7 @@ public final class AnalysisChecks {
         check(Double.isNaN(flow.mah(DashboardUsage.TOTAL))&&flow.usedMah()==10);
         DashboardUsage charging=new DashboardUsage("Charging");charging.carryFrom(flow);
         charging.add(60000,0,60000,60000,1,20);
-        check(charging.mixed()&&Double.isNaN(charging.rate())&&charging.gainedMah()==20&&charging.usedMah()==10);
+        check(charging.mixed()&&charging.rate()==60&&charging.rate(DashboardUsage.OFF,5000)==24&&charging.gainedMah()==20&&charging.usedMah()==10);
         DrainWindows writer=new DrainWindows();
         DrainWindows.Window saved=writer.add("session",1000,31000,30000,1000);
         check(saved!=null&&saved.duration==30000&&saved.uah==1000);

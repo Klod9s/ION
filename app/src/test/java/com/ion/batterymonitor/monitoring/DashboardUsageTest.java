@@ -15,26 +15,88 @@ public final class DashboardUsageTest {
         assertEquals(4,d.points(ON),.001);
         assertEquals(2,d.points(OFF),.001);
         assertEquals(135*minute,d.duration(OFF));
-        assertEquals(8,d.rate(ON),.001);
-        assertEquals(4,d.rate(AWAKE),.001);
-        assertEquals(.5,d.rate(SLEEP),.001);
+        assertEquals(8,d.rate(ON,5000),.001);
+        assertEquals(4,d.rate(AWAKE,5000),.001);
+        assertEquals(.5,d.rate(SLEEP,5000),.001);
     }
 
     @Test public void estimatesNeedOneMinuteOfThatStateAndOneDirection(){
         DashboardUsage d=new DashboardUsage("Charging");
         d.add(60000,30000,30000,60000,1,50);
-        assertTrue(Double.isNaN(d.rate(ON)));
-        assertTrue(Double.isNaN(d.rate(AWAKE)));
+        assertTrue(Double.isNaN(d.rate(ON,5000)));
+        assertTrue(Double.isNaN(d.rate(AWAKE,5000)));
         d.add(60000,30000,30000,60000,0,0);
-        assertEquals(30,d.rate(ON),.001);
-        assertEquals(30,d.rate(AWAKE),.001);
-        assertTrue(Double.isNaN(d.rate(SLEEP)));
+        assertEquals(30,d.rate(ON,5000),.001);
+        assertEquals(30,d.rate(AWAKE,5000),.001);
+        assertTrue(Double.isNaN(d.rate(SLEEP,5000)));
         d.add(60000,0,60000,0,Double.NaN,Double.NaN);
-        assertTrue(Double.isNaN(d.rate(SLEEP)));
+        assertTrue(Double.isNaN(d.rate(SLEEP,5000)));
         DashboardUsage next=new DashboardUsage("Discharging");
         next.carryFrom(d);
-        assertTrue(Double.isNaN(next.rate(ON)));
-        assertTrue(Double.isNaN(next.rate(AWAKE)));
+        assertTrue(Double.isNaN(next.rate(ON,5000)));
+        assertTrue(Double.isNaN(next.rate(AWAKE,5000)));
+    }
+
+    @Test public void wholeLevelStepCannotMoveAllDrainToLastScreenState(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        d.add(540000,540000,0,540000,0,45);
+        d.add(60000,0,60000,60000,-1,5);
+        assertEquals(6,d.rate(ON,5000),.001);
+        assertEquals(6,d.rate(AWAKE,5000),.001);
+        assertEquals(.9,d.displayPoints(ON,5000),.001);
+        assertEquals(.1,d.displayPoints(OFF,5000),.001);
+        assertTrue(Double.isNaN(d.rate(ON,Double.NaN)));
+        assertTrue(Double.isNaN(d.rate(ON,0)));
+        assertTrue(Double.isNaN(d.displayPoints(ON,Double.NaN)));
+    }
+
+    @Test public void currentWindowRecoversAcrossFullAndOppositeDirection(){
+        DashboardUsage initial=new DashboardUsage("Charging");
+        initial.add(600000,600000,0,600000,10,500);
+        DashboardUsage full=new DashboardUsage("Full");
+        full.carryFrom(initial);
+        full.add(30000,30000,0,30000,0,Double.NaN);
+        DashboardUsage d=new DashboardUsage("Discharging");
+        d.carryFrom(full);
+        assertTrue(Double.isNaN(d.rate(ON,5000)));
+        d.add(60000,60000,0,60000,0,5);
+        DashboardUsage frozen=new DashboardUsage(d);
+        d.add(60000,60000,0,60000,-1,10);
+        assertEquals(6,frozen.rate(ON,5000),.001);
+        assertEquals(9,d.rate(ON,5000),.001);
+        assertTrue(frozen.mixed());
+        assertEquals(690000,frozen.duration(TOTAL));
+        assertEquals(500,frozen.gainedMah(),.001);
+        assertEquals(5,frozen.usedMah(),.001);
+        assertEquals(0,new DashboardUsage("Charging").duration(TOTAL));
+    }
+
+    @Test public void hourlyRatesRequireEnoughActualCounterCoverage(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        d.add(60000,60000,0,60000,-1,5);
+        d.add(60000,60000,0,60000,0,Double.NaN);
+        assertEquals(6,d.rate(ON,5000),.001);
+        d.add(1000,1000,0,1000,0,Double.NaN);
+        assertTrue(Double.isNaN(d.rate(ON,5000)));
+        assertEquals(5,d.observedMah(ON),.001);
+    }
+
+    @Test public void unknownTimeAndMeasuredZeroAreDifferent(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        assertTrue(d.knownTime(OFF));
+        d.add(180000,0,0,120000,-1,15);
+        assertFalse(d.knownTime(ON));
+        assertFalse(d.knownTime(OFF));
+        assertFalse(d.knownTime(SLEEP));
+        d.add(60000,0,60000,0,0,2);
+        assertTrue(d.knownTime(OFF));
+        assertTrue(d.knownTime(SLEEP));
+        assertFalse(d.knownTime(ON));
+        DashboardUsage on=new DashboardUsage("Discharging");
+        on.add(60000,60000,0,60000,0,0);
+        assertTrue(on.knownTime(OFF));
+        assertTrue(on.knownTime(SLEEP));
+        assertEquals(0,on.rate(ON,5000),0);
     }
 
     @Test public void compactEstimatesPartitionKnownScreenTimeAndCharge(){
@@ -53,6 +115,7 @@ public final class DashboardUsageTest {
         DashboardUsage d=new DashboardUsage("Discharging");
         d.add(120000,0,120000,-1,-1,10);
         assertEquals(120000,d.duration(OFF));
+        assertFalse(d.knownTime(SLEEP));
         assertEquals(0,d.duration(AWAKE));
         assertEquals(0,d.duration(SLEEP));
         assertTrue(Double.isNaN(d.observedMah(AWAKE)));

@@ -55,7 +55,8 @@ public final class MainActivity extends Activity {
     private boolean hardwareAttempted;
     private boolean hardwarePending;
     private TextView average,averageLabel;
-    private double lastRate=Double.NaN;
+    private double lastRate=Double.NaN,monitorCapacity=Double.NaN;
+    private int capacityGeneration,capacityDirection=Integer.MIN_VALUE,capacityStage;
     private TextView projection,percent,state,current,watts,voltage,temp;
     private Button unitButton;
     private MonitoringSwitch monitoring;
@@ -501,6 +502,9 @@ public final class MainActivity extends Activity {
         boolean live=active && selectedTab==0;
         if(live==observing)return;
         observing=live;
+        capacityGeneration++;
+        capacityDirection=Integer.MIN_VALUE;
+        if(live)monitorCapacity=Double.NaN;
         if(live)engine.attach(observer);
         else engine.detach(observer);
     }
@@ -963,9 +967,27 @@ public final class MainActivity extends Activity {
     }
     private static boolean same(double a,double b){return Double.doubleToLongBits(a)==Double.doubleToLongBits(b);}
     private void renderUsage(DashboardUsage data){
-        usagePanel.update(data);
-        changedText(averageLabel,data.mixed()?"Average flow":data.direction>0?"Average charge":"Average usage");
-        double rate=data.duration(DashboardUsage.TOTAL)<60000?0:data.rate();
+        // A capacity lookup is tied to visible sessions, never to the one-second timer.
+        if(observing && data.duration(DashboardUsage.TOTAL)>0){
+            int stage=data.capacityStage();
+            if(capacityDirection!=data.direction || (!Double.isFinite(monitorCapacity) && stage>capacityStage)){
+                capacityDirection=data.direction;
+                capacityStage=stage;
+                int ticket=++capacityGeneration;
+                engine.monitorCapacity(HardwareHealth.designFor(this),capacity->{
+                    if(!observing || ticket!=capacityGeneration)return;
+                    monitorCapacity=capacity;
+                    renderUsage(engine.dashboard());
+                });
+            }
+        }else if(data.duration(DashboardUsage.TOTAL)==0 && capacityDirection!=Integer.MIN_VALUE){
+            capacityGeneration++;
+            capacityDirection=Integer.MIN_VALUE;
+        }
+        usagePanel.update(data,monitorCapacity);
+        changedText(averageLabel,data.direction>0?"Average charge":data.direction<0?"Average usage":"Average flow");
+        double rate=data.rate(DashboardUsage.TOTAL,monitorCapacity);
+        if(!Double.isFinite(rate))rate=data.duration(DashboardUsage.TOTAL)==0?0:data.rate();
         if(!same(lastRate,rate)){
             lastRate=rate;
             changedText(average,ReadingFormat.levelRate(rate));

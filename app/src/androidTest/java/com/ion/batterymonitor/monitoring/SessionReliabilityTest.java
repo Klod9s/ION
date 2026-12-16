@@ -14,6 +14,52 @@ public final class SessionReliabilityTest {
     private static BatterySnapshot sample(long elapsed,long q,double pct,String mode){
         return new BatterySnapshot(elapsed,0,q,pct,"Charging".equals(mode)?1000:-1000,4,30,mode,"test","µA · Manual");
     }
+    @Test public void monitorMatchesReportWhenLevelDropsJustAfterLock(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-reliability-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-7200000L;
+        try(SessionStore store=new SessionStore(c,db)){
+            // 300 mA for nine minutes on, then a minute off, with one coarse level step.
+            for(int i=0;i<=20;i++){
+                long t=30000L*i;
+                store.acceptAt(sample(t,4000000-2500L*i,i==20?79:80,"Discharging"),30000,t,
+                        i<18,i==18?t:-1,wall+t);
+            }
+            DashboardUsage d=store.dashboard();
+            BatteryUsage report=store.batteryUsage(79,5000);
+            assertEquals(6,d.rate(DashboardUsage.ON,report.capacity),.001);
+            assertEquals(6,d.rate(DashboardUsage.AWAKE,report.capacity),.001);
+            assertEquals(report.screenRate(report.recent,true),d.rate(DashboardUsage.ON,report.capacity),.001);
+            assertEquals(report.screenRate(report.recent,false),d.rate(DashboardUsage.AWAKE,report.capacity),.001);
+            store.finish("Stopped");
+        }finally{c.deleteDatabase(db);}
+    }
+
+    @Test public void unplugAfterFullRecoversRatesAndStopFreezesNewWindow(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-reliability-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-7200000L;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(0,5000000,100,"Full"),-1,0,true,-1,wall);
+            store.acceptAt(sample(30000,5000000,100,"Full"),30000,30000,true,-1,wall+30000);
+            for(int i=0;i<120;i++){
+                long t=60000+30000L*i;
+                store.acceptAt(sample(t,5000000-2500L*i,100-i/20,"Discharging"),30000,t,true,-1,wall+t);
+            }
+            DashboardUsage d=store.stopAt(sample(3660000,4700000,94,"Discharging"),30000,3660000,true,-1,wall+3660000);
+            assertFalse(d.mixed());
+            assertEquals(3660000,d.duration(DashboardUsage.TOTAL));
+            assertEquals(3600000,d.sessionDuration(DashboardUsage.ON));
+            assertEquals(300,d.usedMah(),.001);
+            assertEquals(6,d.rate(DashboardUsage.ON,5000),.001);
+            assertEquals(6,d.rate(),.001);
+            store.acceptAt(sample(3700000,4700000,94,"Discharging"),-1,3700000,true,-1,wall+3700000);
+            assertEquals(0,store.dashboard().duration(DashboardUsage.TOTAL));
+            assertEquals(6,d.rate(DashboardUsage.ON,5000),.001);
+            store.finish("Stopped");
+        }finally{c.deleteDatabase(db);}
+    }
+
     @Test public void finalSamplePersistsAcrossReopenAndDeleteRemovesWindows(){
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String db="ion-reliability-"+java.util.UUID.randomUUID()+".db";

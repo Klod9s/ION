@@ -17,6 +17,7 @@ final class UsagePanel extends LinearLayout {
     private final TextView[] rates=new TextView[RATE_STATES.length];
     private final MinimalStyle.Palette palette;
     private DashboardUsage previous;
+    private double previousCapacity=Double.NaN;
 
     public UsagePanel(Context context){
         super(context);
@@ -30,7 +31,7 @@ final class UsagePanel extends LinearLayout {
         heading.addView(MinimalStyle.icon(context,R.drawable.ic_setting_info,"Session usage and estimates",v->showUsageInfo()));
         addView(heading);
         addEstimates();
-        update(EMPTY);
+        update(EMPTY,Double.NaN);
     }
 
     private void showUsageInfo(){
@@ -46,11 +47,13 @@ final class UsagePanel extends LinearLayout {
         if(unknown>0)totals+="\nUnknown screen state  "+ReadingFormat.time(unknown);
         long missing=d.duration(OFF)-d.duration(AWAKE)-d.duration(SLEEP);
         if(missing>0)totals+="\nUnknown sleep state  "+ReadingFormat.time(missing);
-        return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off. A dash means no reading."
-                +"\n\nWhen a recording spans charging and discharging, the cards show time and keep the two charge totals here."
-                +"\n\nThe top cards show totals since monitoring started. Estimates show battery used or gained per hour (%/h) in each state, after one minute in that state."
+        totals+=Double.isFinite(previousCapacity)?"\nCapacity used  "+format(previousCapacity,"%.0f mAh")
+                :"\nCapacity unavailable. Record longer charges or discharges, or set design capacity in Health.";
+        return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off."
+                +"\n\nThe top cards keep recording totals. If you both charge and discharge, the cards keep time and the separate charge totals stay here."
+                +"\n\nHourly estimates restart when charging status changes. Each state needs at least one minute of charge readings covering half its time. A dash means there is too little data."
                 +"\n\nScreen off (awake) means the phone was still running with the screen off. Deep sleep is time the phone was suspended."
-                +"\n\n~ marks estimates. ION splits battery change across states by time spent in each. Awake and deep sleep rates can match when they share the same reading.";
+                +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Awake and deep sleep rates can match when they share the same reading.";
     }
 
     private TextView text(String label,int size,boolean bold){
@@ -118,43 +121,58 @@ final class UsagePanel extends LinearLayout {
     private static String format(double n,String pattern){
         return Double.isFinite(n)?String.format(Locale.getDefault(),pattern,n):"—";
     }
-    void update(DashboardUsage d){
-        if(previous==d)return;
+    void update(DashboardUsage d,double capacity){
+        if(previous==d && same(previousCapacity,capacity))return;
         DashboardUsage old=previous;
+        double oldCapacity=previousCapacity;
         previous=d;
+        previousCapacity=capacity;
+        boolean empty=d.duration(TOTAL)==0;
         for(int i=0;i<RATE_STATES.length;i++){
             int state=RATE_STATES[i];
-            double rate=d.rate(state);
-            boolean empty=d.duration(TOTAL)==0;
-            if(old==null || (old.duration(TOTAL)==0)!=empty || !same(old.rate(state),rate))
+            double rate=d.rate(state,capacity);
+            if(old==null || (old.duration(TOTAL)==0)!=empty || !same(old.rate(state,oldCapacity),rate))
                 changed(rates[i],empty?ReadingFormat.levelRate(0):DrainDisplay.estimatedRate(rate));
         }
         for(int i=0;i<TOTAL_STATES.length;i++){
             int k=TOTAL_STATES[i];
-            if(d.duration(i==1?OFF:k)==0){
-                if(old==null||old.duration(i==1?OFF:k)!=0){
-                    values[i].setText(i==1?ReadingFormat.time(0):format(0,"%.1f%%"));
-                    String zero=ReadingFormat.counterChange(0)+" · "+ReadingFormat.time(0);
-                    details[i].setText(i==1?format(0,"%.0f%% of screen off"):zero);
+            boolean known=d.knownTime(k);
+            boolean refresh=old==null || known!=old.knownTime(k) || old.mixed()!=d.mixed();
+            if(!known){
+                if(refresh){changed(values[i],"—");changed(details[i],"—");}
+                continue;
+            }
+            long ms=d.duration(k);
+            boolean timeChanged=refresh || (old.duration(k)==0)!=(ms==0) || old.duration(k)/60000!=ms/60000
+                    || (ms<60000 && old.duration(k)/1000!=ms/1000);
+            if(i==1){
+                if(timeChanged)changed(values[i],ReadingFormat.time(ms));
+                if(refresh || old.duration(OFF)!=d.duration(OFF) || !same(old.sleepShare(),d.sleepShare()))
+                    changed(details[i],format(d.duration(OFF)==0?0:d.sleepShare(),"%.0f%% of screen off"));
+                continue;
+            }
+            if(ms==0){
+                if(timeChanged){
+                    changed(values[i],format(0,"%.1f%%"));
+                    changed(details[i],ReadingFormat.counterChange(0)+" · "+ReadingFormat.time(0));
                 }
                 continue;
             }
-            boolean timeChanged=old==null||(old.duration(k)==0)!=(d.duration(k)==0)||old.duration(k)/60000!=d.duration(k)/60000
-                    ||(d.duration(k)<60000&&old.duration(k)/1000!=d.duration(k)/1000);
-            if(i==1){
-                if(timeChanged)values[i].setText(ReadingFormat.time(d.duration(k)));
-                if(old==null||old.duration(OFF)==0||!same(old.sleepShare(),d.sleepShare()))
-                    changed(details[i],format(d.sleepShare(),"%.0f%% of screen off"));
-                continue;
+            double points=d.displayPoints(k,capacity);
+            if(refresh || old.duration(k)==0 || !same(old.displayPoints(k,oldCapacity),points)
+                    || (i==0 && Double.isFinite(old.points(TOTAL))!=Double.isFinite(d.points(TOTAL)))){
+                boolean reported=i==0 && Double.isFinite(d.points(TOTAL));
+                changed(values[i],reported?format(points,"%.1f%%"):DrainDisplay.estimatedPercent(points));
             }
-            if(old==null||old.duration(k)==0||old.mixed()!=d.mixed()||!same(old.points(k),d.points(k)))
-                changed(values[i],d.mixed()?"—":format(d.points(k),i==0?"%.1f%%":"~%.1f%%"));
-            if(timeChanged||old==null||old.mixed()!=d.mixed()||!same(old.observedMah(k),d.observedMah(k))||!same(old.counterCoverage(k),d.counterCoverage(k))){
-                String duration=ReadingFormat.time(d.duration(k));
+            if(timeChanged || !same(old.observedMah(k),d.observedMah(k)) || !same(old.counterCoverage(k),d.counterCoverage(k))){
+                String duration=ReadingFormat.time(ms);
                 boolean measured=Double.isFinite(d.observedMah(k));
                 String charge=measured?format(d.observedMah(k),i==0?"%.1f mAh":"~%.1f mAh"):"mAh —";
                 String note=charge+" · "+duration;
-                if(measured && d.counterCoverage(k)<100)note+=" · "+format(d.counterCoverage(k),"%.0f%% covered");
+                if(measured && d.counterCoverage(k)<100){
+                    double coverage=d.counterCoverage(k);
+                    note+=" · "+(coverage>=99.5?"<100% covered":coverage<.5?"<1% covered":format(coverage,"%.0f%% covered"));
+                }
                 changed(details[i],d.mixed()?duration:note);
             }
         }

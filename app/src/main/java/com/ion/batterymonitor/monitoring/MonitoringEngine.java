@@ -199,6 +199,18 @@ public final class MonitoringEngine {
             main.post(() -> callback.accept(result));
         });
     }
+    /** Reuse Battery usage capacity selection without reading any sensors or checkpointing a session. */
+    public void monitorCapacity(int design,java.util.function.DoubleConsumer callback){
+        worker.execute(()->{
+            double capacity=Double.NaN;
+            try{
+                ensureStore();
+                capacity=store.batteryUsage(Double.NaN,design).capacity;
+            }catch(RuntimeException e){Log.w("IonMonitor","Capacity unavailable",e);}
+            double result=capacity;
+            main.post(()->callback.accept(result));
+        });
+    }
     public void batteryUsage(Consumer<BatteryUsage> callback) {
         batteryUsage(-1,callback);
     }

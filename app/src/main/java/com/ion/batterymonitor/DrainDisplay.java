@@ -13,7 +13,9 @@ final class DrainDisplay {
         return percent(share(amount,total));
     }
     static String estimatedUse(double mah,double capacity){
-        double value=share(mah,capacity);
+        return estimatedPercent(share(mah,capacity));
+    }
+    static String estimatedPercent(double value){
         if(!Double.isFinite(value))return "—";
         if(value>0&&value<0.05)return "<"+percent(0.1);
         return "~"+percent(value);
