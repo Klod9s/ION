@@ -1,5 +1,6 @@
 package com.ion.batterymonitor;
 
+import android.view.View;
 import android.widget.LinearLayout;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -63,6 +64,30 @@ public final class MonitorUiTest {
         }
     }
 
+    @Test public void estimatesFitOneRowOnNarrowScreens(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                UsagePanel cards=new UsagePanel(activity);
+                LinearLayout row=(LinearLayout)cards.getChildAt(2);
+                for(int screenDp:new int[]{320,360,412}){
+                    int width=MinimalStyle.dp(activity,screenDp-36);
+                    cards.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+                    cards.layout(0,0,width,cards.getMeasuredHeight());
+                    assertEquals(width,row.getWidth());
+                    assertEquals(3,row.getChildCount());
+                    for(int i=0;i<3;i++){
+                        View cell=row.getChildAt(i);
+                        assertTrue(cell.getWidth()>0 && cell.getLeft()>=0 && cell.getRight()<=width);
+                        assertEquals(row.getChildAt(0).getTop(),cell.getTop());
+                        assertEquals(row.getChildAt(0).getBottom(),cell.getBottom());
+                        assertTrue(Math.abs(row.getChildAt(0).getWidth()-cell.getWidth())<=1);
+                    }
+                }
+            });
+        }
+    }
+
     @Test public void onlyLivePagesSubscribeAndRecreationKeepsTheSelectedTab(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
@@ -72,12 +97,21 @@ public final class MonitorUiTest {
                 android.view.View usage=activity.findViewById(R.id.ion_battery_usage);
                 UsagePanel cards=activity.findViewById(R.id.ion_monitor_cards);
                 assertTrue(cards.isShown());
-                assertEquals(6,cards.getChildCount());
-                assertEquals("Screen on · estimates",((android.widget.TextView)cards.getChildAt(2)).getText().toString());
-                LinearLayout offHeader=(LinearLayout)cards.getChildAt(4);
-                assertEquals("Screen off · estimates",((android.widget.TextView)offHeader.getChildAt(0)).getText().toString());
-                for(int index:new int[]{0,1,3,5})
-                    assertEquals(2,((LinearLayout)cards.getChildAt(index)).getChildCount());
+                assertEquals(3,cards.getChildCount());
+                assertEquals(2,((LinearLayout)cards.getChildAt(0)).getChildCount());
+                LinearLayout heading=(LinearLayout)cards.getChildAt(1);
+                assertEquals("Estimates",((android.widget.TextView)heading.getChildAt(0)).getText().toString());
+                LinearLayout estimates=(LinearLayout)cards.getChildAt(2);
+                assertEquals(LinearLayout.HORIZONTAL,estimates.getOrientation());
+                assertEquals(3,estimates.getChildCount());
+                String[] labels={"Screen on","Screen off (awake)","Deep sleep"};
+                for(int i=0;i<labels.length;i++){
+                    LinearLayout card=(LinearLayout)estimates.getChildAt(i);
+                    assertEquals(labels[i],((android.widget.TextView)card.getChildAt(0)).getText().toString());
+                    LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)card.getLayoutParams();
+                    assertEquals(0,params.width);
+                    assertEquals(1f,params.weight,0f);
+                }
                 assertFalse(usage.isShown());
                 assertTrue(usage.hasOnClickListeners());
                 assertTrue(activity.observingLiveReadings());

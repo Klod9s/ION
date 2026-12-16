@@ -6,34 +6,26 @@ import static org.junit.Assert.*;
 import static com.ion.batterymonitor.monitoring.DashboardUsage.*;
 
 public final class DashboardUsageTest {
-    @Test public void screenOnEstimatesExcludeOffTimeAndUseSignedCurrent(){
+    @Test public void compactEstimatesPartitionKnownScreenTimeAndCharge(){
         DashboardUsage d=new DashboardUsage("Discharging");
-        d.add(1800000,1800000,0,1800000,-4,200);
-        d.add(1800000,0,1800000,1000,-1,25);
-        assertEquals(8,d.screenOnRate(),.001);
-        assertEquals(-400,d.screenOnCurrentMa(),.001);
-        DashboardUsage charging=new DashboardUsage("Charging");
-        charging.add(120000,60000,60000,90000,1,20);
-        assertEquals(30,charging.screenOnRate(),.001);
-        assertEquals(600,charging.screenOnCurrentMa(),.001);
+        d.add(600000,180000,420000,300000,-10,100);
+        assertEquals(180000,d.duration(ON));
+        assertEquals(120000,d.duration(AWAKE));
+        assertEquals(300000,d.duration(SLEEP));
+        assertEquals(30,d.observedMah(ON),.001);
+        assertEquals(20,d.observedMah(AWAKE),.001);
+        assertEquals(50,d.observedMah(SLEEP),.001);
+        assertEquals(d.points(TOTAL),d.points(ON)+d.points(AWAKE)+d.points(SLEEP),.001);
     }
 
-    @Test public void screenOnEstimatesRespectCoverageAndDirection(){
+    @Test public void missingUptimeIsNotScreenOffAwake(){
         DashboardUsage d=new DashboardUsage("Discharging");
-        d.add(30000,30000,0,30000,0,5);
-        assertTrue(Double.isNaN(d.screenOnRate()));
-        assertTrue(Double.isNaN(d.screenOnCurrentMa()));
-        d.add(30000,30000,0,30000,0,5);
-        d.add(60000,60000,0,60000,-1,Double.NaN);
-        assertEquals(-600,d.screenOnCurrentMa(),.001);
-        assertEquals(30,d.screenOnRate(),.001);
-        d.add(1000,1000,0,1000,0,Double.NaN);
-        assertTrue(Double.isNaN(d.screenOnCurrentMa()));
-        d.add(120000,120000,0,120000,-1,10);
-        DashboardUsage mixed=new DashboardUsage("Charging");
-        mixed.carryFrom(d);
-        assertTrue(Double.isNaN(mixed.screenOnRate()));
-        assertTrue(Double.isNaN(mixed.screenOnCurrentMa()));
+        d.add(120000,0,120000,-1,-1,10);
+        assertEquals(120000,d.duration(OFF));
+        assertEquals(0,d.duration(AWAKE));
+        assertEquals(0,d.duration(SLEEP));
+        assertTrue(Double.isNaN(d.observedMah(AWAKE)));
+        assertTrue(Double.isNaN(d.observedMah(SLEEP)));
     }
 
     @Test public void screenOffIncludesBothAwakeAndDeepSleep(){

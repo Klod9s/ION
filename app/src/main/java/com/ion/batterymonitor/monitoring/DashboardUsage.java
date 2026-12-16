@@ -68,14 +68,6 @@ public final class DashboardUsage {
     public double mah(int i){return covered[i]>0&&covered[i]==duration[i]?charge[i]:Double.NaN;}
     public double points(int i){return levelTime[i]>0&&levelTime[i]==duration[i]&&change[i]>=0?change[i]:Double.NaN;}
     public double rate(){return !mixed&&duration[TOTAL]>=60000?points(TOTAL)*3600000/duration[TOTAL]:Double.NaN;}
-    public double screenOnRate(){
-        return !mixed && duration[ON]>=60000 ? points(ON)*3600000/duration[ON] : Double.NaN;
-    }
-    public double screenOnCurrentMa(){
-        // Only divide by time with counter readings. Keep the live graph's polarity.
-        if(mixed || covered[ON]<60000 || covered[ON]*2<duration[ON])return Double.NaN;
-        return direction*charge[ON]*3600000/covered[ON];
-    }
     public double sleepShare(){
         return duration[OFF]>0&&duration[SLEEP]+duration[AWAKE]==duration[OFF]
                 ?100.0*duration[SLEEP]/duration[OFF]:Double.NaN;
