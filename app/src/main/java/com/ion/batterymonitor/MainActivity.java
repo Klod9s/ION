@@ -677,9 +677,10 @@ public final class MainActivity extends Activity {
         // Equal insets keep the readings centered in all the space beside the ring.
         if(signature)flow.setPadding(dp(6),0,dp(6),0);
         summary.addView(flow,new LinearLayout.LayoutParams(0,-2,1));
-        state=text("Reading…",signature?13:14,signature?MinimalStyle.SECTION_INK:muted);
+        state=text("Reading…",signature?16:14,signature?MinimalStyle.SECTION_INK:muted);
         state.setId(R.id.ion_battery_status);
-        watts=text("—",signature?(narrow?22:28):(narrow?18:22),fg);
+        int powerSize=signature?(narrow?26:34):(narrow?18:22);
+        watts=text("—",powerSize,fg);
         watts.setId(R.id.ion_battery_power);
         watts.setTypeface(Typeface.DEFAULT_BOLD);
         if(signature){
@@ -691,7 +692,7 @@ public final class MainActivity extends Activity {
             watts.setIncludeFontPadding(false);
             watts.setMaxLines(1);
             // Fit signed power values on small displays without clipping the unit.
-            watts.setAutoSizeTextTypeUniformWithConfiguration(12,narrow?22:28,1,
+            watts.setAutoSizeTextTypeUniformWithConfiguration(12,powerSize,1,
                     android.util.TypedValue.COMPLEX_UNIT_SP);
         }
         flow.addView(state,new LinearLayout.LayoutParams(signature?-2:-1,-2));
@@ -721,7 +722,7 @@ public final class MainActivity extends Activity {
         boolean active=charging||"Discharging".equals(status)||"Full".equals(status);
         int color=active?MinimalStyle.SECTION_INK:muted;
         state.setTextColor(color);
-        setTabIcon(state,charging?R.drawable.ic_metric_bolt:R.drawable.ic_metric_battery,color,16,false);
+        setTabIcon(state,charging?R.drawable.ic_metric_bolt:R.drawable.ic_metric_battery,color,19,false);
         state.setCompoundDrawablePadding(dp(5));
     }
 
