@@ -668,14 +668,14 @@ public final class MainActivity extends Activity {
             percent.setMaxLines(1);
             percent.setPadding(dp(10),0,dp(10),0);
             percent.setAutoSizeTextTypeUniformWithConfiguration(12,27,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            LinearLayout.LayoutParams level=new LinearLayout.LayoutParams(size,size);
-            level.setMarginEnd(dp(narrow?16:22));
-            summary.addView(percent,level);
+            summary.addView(percent,new LinearLayout.LayoutParams(size,size));
         }else summary.addView(percent,new LinearLayout.LayoutParams(0,-2,1));
 
         LinearLayout flow=new LinearLayout(this);
         flow.setOrientation(LinearLayout.VERTICAL);
-        flow.setGravity(Gravity.END);
+        flow.setGravity(signature?Gravity.CENTER_HORIZONTAL:Gravity.END);
+        // Equal insets keep the readings centered in all the space beside the ring.
+        if(signature)flow.setPadding(dp(6),0,dp(6),0);
         summary.addView(flow,new LinearLayout.LayoutParams(0,-2,1));
         state=text("Reading…",signature?13:14,signature?MinimalStyle.SECTION_INK:muted);
         state.setId(R.id.ion_battery_status);
@@ -684,8 +684,8 @@ public final class MainActivity extends Activity {
         watts.setTypeface(Typeface.DEFAULT_BOLD);
         if(signature){
             state.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            state.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
-            watts.setGravity(Gravity.END);
+            state.setGravity(Gravity.CENTER);
+            watts.setGravity(Gravity.CENTER);
             state.setPadding(0,0,0,dp(3));
             watts.setFontFeatureSettings("tnum");
             watts.setIncludeFontPadding(false);
@@ -698,7 +698,7 @@ public final class MainActivity extends Activity {
         flow.addView(watts);
         projection=text("",signature?12:14,muted);
         projection.setVisibility(View.GONE);
-        if(signature){projection.setGravity(Gravity.END);projection.setPadding(0,dp(5),0,0);}
+        if(signature){projection.setGravity(Gravity.CENTER);projection.setPadding(0,dp(5),0,0);}
         (signature?flow:card).addView(projection);
     }
 

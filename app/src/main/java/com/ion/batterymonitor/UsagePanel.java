@@ -15,7 +15,7 @@ final class UsagePanel extends LinearLayout {
     private static final int[] RATE_STATES={ON,OFF};
     private final TextView[] values=new TextView[TOTAL_STATES.length], details=new TextView[TOTAL_STATES.length];
     private final TextView[] rates=new TextView[RATE_STATES.length];
-    private final TextView awake,sleep;
+    private final SplitValue awake,sleep;
     private final MinimalStyle.Palette palette;
     private DashboardUsage previous;
     private double previousCapacity=Double.NaN;
@@ -59,7 +59,7 @@ final class UsagePanel extends LinearLayout {
         return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off."
                 +"\n\nThe top cards keep recording totals. If you both charge and discharge, the cards keep time and the separate charge totals stay here."
                 +"\n\nHourly estimates restart when charging status changes. Each state needs at least one minute of charge readings covering half its time. A dash means there is too little data."
-                +"\n\nScreen off (combined) includes both awake and deep sleep usage. The split shows estimated battery use in each state."
+                +"\n\nAwake here means the phone was running with its screen off. Screen off (combined) includes that time and deep sleep. In Session analysis, Awake also includes screen-on time."
                 +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Shared readings cannot tell how much power the phone used in each state.";
     }
 
@@ -109,13 +109,43 @@ final class UsagePanel extends LinearLayout {
         details[i]=text("—",12,false);
         cell.addView(details[i]);
     }
-    private TextView splitValue(LinearLayout cell,String label){
+    private SplitValue splitValue(LinearLayout cell,String label){
         TextView title=text(label,12,false);
-        if(cell.getChildCount()>0)title.setPadding(0,dp(6),0,0);
+        if(cell.getChildCount()>0)title.setPadding(0,dp(8),0,0);
         cell.addView(title);
-        TextView value=text("—",14,true);
-        cell.addView(value);
+        SplitValue value=new SplitValue(getContext());
+        cell.addView(value,new LayoutParams(-1,-2));
         return value;
+    }
+    private final class SplitValue extends LinearLayout {
+        private final TextView primary=text("—",14,true);
+        private final TextView charge=text("",13,false);
+
+        SplitValue(Context context){
+            super(context);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(0,dp(2),0,0);
+            addView(primary,new LayoutParams(-2,-2,1));
+            addView(charge,new LayoutParams(-2,-2));
+        }
+
+        void show(String value,String equivalent){
+            changed(primary,value);
+            changed(charge,equivalent);
+            charge.setVisibility(equivalent.isEmpty()?GONE:VISIBLE);
+        }
+
+        @Override protected void onMeasure(int widthSpec,int heightSpec){
+            // Stack long readings instead of squeezing the two units together.
+            int gap=dp(8);
+            boolean stack=charge.getVisibility()==VISIBLE && MeasureSpec.getMode(widthSpec)!=MeasureSpec.UNSPECIFIED
+                    && Math.ceil(android.text.Layout.getDesiredWidth(primary.getText(),primary.getPaint()))
+                    +Math.ceil(android.text.Layout.getDesiredWidth(charge.getText(),charge.getPaint()))
+                    +gap>MeasureSpec.getSize(widthSpec);
+            setOrientation(stack?VERTICAL:HORIZONTAL);
+            charge.setPaddingRelative(stack?0:gap,0,0,0);
+            super.onMeasure(widthSpec,heightSpec);
+        }
     }
     private void addRates(){
         LinearLayout row=cardRow();
@@ -131,14 +161,19 @@ final class UsagePanel extends LinearLayout {
             rates[i]=rate;
         }
     }
-    private void updateSplit(TextView view,int state,DashboardUsage d,double capacity,DashboardUsage old,double oldCapacity){
+    private void updateSplit(SplitValue view,int state,DashboardUsage d,double capacity,DashboardUsage old,double oldCapacity){
         if(old!=null && old.knownTime(state)==d.knownTime(state) && old.mixed()==d.mixed()
                 && old.duration(state)==d.duration(state) && same(old.observedMah(state),d.observedMah(state))
                 && same(oldCapacity,capacity))return;
-        if(!d.knownTime(state))changed(view,"—");
-        else if(d.mixed())changed(view,ReadingFormat.time(d.duration(state)));
-        else if(d.duration(state)==0)changed(view,DrainDisplay.percent(0)+" · "+ReadingFormat.counterChange(0));
-        else changed(view,DrainDisplay.amount(d.observedMah(state),capacity));
+        if(!d.knownTime(state))view.show("—","");
+        else if(d.mixed())view.show(ReadingFormat.time(d.duration(state)),"");
+        else if(d.duration(state)==0)view.show(DrainDisplay.percent(0),ReadingFormat.counterChange(0));
+        else {
+            double mah=d.observedMah(state);
+            double points=d.displayPoints(state,capacity);
+            if(Double.isFinite(points))view.show(DrainDisplay.estimatedPercent(points),DrainDisplay.charge(mah));
+            else view.show(DrainDisplay.charge(mah),"");
+        }
     }
     private static void changed(TextView view,String value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
     private static boolean same(double a,double b){return Double.compare(a,b)==0;}

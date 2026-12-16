@@ -110,6 +110,39 @@ public final class MonitorUiTest {
         }
     }
 
+    @Test public void screenOffReadingsUseBothEdgesAndStackWhenCrowded(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                UsagePanel cards=new UsagePanel(activity,new TextView(activity));
+                LinearLayout split=(LinearLayout)((LinearLayout)cards.getChildAt(0)).getChildAt(1);
+                for(int index:new int[]{1,3}){
+                    LinearLayout row=(LinearLayout)split.getChildAt(index);
+                    TextView percent=(TextView)row.getChildAt(0),charge=(TextView)row.getChildAt(1);
+                    assertEquals(DrainDisplay.percent(0),percent.getText().toString());
+                    assertEquals(ReadingFormat.counterChange(0),charge.getText().toString());
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                    int gap=MinimalStyle.dp(activity,8);
+                    int textWidth=(int)Math.ceil(android.text.Layout.getDesiredWidth(percent.getText(),percent.getPaint()))
+                            +(int)Math.ceil(android.text.Layout.getDesiredWidth(charge.getText(),charge.getPaint()));
+                    for(int width:new int[]{textWidth+gap*3,textWidth,textWidth+gap*3}){
+                        row.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+                        row.layout(0,0,width,row.getMeasuredHeight());
+                        if(width==textWidth){
+                            assertEquals(LinearLayout.VERTICAL,row.getOrientation());
+                            assertTrue(charge.getTop()>=percent.getBottom());
+                        }else{
+                            assertEquals(LinearLayout.HORIZONTAL,row.getOrientation());
+                            assertEquals(0,percent.getLeft());
+                            assertEquals(width,charge.getRight());
+                            assertTrue(charge.getPaddingStart()>=gap);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
     @Test public void hourlyCardsMatchTheTwoColumnTotalsOnNarrowScreens(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{

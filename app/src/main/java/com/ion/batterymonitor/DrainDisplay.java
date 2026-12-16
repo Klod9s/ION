@@ -15,9 +15,12 @@ final class DrainDisplay {
     static String estimatedUse(double mah,double capacity){
         return estimatedPercent(share(mah,capacity));
     }
-    static String amount(double mah,double capacity){
+    static String charge(double mah){
         if(!Double.isFinite(mah)||mah<0)return "—";
-        String charge=mah>0&&mah<.05?"<"+ReadingFormat.counterChange(.1):ReadingFormat.counterChange(mah);
+        return mah>0&&mah<.05?"<"+ReadingFormat.counterChange(.1):ReadingFormat.counterChange(mah);
+    }
+    static String amount(double mah,double capacity){
+        String charge=charge(mah);
         double points=share(mah,capacity);
         return Double.isFinite(points)?estimatedPercent(points)+" · "+charge:charge;
     }
