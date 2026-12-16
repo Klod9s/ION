@@ -4,6 +4,8 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -638,8 +640,27 @@ public final class MainActivity extends Activity {
         ((LinearLayout.LayoutParams)card.getLayoutParams()).topMargin=dp(14);
         return card;
     }
+    private int aboutSecondary(){
+        // Keep small text legible against the light card surface.
+        return MinimalStyle.requestedLight(this)?0xff666f78:muted;
+    }
+    private void styleUpdateSwitch(android.widget.Switch toggle){
+        int[][] states={{android.R.attr.state_checked},{}};
+        GradientDrawable track=MinimalStyle.solid(this,palette.line,0,8);
+        track.setSize(dp(32),dp(16));
+        GradientDrawable thumb=MinimalStyle.solid(this,muted,0,8);
+        thumb.setSize(dp(16),dp(16));
+        toggle.setShowText(false);
+        toggle.setSwitchMinWidth(dp(32));
+        toggle.setSwitchPadding(dp(8));
+        toggle.setPaddingRelative(0,0,dp(6),0);
+        toggle.setTrackDrawable(track);
+        toggle.setThumbDrawable(thumb);
+        toggle.setTrackTintList(new ColorStateList(states,new int[]{fg,palette.line}));
+        toggle.setThumbTintList(new ColorStateList(states,new int[]{palette.surface,muted}));
+    }
     private TextView aboutCopy(String message){
-        TextView copy=text(message,12,muted);
+        TextView copy=text(message,12,aboutSecondary());
         copy.setLineSpacing(dp(2),1f);
         copy.setPadding(0,dp(8),0,dp(12));
         return copy;
@@ -659,7 +680,7 @@ public final class MainActivity extends Activity {
             box.setBackground(MinimalStyle.solid(this,palette.surface,palette.line,10));
             box.setPadding(dp(12),dp(10),dp(12),dp(10));
         }
-        box.addView(framed?aboutTitle(label,11):text(label,11,muted));
+        box.addView(framed?aboutTitle(label,11):text(label,11,aboutSecondary()));
         box.addView(aboutTitle(value,14));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
         if(row.getChildCount()>0)lp.setMarginStart(dp(8));
@@ -687,7 +708,7 @@ public final class MainActivity extends Activity {
         about.addView(credits);
         updates=new Updates(version);
         LinearLayout support=aboutCard();
-        support.addView(aboutTitle("SUPPORT DEVELOPMENT",12));
+        support.addView(aboutTitle("SUPPORT DEVELOPMENT",13));
         support.addView(aboutCopy("ION is free, ad-free and open source. If it helps you understand your battery usage, consider supporting the project."));
         support.addView(aboutAction(link("BUY ME A COFFEE","https://buymeacoffee.com/klod9s")));
         pairButtons(support,aboutAction(link("GITHUB",PROJECT)),aboutAction(link("REPORT ISSUE",PROJECT+"/issues/new")));
@@ -708,7 +729,7 @@ public final class MainActivity extends Activity {
         private final android.content.SharedPreferences prefs=getSharedPreferences("release_updates",MODE_PRIVATE);
         private final String installed,prefix;
         private final ReleaseVersion installedVersion;
-        private final TextView heading=aboutTitle("App updates",15),status=text("",12,muted),notes=text("",12,muted);
+        private final TextView heading=aboutTitle("App updates",15),status=text("",12,aboutSecondary()),notes=text("",12,aboutSecondary());
         private final LinearLayout availableBox;
         private final TextView available;
         private final Button check=button("Check for updates"),later=button("Later");
@@ -743,12 +764,13 @@ public final class MainActivity extends Activity {
                 else prefs.edit().putString(prefix+"dismissed",update.tag).apply();
                 render();
             });
-            pairButtons(actions,later,view);
+            pairButtons(actions,aboutAction(later),aboutAction(view));
             card.addView(actions);
             android.widget.Switch auto=new android.widget.Switch(MainActivity.this);
             auto.setText("Automatically check for updates");
             auto.setTextColor(fg);
             auto.setTextSize(13);
+            styleUpdateSwitch(auto);
             auto.setMinHeight(dp(48));
             auto.setChecked(prefs.getBoolean(AUTO,false));
             auto.setOnCheckedChangeListener((v,on)->{
@@ -757,7 +779,7 @@ public final class MainActivity extends Activity {
             });
             card.addView(auto);
             check.setOnClickListener(v->check(true));
-            TextView explanation=text("Checks when Settings opens, at most every 6 hours after a successful check. No background checks.",11,muted);
+            TextView explanation=text("Checks when Settings opens, at most every 6 hours after a successful check. No background checks.",11,aboutSecondary());
             explanation.setPadding(0,0,0,dp(12));
             card.addView(explanation);
             card.addView(aboutAction(check));
