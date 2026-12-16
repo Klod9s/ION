@@ -186,17 +186,6 @@ public final class BatteryUsageActivity extends Activity {
             });
         });
         addAction(trends);
-        if(range==0)addAction(button("Recording totals",false,v->{
-            v.setEnabled(false);
-            engine.recordingTotals(totals->{
-                if(!valid(ticket))return;
-                v.setEnabled(true);
-                ScrollView scroll=new ScrollView(this);
-                scroll.addView(new UsagePanel(this,totals));
-                new MinimalStyle.Builder(this).setTitle("Recording totals").setView(scroll)
-                        .setPositiveButton(android.R.string.ok,null).show();
-            });
-        }));
         if(AccessMode.root(this))body.addView(new RootStatsPanel(this));
     }
 

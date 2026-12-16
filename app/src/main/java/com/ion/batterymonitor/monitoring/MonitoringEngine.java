@@ -49,16 +49,6 @@ public final class MonitoringEngine {
     private Run workerRun;
     public DashboardUsage dashboard(){return currentRun.snapshot;}
 
-    /** Copy the last recorded totals on demand, even when Monitor is detached. */
-    public void recordingTotals(Consumer<DashboardUsage> callback){
-        Run requested=currentRun;
-        worker.execute(()->{
-            DashboardUsage active=recording && workerRun==requested && store!=null ? store.dashboard() : null;
-            DashboardUsage totals=active!=null?active:requested.snapshot;
-            main.post(()->callback.accept(requested==currentRun?totals:currentRun.snapshot));
-        });
-    }
-
     public long projectedMinutes() { return recordingVisible ? projectedMinutes : -1; }
     private volatile long recordingGeneration;
     private long activeGeneration;

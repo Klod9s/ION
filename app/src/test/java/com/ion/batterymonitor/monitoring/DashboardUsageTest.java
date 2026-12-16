@@ -6,6 +6,36 @@ import static org.junit.Assert.*;
 import static com.ion.batterymonitor.monitoring.DashboardUsage.*;
 
 public final class DashboardUsageTest {
+    @Test public void screenOnEstimatesExcludeOffTimeAndUseSignedCurrent(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        d.add(1800000,1800000,0,1800000,-4,200);
+        d.add(1800000,0,1800000,1000,-1,25);
+        assertEquals(8,d.screenOnRate(),.001);
+        assertEquals(-400,d.screenOnCurrentMa(),.001);
+        DashboardUsage charging=new DashboardUsage("Charging");
+        charging.add(120000,60000,60000,90000,1,20);
+        assertEquals(30,charging.screenOnRate(),.001);
+        assertEquals(600,charging.screenOnCurrentMa(),.001);
+    }
+
+    @Test public void screenOnEstimatesRespectCoverageAndDirection(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        d.add(30000,30000,0,30000,0,5);
+        assertTrue(Double.isNaN(d.screenOnRate()));
+        assertTrue(Double.isNaN(d.screenOnCurrentMa()));
+        d.add(30000,30000,0,30000,0,5);
+        d.add(60000,60000,0,60000,-1,Double.NaN);
+        assertEquals(-600,d.screenOnCurrentMa(),.001);
+        assertEquals(30,d.screenOnRate(),.001);
+        d.add(1000,1000,0,1000,0,Double.NaN);
+        assertTrue(Double.isNaN(d.screenOnCurrentMa()));
+        d.add(120000,120000,0,120000,-1,10);
+        DashboardUsage mixed=new DashboardUsage("Charging");
+        mixed.carryFrom(d);
+        assertTrue(Double.isNaN(mixed.screenOnRate()));
+        assertTrue(Double.isNaN(mixed.screenOnCurrentMa()));
+    }
+
     @Test public void screenOffIncludesBothAwakeAndDeepSleep(){
         DashboardUsage d=new DashboardUsage("Discharging");
         long minute=60000L;

@@ -26,9 +26,11 @@ The database is now version 8. Back up before upgrading. Older APKs cannot open 
 
 ## Battery usage
 
-Open **Health → Battery usage** or **Sessions → ⋮ → Discharge summary**. Tap refresh for a new snapshot. Monitor ends at **Charge counter** and only shows live readings and recording controls.
+Open **Health → Battery usage** or **Sessions → ⋮ → Discharge summary**. Tap refresh for a new snapshot.
 
-Choose **Current** or **Latest** and tap **Recording totals** for the current or most recently stopped recording. Totals reset when monitoring starts and freeze in memory on stop until the next start or process exit. They include charging and discharging across session boundaries. Reopen the dialog to see the latest measurements.
+On **Monitor**, live cards below **Charge counter** start at zero, reset when monitoring starts and freeze on stop until the next start or process exit. Tap **Total** or the info icon for charge gained and used across sessions. If a recording spans both charging and discharging, the cards keep time and hide rates that would mix the two directions.
+
+**Screen on · estimates** shows battery percentage points per hour after a minute of screen-on time. Average current uses only intervals with charge counter readings and requires at least one minute of readings covering half the screen-on time. Negative current means discharge.
 
 While the screen is off, the phone may stay awake for background work or enter deep sleep. ION estimates this split using elapsed time and uptime. A tilde marks estimates based on time in each state. Missing intervals are excluded. Session analysis shows awake and deep sleep across the whole session.
 
@@ -113,5 +115,5 @@ The calibration approach is informed by reviewing ONYX but implemented independe
 2. Unplug and verify negative current/watts; plug in and verify positive net battery current while charging. Full/limited charging may be near zero or negative.
 3. Observe automatic inference while awake; an mA-reporting device can require at least two minutes with changing charge counter. Try manual µA/mA and reset; reopen and verify persistence.
 4. Repeat on Redmi Turbo 4 Pro and Honor 400 Pro; record raw readings, normalized readings, status and confidence. On ambiguous sensors compare against a trusted reference before accepting results.
-5. Check minimal dashboard, current graph, inputs, all confirmation dialogs and selection lists; rotate, background and resume. Turn monitoring on, confirm the notification, lock and unlock, switch charging state, then turn it off via the notification. Confirm the switch follows the notification and Quick Settings tile. Open Health → Battery usage → Recording totals. Check that totals freeze on stop, survive rotation and reset on the next start. Refresh session history and inspect coverage and counter change. Force-stop during recording, reopen and verify an interrupted row; monitoring must not silently restart.
+5. Check minimal dashboard, current graph, inputs, all confirmation dialogs and selection lists; rotate, background and resume. Turn monitoring on, confirm the notification, lock and unlock, switch charging state, then turn it off via the notification. Confirm the switch follows the notification and Quick Settings tile. Check that the live Monitor cards freeze on stop, survive rotation and reset on the next start. Verify that Screen on estimates appear above Screen off estimates. Open Health → Battery usage. Refresh session history and inspect coverage and counter change. Force-stop during recording, reopen and verify an interrupted row; monitoring must not silently restart.
 6. Test with a device missing current or counter support; verify missing reads are not treated as valid zero. Some vendor firmware reports false zero; this cannot always be distinguished from genuine zero.

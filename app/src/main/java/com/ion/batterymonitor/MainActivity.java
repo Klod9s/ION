@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
     private static final int PAGE_SIZE=20;
     private int visibleSessions=PAGE_SIZE;
     private long shownEta = -1;
+    private UsagePanel usagePanel;
     private LinearLayout settingsCard;
     private TextView hardwareFull,hardwareHealth;
     private int publicCycles=-1;
@@ -188,6 +189,9 @@ public final class MainActivity extends Activity {
         voltage=reading("Voltage",true);
         temp=reading("Temperature",true);
         counterValue=reading("Charge counter",true);
+        usagePanel=new UsagePanel(this);
+        usagePanel.setId(R.id.ion_monitor_cards);
+        content.addView(usagePanel);
         content=body(3);
         tabHeader("SETTINGS");
         settingsCard=panel("Color mode");
@@ -505,7 +509,7 @@ public final class MainActivity extends Activity {
         monitoring.removeCallbacks(recordingChanged);
         monitoring.display(engine.isRecording());
         monitoring.setEnabled(true);
-        renderAverage(engine.dashboard());
+        renderUsage(engine.dashboard());
         if(!engine.isRecording()){
             shownEta=-1;
             projection.setVisibility(View.GONE);
@@ -958,7 +962,8 @@ public final class MainActivity extends Activity {
         if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);
     }
     private static boolean same(double a,double b){return Double.doubleToLongBits(a)==Double.doubleToLongBits(b);}
-    private void renderAverage(DashboardUsage data){
+    private void renderUsage(DashboardUsage data){
+        usagePanel.update(data);
         changedText(averageLabel,data.mixed()?"Average flow":data.direction>0?"Average charge":"Average usage");
         double rate=data.duration(DashboardUsage.TOTAL)<60000?0:data.rate();
         if(!same(lastRate,rate)){
@@ -974,7 +979,7 @@ public final class MainActivity extends Activity {
         if(old==null||old.chargeUah!=s.chargeUah)changedText(counterValue,s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
         if(old==null||!same(old.percent,s.percent))changedText(percent,fmt(s.percent,"%.0f%%"));
         if(old==null||!old.status.equals(s.status))changedText(state,s.status);
-        renderAverage(engine.dashboard());
+        renderUsage(engine.dashboard());
         long eta=engine.projectedMinutes();
         if(old==null||eta!=shownEta||!old.status.equals(s.status)){
             shownEta=eta;
