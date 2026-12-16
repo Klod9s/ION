@@ -111,7 +111,7 @@ public final class SessionAnalysisActivity extends Activity {
         if(eta>0)row(hero,charging?"Until full":"Time left","~"+time(eta*60000L));
         if(Double.isFinite(e.capacity))row(hero,"Est. capacity",fmt(e.capacity,"%.0f mAh"));
 
-        LinearLayout screen=section("Activity",()->"Deep sleep percentage is the share of known elapsed time (awake plus asleep). Unknown screen time is not assigned.");
+        LinearLayout screen=section("Activity",()->"Screen on and off describe the display. Awake and deep sleep describe the phone across the whole session. The phone can stay awake while the screen is off. Deep sleep percentage uses the time with known awake or sleep state.");
         row(screen,"Screen on",time(e.onMs));
         row(screen,"Screen off",time(e.offMs));
         row(screen,"Awake",time(e.awakeMs));
@@ -126,6 +126,7 @@ public final class SessionAnalysisActivity extends Activity {
 
         LinearLayout energy=section("Battery readings",()->readingInfo(e));
         if(e.directional()){
+            coverageBar(energy,session);
             row(energy,"Average power",ReadingFormat.power(avg(e)));
             row(energy,"Avg. current (sampled)",rate(session.mah,session.covered));
             row(energy,"Peak power",ReadingFormat.power(e.peakW));
@@ -134,7 +135,6 @@ public final class SessionAnalysisActivity extends Activity {
         chargeRow(energy,e);
         if(e.directional()){
             row(energy,charging?"Measured energy gained":"Measured energy used",fmt(session.covered>0?session.wh:Double.NaN,"%.3f Wh"));
-            coverageBar(energy,session);
         }
         if(charging)showChargeCurve(e,energy);
     }

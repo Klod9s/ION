@@ -4,4 +4,5 @@
     <item type="id" name="ion_alerts" />
     <item type="id" name="ion_access_mode"/>
     <item type="id" name="ion_root_insights"/>
+    <item type="id" name="ion_battery_usage"/>
 </resources>

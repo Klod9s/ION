@@ -185,8 +185,25 @@ public final class BatteryUsageActivity extends Activity {
                 showTrends(result);
             });
         });
-        body.addView(trends);
+        addAction(trends);
+        if(range==0)addAction(button("Recording totals",false,v->{
+            v.setEnabled(false);
+            engine.recordingTotals(totals->{
+                if(!valid(ticket))return;
+                v.setEnabled(true);
+                ScrollView scroll=new ScrollView(this);
+                scroll.addView(new UsagePanel(this,totals));
+                new MinimalStyle.Builder(this).setTitle("Recording totals").setView(scroll)
+                        .setPositiveButton(android.R.string.ok,null).show();
+            });
+        }));
         if(AccessMode.root(this))body.addView(new RootStatsPanel(this));
+    }
+
+    private void addAction(Button action){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(10);
+        body.addView(action,lp);
     }
 
     private void showTrends(UsageTrends trends){
@@ -216,7 +233,7 @@ public final class BatteryUsageActivity extends Activity {
         return Double.isFinite(v)?String.format(Locale.getDefault(),pattern,v):missing;
     }
     private static String usageInfo(DrainSummary data,String period,String capacity){
-        String guide="The bar shows screen-on and screen-off time. Gaps mean the screen state was unknown. Deep sleep can overlap screen-off time.";
+        String guide="The bar shows screen-on and screen-off time. Gaps mean the screen state was unknown. The phone can stay awake while the screen is off. Deep sleep measures time the system was suspended, including periods when screen state was unknown.";
         if(data.count()==0)return guide+"\n\n"+capacity;
         return period+"\nAverage drain  "+ReadingFormat.levelRate(data.levelRate())
                 +"\n\n"+guide

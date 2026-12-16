@@ -6,6 +6,17 @@ import static org.junit.Assert.*;
 import static com.ion.batterymonitor.monitoring.DashboardUsage.*;
 
 public final class DashboardUsageTest {
+    @Test public void screenOffIncludesBothAwakeAndDeepSleep(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        long minute=60000L;
+        d.add(60*minute,0,60*minute,10*minute,-1,30);
+        assertEquals(0,d.duration(ON));
+        assertEquals(60*minute,d.duration(OFF));
+        assertEquals(10*minute,d.duration(AWAKE));
+        assertEquals(50*minute,d.duration(SLEEP));
+        assertEquals(100.0*50/60,d.sleepShare(),.001);
+    }
+
     @Test public void splitPreservesTotalsAndBoundsSleepToOffTime(){
         DashboardUsage d=new DashboardUsage("Discharging");
         d.add(600000,120000,480000,240000,-5,100);

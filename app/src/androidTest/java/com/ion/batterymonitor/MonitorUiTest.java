@@ -69,10 +69,14 @@ public final class MonitorUiTest {
                 LinearLayout nav=activity.findViewById(R.id.ion_tabs);
                 assertEquals(MinimalStyle.dp(activity,52),nav.getLayoutParams().height);
                 assertEquals(4,nav.getChildCount());
+                android.view.View usage=activity.findViewById(R.id.ion_battery_usage);
+                assertFalse(usage.isShown());
+                assertTrue(usage.hasOnClickListeners());
                 assertTrue(activity.observingLiveReadings());
                 for(int i=1;i<4;i++){
                     nav.getChildAt(i).performClick();
                     assertTrue(nav.getChildAt(i).isSelected());
+                    assertEquals(i==2,usage.isShown());
                     assertFalse(activity.observingLiveReadings());
                 }
                 nav.getChildAt(0).performClick();
@@ -90,6 +94,7 @@ public final class MonitorUiTest {
             scenario.onActivity(activity->{
                 LinearLayout nav=activity.findViewById(R.id.ion_tabs);
                 assertTrue(nav.getChildAt(2).isSelected());
+                assertTrue(activity.findViewById(R.id.ion_battery_usage).isShown());
                 assertFalse(activity.observingLiveReadings());
                 nav.getChildAt(0).performClick();
                 MonitoringSwitch toggle=activity.findViewById(R.id.ion_monitoring);

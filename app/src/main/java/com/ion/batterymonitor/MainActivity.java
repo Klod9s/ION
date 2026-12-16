@@ -48,7 +48,6 @@ public final class MainActivity extends Activity {
     private static final int PAGE_SIZE=20;
     private int visibleSessions=PAGE_SIZE;
     private long shownEta = -1;
-    private UsagePanel usagePanel;
     private LinearLayout settingsCard;
     private TextView hardwareFull,hardwareHealth;
     private int publicCycles=-1;
@@ -189,20 +188,6 @@ public final class MainActivity extends Activity {
         voltage=reading("Voltage",true);
         temp=reading("Temperature",true);
         counterValue=reading("Charge counter",true);
-        LinearLayout usage=panel("Battery usage");
-        usage.setFocusable(true);
-        usage.setBackground(MinimalStyle.ripple(this,MinimalStyle.card(this),6));
-        usage.setOnClickListener(v->startActivity(new Intent(this,BatteryUsageActivity.class)));
-        TextView usageTitle=(TextView)usage.getChildAt(0);
-        android.graphics.drawable.Drawable chevron=getDrawable(R.drawable.ic_usage_open);
-        if(chevron!=null){
-            chevron=chevron.mutate();
-            chevron.setTint(muted);
-            chevron.setBounds(0,0,dp(18),dp(18));
-            usageTitle.setCompoundDrawablesRelative(null,null,chevron,null);
-        }
-        usagePanel=new UsagePanel(this);
-        content.addView(usagePanel);
         content=body(3);
         tabHeader("SETTINGS");
         settingsCard=panel("Color mode");
@@ -266,6 +251,20 @@ public final class MainActivity extends Activity {
         hardwareFull=metricTile(hardwareRow,R.drawable.ic_action_capacity,"Full capacity",false);
         hardwareHealth=metricTile(hardwareRow,R.drawable.nav_health,"Hardware health",true);
         syncHardwareHealth();
+        LinearLayout usage=panel("Battery usage");
+        usage.setId(R.id.ion_battery_usage);
+        usage.setMinimumHeight(dp(48));
+        usage.setFocusable(true);
+        usage.setBackground(MinimalStyle.ripple(this,MinimalStyle.card(this),6));
+        usage.setOnClickListener(v->startActivity(new Intent(this,BatteryUsageActivity.class)));
+        TextView usageTitle=(TextView)usage.getChildAt(0);
+        android.graphics.drawable.Drawable chevron=getDrawable(R.drawable.ic_usage_open);
+        if(chevron!=null){
+            chevron=chevron.mutate();
+            chevron.setTint(muted);
+            chevron.setBounds(0,0,dp(18),dp(18));
+            usageTitle.setCompoundDrawablesRelative(null,null,chevron,null);
+        }
         capacityHistory=panel("Recent charges");
         content=body(3);
         Button alertsButton=setting(getString(R.string.alerts_title),R.drawable.ic_action_bell,v->
@@ -506,7 +505,7 @@ public final class MainActivity extends Activity {
         monitoring.removeCallbacks(recordingChanged);
         monitoring.display(engine.isRecording());
         monitoring.setEnabled(true);
-        renderUsage(engine.dashboard());
+        renderAverage(engine.dashboard());
         if(!engine.isRecording()){
             shownEta=-1;
             projection.setVisibility(View.GONE);
@@ -959,8 +958,7 @@ public final class MainActivity extends Activity {
         if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);
     }
     private static boolean same(double a,double b){return Double.doubleToLongBits(a)==Double.doubleToLongBits(b);}
-    private void renderUsage(DashboardUsage data){
-        usagePanel.update(data);
+    private void renderAverage(DashboardUsage data){
         changedText(averageLabel,data.mixed()?"Average flow":data.direction>0?"Average charge":"Average usage");
         double rate=data.duration(DashboardUsage.TOTAL)<60000?0:data.rate();
         if(!same(lastRate,rate)){
@@ -976,7 +974,7 @@ public final class MainActivity extends Activity {
         if(old==null||old.chargeUah!=s.chargeUah)changedText(counterValue,s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
         if(old==null||!same(old.percent,s.percent))changedText(percent,fmt(s.percent,"%.0f%%"));
         if(old==null||!old.status.equals(s.status))changedText(state,s.status);
-        renderUsage(engine.dashboard());
+        renderAverage(engine.dashboard());
         long eta=engine.projectedMinutes();
         if(old==null||eta!=shownEta||!old.status.equals(s.status)){
             shownEta=eta;
