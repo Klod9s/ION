@@ -37,6 +37,13 @@ final class BatteryAlerts {
         }
     }
     void reset(){policy.reset();}
+    void targetChanged(int high){
+        // A sample may have observed the new preference before this worker task.
+        if(high==lastHigh)return;
+        silenceTarget(context);
+        policy.reset(AlertPolicy.HIGH);
+        lastHigh=high;
+    }
     void observe(BatterySnapshot s){
         int high=prefs.getInt("high",0),low=prefs.getInt("low",0),hot=prefs.getInt("hot",0);
         boolean charging="Charging".equals(s.status)||"Full".equals(s.status);

@@ -290,7 +290,7 @@ public final class MainActivity extends Activity {
         alertsButton.setId(R.id.ion_alerts);
         alertsButton.setOnClickListener(v->editAlerts());
         Button cells=setting("Battery cells",R.drawable.ic_metric_battery,v->
-                info("Battery cells","Auto looks for a series battery and compares the battery driver with the rated capacity. Single-cell keeps the original readings. Use Dual-cell for two cells in series if Auto misses them. With only a driver rating, this treats it as half the total. For parallel cells, keep Auto.\n\nEnter the advertised total in Health → Design capacity if needed. Capacity estimates use the equivalent mAh. Voltage, current, power and the live counter stay as reported."));
+                info("Battery cells","Auto looks for a series battery and compares the battery driver with the rated capacity. Single-cell keeps the original readings. Use Dual-cell for two cells in series if Auto misses them. If only one rating is available, ION keeps it unchanged. For parallel cells, keep Auto.\n\nEnter the advertised total in Health → Design capacity if needed. Capacity estimates use the equivalent mAh. Voltage, current, power and the live counter stay as reported."));
         String[] modes={"Auto","Single-cell","Dual-cell (series)"};
         cells.setText("Battery cells: "+modes[HardwareHealth.mode(this).ordinal()]);
         cells.setOnClickListener(v->new MinimalStyle.Builder(this).setTitle("Battery cells")
@@ -369,8 +369,11 @@ public final class MainActivity extends Activity {
         content.addView(pinBanner,bannerParams);
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);
         content.addView(history,new LinearLayout.LayoutParams(-1,-2));
-        if(getLastNonConfigurationInstance() instanceof String[])
-            queueDelete(java.util.Arrays.asList((String[])getLastNonConfigurationInstance()));
+        if(getLastNonConfigurationInstance() instanceof PendingUndo){
+            PendingUndo undo=(PendingUndo)getLastNonConfigurationInstance();
+            pendingDeletes.addAll(undo.ids);
+            showUndo(undo.deadline);
+        }
         if(saved!=null)pinnedUid=saved.getString("pin_uid");
         showTab(saved==null?0:Math.max(0,Math.min(tabs.length-1,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
@@ -495,6 +498,15 @@ public final class MainActivity extends Activity {
         pin(first.uid);
     }
     private final java.util.Set<String> pendingDeletes=new java.util.HashSet<>();
+    private static final class PendingUndo {
+        final List<String> ids;
+        final long deadline;
+        PendingUndo(java.util.Set<String> ids,long deadline){
+            this.ids=new ArrayList<>(ids);
+            this.deadline=deadline;
+        }
+    }
+    private long undoDeadline;
     private final Runnable finishDelete=this::commitDeletes;
     private LinearLayout undoBar;
     private TextView undoMessage;
@@ -527,11 +539,15 @@ public final class MainActivity extends Activity {
     private void queueDelete(java.util.Collection<String> ids){
         pendingDeletes.addAll(ids);
         if(pendingDeletes.contains(pinnedUid))pinnedUid=null;
+        showUndo(android.os.SystemClock.uptimeMillis()+5500);
+    }
+    private void showUndo(long deadline){
+        undoDeadline=deadline;
         int count=pendingDeletes.size();
         undoMessage.setText(count==1?"Session deleted":count+" sessions deleted");
         undoBar.setVisibility(View.VISIBLE);
         undoBar.removeCallbacks(finishDelete);
-        undoBar.postDelayed(finishDelete,5500);
+        undoBar.postDelayed(finishDelete,Math.max(0L,deadline-android.os.SystemClock.uptimeMillis()));
         renderHistoryCards();
     }
     private void commitDeletes(){
@@ -610,7 +626,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override public Object onRetainNonConfigurationInstance(){
-        return pendingDeletes.isEmpty()?null:pendingDeletes.toArray(new String[0]);
+        return pendingDeletes.isEmpty()?null:new PendingUndo(pendingDeletes,undoDeadline);
     }
     @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putString("pin_uid",pinnedUid);super.onSaveInstanceState(state);}
     private LinearLayout metricRow(){
@@ -1090,8 +1106,9 @@ public final class MainActivity extends Activity {
         new MinimalStyle.Builder(this).setTitle(R.string.alerts_title).setView(scroll)
                 .setPositiveButton("Save",(d,w)->{
                     int target=high.value();
-                    if(target!=prefs.getInt("high",0))engine.silenceChargeAlarm();
+                    boolean changed=target!=prefs.getInt("high",0);
                     prefs.edit().putInt("high",target).putInt("low",low.value()).putInt("hot",hot.value()).apply();
+                    if(changed)engine.chargeTargetChanged(target);
                 })
                 .setNegativeButton(android.R.string.cancel,null).show();
     }

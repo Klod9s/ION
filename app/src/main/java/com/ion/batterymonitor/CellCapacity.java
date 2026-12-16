@@ -31,13 +31,10 @@ final class CellCapacity {
         if(!series)return new CellCapacity(false,design,1,1);
 
         if(manual==0 && split)design=profile;
-        // With one source and no corroboration only the explicit override can rescale it.
-        if(mode==Mode.DUAL && manual==0 && driver>0 && profile==0 && nativeRating<=15000
-                && !half(gauge,nativeRating)){
-            design=2*nativeRating;
-        }
+        // A lone rating may already be the advertised total. Never invent a second
+        // rating from it. A manual total can supply the missing comparison.
         int driverFactor=half(driver,design)?2:1;
-        boolean nativeCounter=driverFactor==2 || (mode==Mode.DUAL && (driver==0 || manual>0));
+        boolean nativeCounter=driverFactor==2 || (mode==Mode.DUAL && driver==0 && manual>0);
         // A counter already on the advertised scale must not be doubled.
         if(design>0 && gauge>=design*.68)nativeCounter=false;
         else if(half(gauge,design))nativeCounter=true;

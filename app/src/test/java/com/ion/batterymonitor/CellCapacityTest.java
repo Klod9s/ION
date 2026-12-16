@@ -36,11 +36,27 @@ public class CellCapacityTest {
         assertEquals(4800,c.capacity(2400),0);
         assertEquals(2500,c.counterDesign());
         assertTrue(Double.isNaN(c.capacity(Double.NaN)));
-        assertEquals(5000,CellCapacity.resolve(DUAL,0,2500,0,0,2400).designMah);
+        assertEquals(5000,CellCapacity.resolve(DUAL,0,2500,0,5000,2400).designMah);
         CellCapacity single=CellCapacity.resolve(SINGLE,8200,2500,5000,5100,2400);
         assertEquals(5100,single.designMah);
         assertEquals(2400,single.capacity(2400),0);
         assertEquals(0,CellCapacity.resolve(AUTO,0,0,0,0,Double.NaN).designMah);
+    }
+    @Test public void loneDriverRatingIsNotDoubled(){
+        CellCapacity c=CellCapacity.resolve(DUAL,8100,5000,0,0,4800);
+        assertEquals(5000,c.designMah);
+        assertEquals(5000,c.counterDesign());
+        assertEquals(4800,c.full(4800,5000),0);
+        assertEquals(4800,c.capacity(4800),0);
+        assertEquals(2500,CellCapacity.resolve(DUAL,8100,2500,0,0,2400).designMah);
+    }
+    @Test public void matchingRatedValuesWithMissingGaugeKeepNativeUnits(){
+        CellCapacity c=CellCapacity.resolve(DUAL,8200,5000,0,5000,Double.NaN);
+        assertEquals(5000,c.counterDesign());
+        assertEquals(3100,c.capacity(3100),0);
+        CellCapacity split=CellCapacity.resolve(DUAL,4100,2500,0,5000,Double.NaN);
+        assertEquals(2500,split.counterDesign());
+        assertEquals(4800,split.capacity(2400),0);
     }
     @Test public void equivalentCurrentAndVoltageGiveSameSignedPower(){
         BatterySnapshot pack=new BatterySnapshot(0,0,0,50,-1000,8,25,"Discharging","","");

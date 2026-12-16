@@ -109,8 +109,8 @@ public final class MonitoringEngine {
             if(!recording)reschedule(false);
         });
     }
-    public void silenceChargeAlarm(){
-        worker.execute(()->BatteryAlerts.silenceTarget(context));
+    public void chargeTargetChanged(int target){
+        worker.execute(()->alerts.targetChanged(target));
     }
     public void setRecording(boolean enabled) {
         if(enabled&&!recordingVisible)currentRun=new Run();
