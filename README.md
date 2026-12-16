@@ -1,19 +1,31 @@
 # ION · Battery monitor
 
-ION has one APK with two access modes: **Standard** (default) and **Root**, selected in Settings. Both use the same monitoring engine, minimal themes, package ID and database. Root adds optional, read-only diagnostics without changing the sampling engine. Stop recording before updating the APK and use the same signing key.
+ION helps you measure charging speed, compare battery drain across sessions and find out how much time your phone spends awake with the screen off. Monitoring works offline. The same APK supports **Standard** mode and optional read-only **Root** diagnostics.
 
-## Build and test
+**Android 8.0+** · **GNU GPLv3** · [Release notes](RELEASE_NOTES.md) · [Releases](https://github.com/Klod9s/ION/releases) · [Report an issue](https://github.com/Klod9s/ION/issues/new)
 
-Use Android SDK 37, Gradle 9.6.0 and AGP 9.5.1. The Gradle daemon requests JDK 25. Set `sdk.dir` locally if the committed development path differs. This checkout contains wrapper properties only. Use your existing wrapper JAR or replace `java -jar gradle\wrapper\gradle-wrapper.jar` with an installed `gradle` command.
+## Get started
 
-From the ION directory in PowerShell:
+1. Install the signed APK from [GitHub Releases](https://github.com/Klod9s/ION/releases) when available. Leave **Settings → Access mode** on **Standard** unless you want additional diagnostics on a rooted device.
+2. Open **Monitor** and switch monitoring on. Use your phone normally, then switch monitoring off to finish the session.
+3. Open **Sessions** and tap a card. To compare two finished sessions, swipe left on the first and tap the second.
+4. Visit **Health** after a few charges. A qualifying charge gains at least 20 percentage points over at least 10 minutes with consistent readings.
 
-```powershell
-java -jar gradle\wrapper\gradle-wrapper.jar clean testDebugUnitTest lintDebug lintRelease assembleDebug assembleRelease
-adb install -r app\build\outputs\apk\debug\app-debug.apk
-```
+**Upgrading from a development build?** Stop recording and export your sessions first. Use the same signing key for updates. Older versions may be unable to read the upgraded database.
 
-ION 1.0.0 (version code 5) enables R8 optimization and resource shrinking for release builds. The command above produces an unsigned release APK. Use Android Studio’s **Generate Signed Bundle / APK** with your release key before distribution. Keep the matching mapping file from `app/build/outputs/mapping/release/mapping.txt` for crash reports. Monitoring works offline. ION uses Internet permission to check public GitHub releases from Settings. Automatic checks are off by default. When enabled, opening Settings checks at most once every six hours after success, with a 15-minute retry delay after failure. Manual checks bypass the delay. Stable builds show newer stable releases with an APK attached. View release opens GitHub for manual installation. No battery data is sent. Use **Settings → Access mode** to change modes without reinstalling.
+## Session controls
+
+| Action | Where to find it |
+| --- | --- |
+| Restore a JSON archive | Stop monitoring, then tap **Sessions → Import** |
+| Back up finished sessions | **More → Export sessions** |
+| Save a spreadsheet summary | **More → Export CSV** |
+| Compare two sessions | **More → Compare sessions**, or swipe left to pin |
+| Review discharge totals | **More → Discharge summary** |
+| Delete one session | Swipe right or use the card’s **More → Delete** |
+| Clear saved history | **More → Delete all**, then confirm. Active recordings continue. |
+
+Tap **Undo** within 5.5 seconds to recover pending deletions. If you delete several sessions in a row, Undo restores the group.
 
 ## Standard monitoring
 
@@ -23,7 +35,7 @@ ION 1.0.0 (version code 5) enables R8 optimization and resource shrinking for re
 - **About** contains app updates, support links, metric explanations and credits.
 - **Settings** groups color mode, current unit, app activity and alerts in one card. Choose System default, Light or Dark. Current calibration stays automatic unless you override the unit. Screen transitions now split elapsed time at an observed broadcast. Multiple or unobserved transitions remain unassigned. Mixed counter deltas are excluded. There is no timer during screen-off, reboot autostart or wake lock. Android can delay broadcasts and alerts.
 
-The database is now version 8. Back up before upgrading. Older APKs cannot open the upgraded database in place. Charging sessions retain bounded observations of power and temperature by battery percentage, not a per-second timeline. Device testing is still required for notification delivery, sensor accuracy, session continuity and overhead.
+ION uses database schema 8. Charging sessions retain bounded observations of power and temperature by battery percentage, not a per-second timeline. Device testing is still required for notification delivery, sensor accuracy, session continuity and overhead.
 
 ## Battery usage
 
@@ -65,7 +77,7 @@ App percentages use all retained eligible screen-on drain, including unassigned 
 
 ### History, backup and alerts
 
-- **Sessions → More** offers Compare sessions, Export CSV, Export sessions (JSON), Discharge summary and Delete all. Stop recording and use **Sessions → Import** to restore JSON. Swipe left to pin a finished session, then tap or swipe left on another to compare. Swipe right to delete. Delete all asks for confirmation and excludes ongoing recordings. Tap **Undo** within 5.5 seconds to restore pending deletions. JSON v1 keeps finished sessions, anonymous drain windows and optional crossing times. The 10,000-session and 12 MiB limits apply. Restore streams and validates entries in a transaction. Repeated restore keeps existing identifiers. Android usage events, package names and preferences are excluded.
+- JSON v1 keeps finished sessions, anonymous drain windows and optional crossing times. The 10,000-session and 12 MiB limits apply. Restore streams and validates entries in a transaction. Repeated restore keeps existing identifiers. Android usage events, package names and preferences are excluded.
 - **Settings → Include restored history in estimates** is off by default. Same-installation sessions count automatically. Enable the switch only when all restored sessions belong to this battery. It includes foreign and legacy backups in health, trends and discharge estimates. It never enables local app matching for those sessions. Pre-v6 databases cannot distinguish earlier imports.
 - **Settings → Battery alerts** provides independent charge target, low battery and temperature alerts. Low battery requires confirmed discharge. Monitoring and notification access are required. Android can delay delivery. Add ION's Quick Settings tile to start with confirmation or stop monitoring.
 
@@ -89,13 +101,33 @@ Tap **Use as baseline**, use the phone while unplugged and return to read again.
 
 Available battery, BMS and USB values use standard Linux power-supply units. Drivers can disagree or use other units. Full/design ratios are separate from Standard health estimates. USB limits do not measure wall power. Kernel wakeup counts may span the current boot. These tools issue no charging, kernel or BatteryStats reset commands.
 
-### On-device checks before merging
+### Root mode device checks
 
 1. Verify Standard works on an unrooted phone, with optional Usage Access and without root prompts. Confirm session history survives the upgrade.
 2. While recording, select Root. Confirm recording alone does not request root, then enter Health. Deny the request and verify recording continues; retry and grant on a rooted phone.
 3. Compare the read-only battery report with Android battery usage, including baseline comparisons, missing fields and vendor-specific sensors. Verify timeouts and rotation/back navigation.
 4. Switch back to Standard during monitoring; confirm Root entry points disappear and settings survive recreation. Root mode does not change monitoring cadence.
 5. Benchmark matching screen-off and visible monitoring runs. Run connectedDebugAndroidTest for the mode-gating, database migration and existing UI tests.
+
+## Build and test
+
+Use Android SDK 37, Gradle 9.6.0, Android Gradle Plugin 9.5.1 and JDK 25. Set `sdk.dir` in your local `local.properties` if needed. This checkout includes the wrapper properties only. If the launcher is missing, use an installed Gradle 9.6.0 to run `gradle wrapper --gradle-version 9.6.0` once.
+
+From the project root in PowerShell, run the local checks and builds:
+
+```powershell
+.\gradlew.bat clean testDebugUnitTest lintDebug lintRelease assembleDebug assembleRelease
+```
+
+With an authorized Android device or emulator connected, run the instrumentation tests:
+
+```powershell
+.\gradlew.bat connectedDebugAndroidTest
+```
+
+Open `app/build/reports/androidTests/connected/debug/index.html` to review device test results.
+
+ION 1.0.0 (version code 5) enables R8 optimization and resource shrinking for release builds. The assembleRelease task produces an unsigned release APK. Use Android Studio’s **Generate Signed Bundle / APK** with your release key before distribution. Keep the matching mapping file from `app/build/outputs/mapping/release/mapping.txt` for crash reports. Monitoring works offline. ION uses Internet permission to check public GitHub releases from About. Automatic checks are off by default. When enabled, opening About checks at most once every six hours after success, with a 15-minute retry delay after failure. Manual checks bypass the delay. Stable builds show newer stable releases with an APK attached. View release opens GitHub for manual installation. No battery data is sent. Use **Settings → Access mode** to change modes without reinstalling.
 
 ## Architecture
 
