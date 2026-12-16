@@ -15,25 +15,34 @@ final class UsagePanel extends LinearLayout {
     private final int[] kinds={TOTAL,SLEEP,ON,OFF,AWAKE,SLEEP};
     private final MinimalStyle.Palette palette;
     private DashboardUsage previous;
-    private TextView directionTotals;
 
     public UsagePanel(Context context){
         super(context);
         palette=MinimalStyle.palette(context);
         setOrientation(VERTICAL);
         pair(0,"Total","In deep sleep");
-        directionTotals=text("",12,false);directionTotals.setPadding(0,dp(6),0,dp(2));addView(directionTotals);
         pair(2,"Screen on","Screen off");
         LinearLayout heading=new LinearLayout(context);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.addView(text("Screen off · estimates",13,true),new LayoutParams(0,-2,1));
-        heading.addView(MinimalStyle.icon(context,R.drawable.ic_setting_info,"Usage estimates",v->
-                new MinimalStyle.Builder(context).setTitle("Session usage")
-                .setMessage("Totals start when you turn ION on and freeze when you turn it off. Charging and discharging totals are shown separately. Combined charge and level changes are hidden when the run includes both directions. ION splits intervals by observed screen time. While the screen is off, elapsed time minus uptime estimates deep sleep. If a reading spans multiple states, ION estimates each share by duration. Actual power can differ. Partial counter totals are displayed with coverage. The tilde marks estimates, not measured screen-state energy.")
-                .setPositiveButton(android.R.string.ok,null).show()));
+        heading.addView(MinimalStyle.icon(context,R.drawable.ic_setting_info,"Session usage and estimates",v->showUsageInfo()));
         addView(heading);
         pair(4,"Awake","Deep sleep");
         update(EMPTY);
+    }
+
+    private void showUsageInfo(){
+        new MinimalStyle.Builder(getContext()).setTitle("Session usage")
+                .setMessage(usageInfo()).setPositiveButton(android.R.string.ok,null).show();
+    }
+
+    private String usageInfo(){
+        DashboardUsage d=previous;
+        String totals="Charge gained  "+ReadingFormat.counterChange(d.gainedMah())
+                +"\nCharge used  "+ReadingFormat.counterChange(d.usedMah());
+        return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off. A dash means no reading."
+                +"\n\nWhen a recording spans charging and discharging, the cards show time and keep the two charge totals here."
+                +"\n\n~ marks estimates. ION divides readings that span screen states by time in each state. Deep sleep is estimated from the gap between elapsed time and awake time while the screen is off.";
     }
 
     private TextView text(String label,int size,boolean bold){
@@ -49,7 +58,11 @@ final class UsagePanel extends LinearLayout {
         for(int i=first;i<first+2;i++){
             LinearLayout cell=new LinearLayout(getContext());
             cell.setOrientation(VERTICAL);
-            cell.setBackground(MinimalStyle.card(getContext()));
+            if(i==0){
+                cell.setBackground(MinimalStyle.ripple(getContext(),MinimalStyle.card(getContext()),6));
+                cell.setOnClickListener(v->showUsageInfo());
+                cell.setTooltipText("Session usage");
+            }else cell.setBackground(MinimalStyle.card(getContext()));
             cell.setPadding(dp(10),dp(9),dp(10),dp(9));
             cell.addView(text(i==first?a:b,13,false));
             values[i]=text("—",21,true);
@@ -73,10 +86,6 @@ final class UsagePanel extends LinearLayout {
         if(previous==d)return;
         DashboardUsage old=previous;
         previous=d;
-        if(old==null||!same(old.gainedMah(),d.gainedMah())||!same(old.usedMah(),d.usedMah())){
-            changed(directionTotals,"Charge gained  "+format(d.gainedMah(),"%.1f mAh")+"   ·   Used  "+format(d.usedMah(),"%.1f mAh"));
-        }
-
         for(int i=0;i<6;i++){
             int k=kinds[i];
             if(d.duration(i==1?OFF:k)==0){

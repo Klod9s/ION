@@ -183,7 +183,7 @@ public final class MainActivity extends Activity {
         currentGraph=new LiveGraph(this,muted,accent);
         currentGraph.metric(0);
         content.addView(currentGraph,new LinearLayout.LayoutParams(-1,dp(64)));
-        currentGraph.setBackground(MinimalStyle.solid(this,palette.surface,android.graphics.Color.BLACK,4));
+        currentGraph.setBackground(MinimalStyle.solid(this,palette.surface,palette.fg,4));
         average=reading("Average usage",true);
         averageLabel=(TextView)((LinearLayout)average.getParent()).getChildAt(0);
         voltage=reading("Voltage",true);
@@ -241,7 +241,7 @@ public final class MainActivity extends Activity {
         LinearLayout healthHeading=tabHeader("HEALTH");
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_setting_info,"Battery health information",
                 v->new MinimalStyle.Builder(this).setTitle("Battery health")
-                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nHealth compares the median of up to 20 qualifying charges with your design capacity.\n\nFull capacity and hardware health require Root and supported drivers. Design capacity uses your manual entry first, otherwise the hardware value. Charge cycles use Android's public reading first, otherwise the hardware value.")
+                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nION estimates current capacity from up to 20 qualifying charges. The health percentage compares that estimate with the battery’s original rated capacity.\n\nIn Root mode, ION reads design capacity from supported hardware. A manual value overrides it. Full capacity and hardware health also require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.")
                         .setPositiveButton(android.R.string.ok,null).show()));
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_action_refresh,getString(R.string.refresh_health),v->{refreshHealth();if(AccessMode.root(this))refreshHardwareHealth();}));
         LinearLayout health=panel("Battery health");
@@ -764,7 +764,7 @@ public final class MainActivity extends Activity {
         hardwareFull.setText(fmt(readings.full,"%.0f mAh"));
         hardwareHealth.setText(fmt(readings.retention,"%.1f%%"));
         int design=HardwareHealth.designFor(this);
-        designValue.setText(design>0?fmt(design,"%.0f mAh"):"Set capacity");
+        designValue.setText(design>0?fmt(design,"%.0f mAh"):getString(R.string.design_optional));
         double cycles=publicCycles>=0?publicCycles:readings.cycles;
         changedText(cycleText,fmt(cycles,"%.0f"));
         cycleText.setContentDescription(Double.isFinite(cycles)?getString(R.string.cycle_count,(int)cycles):getString(R.string.cycle_unavailable));

@@ -95,7 +95,6 @@ public final class SessionAnalysisActivity extends Activity {
         View filled=new View(this);filled.setBackgroundColor(palette.fg);
         bar.addView(filled,new LinearLayout.LayoutParams(0,-1,fraction));
         c.addView(bar,new LinearLayout.LayoutParams(-1,dp(6)));
-        c.addView(text(time(s.covered)+" measured · "+time(Math.max(0,s.duration-s.covered))+" unmeasured",12,palette.muted,false));
     }
     private void single(SessionEntry e){
         SessionSummary session=e.summary;
@@ -125,21 +124,17 @@ public final class SessionAnalysisActivity extends Activity {
         SessionAppsPanel apps=new SessionAppsPanel(this,session,()->ticket==generation&&!isFinishing()&&!isDestroyed());
         section(getString(R.string.app_activity),apps::reportInfo).addView(apps);
 
-        LinearLayout energy=section("Battery readings",()->"Average power and current use valid samples only. Charge used/gained is the net gauge change; sampled charge and energy integrate valid endpoint readings, including prompt awake screen-off transitions when qualified. Mixed screen-state charge is not assigned to either measured screen bucket. Incomplete coverage is not extrapolated.");
+        LinearLayout energy=section("Battery readings",()->readingInfo(e));
         if(e.directional()){
             row(energy,"Average power",ReadingFormat.power(avg(e)));
-            row(energy,"Average current",rate(session.mah,session.covered));
+            row(energy,"Avg. current (sampled)",rate(session.mah,session.covered));
             row(energy,"Peak power",ReadingFormat.power(e.peakW));
         }
         row(energy,"Peak temperature",fmt(e.maxTemp,"%.1f °C"));
-        boolean expected=Double.isFinite(e.counterChange)&&((charging&&e.counterChange>=0)||(discharging&&e.counterChange<=0));
-        row(energy,expected?(charging?"Charge gained":"Charge used"):"Counter change",ReadingFormat.counterChange(expected?Math.abs(e.counterChange):e.counterChange));
+        chargeRow(energy,e);
         if(e.directional()){
-            row(energy,charging?"Measured charge gained":"Measured charge used",fmt(session.covered>0?session.mah:Double.NaN,"%.2f mAh"));
             row(energy,charging?"Measured energy gained":"Measured energy used",fmt(session.covered>0?session.wh:Double.NaN,"%.3f Wh"));
             coverageBar(energy,session);
-            screenDetail(energy,"Screen on",e.onCovered,e.onMah);
-            screenDetail(energy,"Screen off",e.offCovered,e.offMah);
         }
         if(charging)showChargeCurve(e,energy);
     }
@@ -175,12 +170,35 @@ public final class SessionAnalysisActivity extends Activity {
             chart.addView(new ObservationGraph(this,levels,temps,0,100,"°C","Battery level 0–100%",false),new LinearLayout.LayoutParams(-1,dp(132)));
         }
     }
-    private void screenDetail(LinearLayout details,String label,double covered,double mah){
-        details.addView(MinimalStyle.heading(this,label,null));
-        row(details,"Measured duration",time(covered));
-        if(covered<=0 || !Double.isFinite(covered))return;
-        row(details,"Charge",fmt(mah,"%.1f mAh"));
-        row(details,"Average current",rate(mah,covered));
+    private void chargeRow(LinearLayout energy,SessionEntry e){
+        boolean charging="Charging".equals(e.summary.mode);
+        double change=e.counterChange;
+        if(!e.directional() || (charging?change<0:change>0)){
+            row(energy,"Counter change",ReadingFormat.counterChange(change));
+        }else if(!Double.isFinite(change)&&e.summary.covered>0){
+            row(energy,"Sampled charge",ReadingFormat.counterChange(e.summary.mah));
+        }else{
+            row(energy,charging?"Charge gained":"Charge used",ReadingFormat.counterChange(Math.abs(change)));
+        }
+    }
+    private static String readingInfo(SessionEntry e){
+        String counter="Counter change  "+ReadingFormat.counterChange(e.counterChange)
+                +"\nThe phone reports how much charge remains. The difference between the first and last readings gives the net change.";
+        if(!e.directional())return counter;
+        SessionSummary s=e.summary;
+        return counter+"\n\nSample coverage  "+coverage(e)
+                +"\nMeasured  "+time(s.covered)+"\nUnmeasured  "+time(Math.max(0,s.duration-s.covered))
+                +"\nSampled charge  "+fmt(s.covered>0?s.mah:Double.NaN,"%.2f mAh")
+                +"\n\nION uses valid samples for average current, average power and energy. Sampled charge adds up current over that same time. It can differ from the counter change, especially with gaps."
+                +"\n\nScreen averages use charge-counter changes divided by the time measured in each state. ION excludes readings that span both states."
+                +"\n\n"+screenInfo("Screen on",e.onCovered,e.onMah)
+                +"\n\n"+screenInfo("Screen off",e.offCovered,e.offMah);
+    }
+    private static String screenInfo(String label,double covered,double mah){
+        if(!(covered>0)||!Double.isFinite(covered))return label+"  —";
+        return label+"  ·  "+time(covered)+" measured"
+                +"\nCharge  "+ReadingFormat.counterChange(mah)
+                +"\nAverage current  "+rate(mah,covered);
     }
     private void pair(LinearLayout c,String label,String a,String b){
         c.addView(text(label,12,palette.muted,false));
