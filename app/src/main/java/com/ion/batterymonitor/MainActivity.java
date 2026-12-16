@@ -1344,7 +1344,10 @@ public final class MainActivity extends Activity {
                 TextView empty=text("Turn on monitoring to see sessions here.",14,muted);
                 empty.setPadding(dp(16),dp(18),dp(16),dp(18));
                 empty.setBackground(MinimalStyle.card(this));
-                history.addView(empty,new LinearLayout.LayoutParams(-1,-2));return;
+                LinearLayout.LayoutParams emptyParams=new LinearLayout.LayoutParams(-1,-2);
+                emptyParams.topMargin=dp(8);
+                history.addView(empty,emptyParams);
+                return;
             }
             int saved=0;
             for(SessionEntry entry:rows)if(!"Recording".equals(entry.summary.state))saved++;
