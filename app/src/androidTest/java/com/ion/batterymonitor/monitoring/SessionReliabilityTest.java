@@ -223,6 +223,43 @@ public final class SessionReliabilityTest {
             assertEquals(30000,store.history().get(0).summary.levelMs);
         }finally{c.deleteDatabase(db);}
     }
+    @Test public void livePartialWindowIsFrozenBeforeTheFollowingCheckpoint(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-partial-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.acceptAt(sample(4000,3999400,80,"Discharging"),3000,4000,true,-1,wall+3000);
+            java.util.function.Supplier<DrainWindows> snapshot=store.windowSnapshot(null,true,wall+3000);
+            store.stopAt(sample(6000,3999000,80,"Discharging"),2000,6000,true,-1,wall+5000);
+            assertArrayEquals(new long[]{3000,600},snapshot.get().new Cursor(null).eligible(wall,wall+3000));
+            assertArrayEquals(new long[]{5000,1000},store.readWindows(null,true).new Cursor(null).eligible(wall,wall+5000));
+            try(Cursor rows=store.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM drain_windows",null)){
+                assertTrue(rows.moveToFirst());
+                assertEquals(1,rows.getInt(0));
+            }
+        }finally{c.deleteDatabase(db);}
+    }
+
+    @Test public void pendingAndSavedWindowsAreComparedInTimeOrder(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-overlap-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-120000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(1000,4000000,80,"Discharging"),-1,1000,true,-1,wall);
+            store.acceptAt(sample(6000,3999000,80,"Discharging"),5000,6000,true,-1,wall+5000);
+            store.checkpoint();
+            store.acceptAt(sample(11000,3998000,80,"Discharging"),5000,11000,true,-1,wall+10000);
+            // Simulate stored rows from a prior clock setting, including one disputed interval.
+            store.getWritableDatabase().execSQL("INSERT INTO drain_windows(uid,start_wall,duration,uah) "
+                    +"SELECT uid,?,5000,1500 FROM sessions",new Object[]{wall+8000});
+            store.getWritableDatabase().execSQL("INSERT INTO drain_windows(uid,start_wall,duration,uah) "
+                    +"SELECT uid,?,5000,600 FROM sessions",new Object[]{wall+13000});
+            DrainWindows report=store.windowSnapshot(null,true,wall+18000).get();
+            assertArrayEquals(new long[]{10000,1600},report.new Cursor(null).eligible(wall,wall+18000));
+        }finally{c.deleteDatabase(db);}
+    }
+
     @Test public void queuedReportCannotDoubleCountCheckpointedRows(){
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String db="ion-queued-"+java.util.UUID.randomUUID()+".db";

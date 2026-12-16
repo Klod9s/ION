@@ -150,4 +150,48 @@ public final class AppUsageTest {
         assertFalse(usage.serviceEvents);
         assertFalse(AppUsage.unavailable("Denied").available);
     }
+
+    @Test public void fifteenSecondsBeforeLockCountEvenWithoutACompleteMeasurement(){
+        DrainWindows stored=new DrainWindows(2,5000);
+        stored.restore(new DrainWindows.Window("s",1000,30000,3000));
+        UsageTimeline t=new UsageTimeline(1000,46000,true,stored.new Cursor("s"));
+        t.event(1000,1,"first","main");
+        t.event(16000,2,"first","main");
+        t.event(16000,1,"second","main");
+        t.event(31000,16,null,null);
+        AppUsage report=t.finish("session",true);
+        assertEquals(15000,find(report,"second").foreground());
+        assertEquals(15000,find(report,"first").foreground());
+        assertEquals(15000,report.screenOff);
+        assertEquals(0,report.matchedDuration());
+        assertEquals(3,report.unassignedMah(),0);
+    }
+
+    @Test public void overlappingMeasurementsExcludeTheWholeConflictButKeepCleanNeighbors(){
+        DrainWindows stored=new DrainWindows(8,5000);
+        stored.restore(new DrainWindows.Window("s",1000,5000,1000));
+        stored.restore(new DrainWindows.Window("s",6000,10000,2000));
+        stored.restore(new DrainWindows.Window("other",7000,1000,3000));
+        stored.restore(new DrainWindows.Window("other",15000,3000,4000));
+        stored.restore(new DrainWindows.Window("s",18000,5000,500));
+        UsageTimeline t=new UsageTimeline(1000,23000,true,stored.new Cursor(null));
+        t.event(1000,1,"app","main");
+        AppUsage report=t.finish("day",true);
+        assertEquals(10000,report.eligibleDuration());
+        assertEquals(10000,report.matchedDuration());
+        assertEquals(1.5,find(report,"app").observedMah(),0);
+    }
+
+    @Test public void partialMeasurementIsVisibleWithoutChangingTheNextWindow(){
+        DrainWindows live=new DrainWindows(4,5000);
+        assertNull(live.add("s",1000,4000,3000,600));
+        DrainWindows captured=live.snapshot();
+        DrainWindows.Window complete=live.add("s",4000,6000,2000,400);
+        assertNotNull(complete);
+        assertEquals(5000,complete.duration);
+        assertEquals(1000,complete.uah);
+        assertEquals(3000,captured.new Cursor("s").eligible(1000,6000)[0]);
+        assertEquals(600,captured.new Cursor("s").eligible(1000,6000)[1]);
+        assertEquals(5000,live.snapshot().new Cursor("s").eligible(1000,6000)[0]);
+    }
 }

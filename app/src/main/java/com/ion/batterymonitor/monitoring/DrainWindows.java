@@ -9,7 +9,8 @@ final class DrainWindows {
     private final String[] session;
     private final long[] start;
     private final int[] duration,uah;
-    private long lastEmittedEnd;
+    private long lastEmittedEnd, conflictEnd;
+    static final int MAX_DURATION_MS = 66000;
     private int next, count;
     private long pendingStart, pendingEnd, pendingCharge;
     private String pendingUid;
@@ -27,7 +28,9 @@ final class DrainWindows {
         System.arraycopy(start,0,copy.start,0,start.length);
         System.arraycopy(duration,0,copy.duration,0,duration.length);
         System.arraycopy(uah,0,copy.uah,0,uah.length);
-        copy.next=next;copy.count=count;
+        copy.next=next;copy.count=count;copy.conflictEnd=conflictEnd;
+        Window tail=pendingWindow();
+        if(tail!=null)copy.restore(tail);
         return copy;
     }
     void boundary() { pendingStart = pendingEnd = pendingCharge = 0; pendingUid=null; }
@@ -38,14 +41,10 @@ final class DrainWindows {
     }
     Window add(String uid, long from, long to, long elapsed, long drop) {
         long dt = to - from;
-        if ((!keepHistory&&from<lastEmittedEnd) || from <= 0 || elapsed <= 0 || elapsed > 35000 || dt <= 0
+        if (from<lastEmittedEnd || from <= 0 || elapsed <= 0 || elapsed > 35000 || dt <= 0
                 || Math.abs(dt - elapsed) > 1000 || drop < 0 || drop > 30000.0 * elapsed / 3600 + 5000) {
             boundary();
             return null;
-        }
-        if (count > 0) {
-            int last = (next + capacity - 1) % capacity;
-            if (from < start[last] + duration[last]) { next = count = 0; boundary(); }
         }
         if (pendingEnd != from || !java.util.Objects.equals(pendingUid,uid)) {
             pendingStart = from;
@@ -57,16 +56,37 @@ final class DrainWindows {
         if (to - pendingStart < targetMs) return null;
         return flush();
     }
-    Window flush(){
+    // Copy the two observed endpoints without ending the writer's aggregation.
+    Window pendingWindow(){
         if(pendingUid==null||pendingEnd<=pendingStart)return null;
-        Window completed=new Window(pendingUid,pendingStart,(int)(pendingEnd-pendingStart),(int)pendingCharge);
+        return new Window(pendingUid,pendingStart,(int)(pendingEnd-pendingStart),(int)pendingCharge);
+    }
+    Window flush(){
+        Window completed=pendingWindow();
+        if(completed==null)return null;
         if(keepHistory)restore(completed);
         lastEmittedEnd=pendingEnd;
         boundary();return completed;
     }
+    /** Input is ordered by start time. Discard every member of an overlap,
+     * including nested and chained windows, while preserving earlier clean rows. */
     void restore(Window w){
-        if(!keepHistory||w.uid==null||w.start<=0||w.duration<=0||w.duration>66000||w.uah<0)return;
-        if(count>0){int last=(next+capacity-1)%capacity;if(w.start<start[last]+duration[last]){next=count=0;}}
+        if(!keepHistory||w.uid==null||w.start<=0||w.duration<=0||w.duration>MAX_DURATION_MS||w.uah<0)return;
+        long end=w.start+w.duration;
+        if(w.start<conflictEnd){
+            conflictEnd=Math.max(conflictEnd,end);
+            return;
+        }
+        if(count>0){
+            int last=(next+capacity-1)%capacity;
+            long lastEnd=start[last]+duration[last];
+            if(w.start<lastEnd){
+                conflictEnd=Math.max(lastEnd,end);
+                next=last;
+                count--;
+                return;
+            }
+        }
         session[next]=w.uid;start[next]=w.start;duration[next]=w.duration;uah[next]=w.uah;
         next = (next + 1) % capacity;
         if (count < capacity) count++;

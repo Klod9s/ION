@@ -28,7 +28,8 @@ final class SessionStore extends SQLiteOpenHelper {
     private final List<DrainWindows.Window> pendingWindows=new ArrayList<>();
     private long windowCount=-1;
     java.util.function.Supplier<DrainWindows> windowSnapshot(SessionSummary session,boolean day,long now){
-        return DrainWindowStore.snapshot(getReadableDatabase(),session,day,pendingWindows,origin,now);
+        return DrainWindowStore.snapshot(getReadableDatabase(),session,day,pendingWindows,
+                windows==null?null:windows.pendingWindow(),origin,now);
     }
     DrainWindows readWindows(SessionSummary session,boolean day){
         return windowSnapshot(session,day,System.currentTimeMillis()).get();
