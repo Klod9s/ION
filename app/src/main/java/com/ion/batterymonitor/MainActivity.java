@@ -75,9 +75,8 @@ public final class MainActivity extends Activity {
     private String pinnedUid;
     private boolean canPin;
     private List<SessionEntry> displayedSessions=java.util.Collections.emptyList();
-    private Button usageButton,access;
-    private LinearLayout setupBanner;
-    private View batterySetup,usageSetup,setupDivider;
+    private Button usageButton,access,restoreReminders;
+    private SetupReminders setupBanner;
     private int healthGeneration, designMah;
     private LiveGraph currentGraph;
     private static final String[] TAB_NAMES={"Monitor","Sessions","Health","Settings","About"};
@@ -172,48 +171,14 @@ public final class MainActivity extends Activity {
         monitoring.onRequest(this::requestMonitoring);
         monitoring.display(engine.isRecording());
         monitorHeader.addView(monitoring);
-        addMonitorSetup();
-        LinearLayout hero=new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        if(signature){
-            hero.setBackground(MinimalStyle.highlight(this));
-            hero.setPadding(dp(16),dp(16),dp(16),dp(16));
-            LinearLayout.LayoutParams heroParams=new LinearLayout.LayoutParams(-1,-2);
-            heroParams.topMargin=dp(8);
-            hero.setLayoutParams(heroParams);
-        }else hero.setPadding(0,dp(8),0,dp(4));
-        content.addView(hero);
-        LinearLayout summary=new LinearLayout(this);
-        summary.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        summary.setBaselineAligned(false);
+        setupBanner=new SetupReminders(this,getSharedPreferences("ui",MODE_PRIVATE),
+                this::openBackgroundSettings,this::openUsageSettings);
+        LinearLayout.LayoutParams setupParams=new LinearLayout.LayoutParams(-1,-2);
+        setupParams.setMargins(0,dp(6),0,dp(6));
+        content.addView(setupBanner,setupParams);
         android.content.res.Configuration config=getResources().getConfiguration();
         boolean narrow=config.screenWidthDp/config.fontScale<325;
-        percent=text("—",narrow?32:36,accent);
-        percent.setTypeface(null,Typeface.BOLD);
-        percent.setFontFeatureSettings("tnum");
-        summary.addView(percent,new LinearLayout.LayoutParams(0,-2,1));
-        LinearLayout flow=new LinearLayout(this);
-        flow.setOrientation(LinearLayout.VERTICAL);
-        flow.setGravity(android.view.Gravity.END);
-        state=text("Reading…",14,muted);
-        watts=text("—",narrow?18:22,fg);
-        watts.setTypeface(null,Typeface.BOLD);
-        if(signature){
-            state.setTextSize(11);
-            state.setAllCaps(true);
-            state.setTypeface(Typeface.DEFAULT_BOLD);
-            state.setLetterSpacing(.04f);
-            state.setGravity(Gravity.END);
-            watts.setGravity(Gravity.END);
-            watts.setFontFeatureSettings("tnum");
-        }
-        flow.addView(state);
-        flow.addView(watts);
-        summary.addView(flow,new LinearLayout.LayoutParams(0,-2,1));
-        hero.addView(summary);
-        projection=text("",14,muted);
-        projection.setVisibility(View.GONE);
-        hero.addView(projection);
+        addBatterySummary(narrow);
         TextView live=signature?sectionTitle("Live readings"):text("Live",13,accent);
         live.setTypeface(null,Typeface.BOLD);
         live.setPadding(0,dp(signature?18:16),0,dp(4));
@@ -365,6 +330,11 @@ public final class MainActivity extends Activity {
                     .setNegativeButton(android.R.string.cancel,null).show();
         });
         settingsCard.addView(restored);
+        restoreReminders=button(getString(R.string.restore_setup_reminders));
+        styleSettingRow(restoreReminders,R.drawable.ic_action_refresh,false);
+        restoreReminders.setVisibility(View.GONE);
+        restoreReminders.setOnClickListener(v->{setupBanner.restore();refreshUsageAccess();});
+        settingsCard.addView(restoreReminders);
         content=body(ABOUT_TAB);
         tabHeader("ABOUT");
         addAbout();
@@ -660,6 +630,89 @@ public final class MainActivity extends Activity {
         content.addView(header);
         return header;
     }
+    private void addBatterySummary(boolean narrow){
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        if(signature){
+            card.setBackground(MinimalStyle.highlight(this));
+            card.setPadding(dp(16),dp(14),dp(16),dp(14));
+            params.topMargin=dp(8);
+        }else card.setPadding(0,dp(8),0,dp(4));
+        content.addView(card,params);
+
+        LinearLayout summary=new LinearLayout(this);
+        summary.setGravity(Gravity.CENTER_VERTICAL);
+        summary.setBaselineAligned(false);
+        card.addView(summary);
+        percent=text("—",narrow?32:36,signature?fg:accent);
+        percent.setId(R.id.ion_battery_level);
+        percent.setTypeface(Typeface.DEFAULT_BOLD);
+        percent.setFontFeatureSettings("tnum");
+        if(signature){
+            int size=dp(narrow?76:90);
+            percent.setBackground(new BatteryLevelRing());
+            percent.setGravity(Gravity.CENTER);
+            percent.setIncludeFontPadding(false);
+            percent.setMaxLines(1);
+            percent.setPadding(dp(10),0,dp(10),0);
+            percent.setAutoSizeTextTypeUniformWithConfiguration(12,27,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            LinearLayout.LayoutParams level=new LinearLayout.LayoutParams(size,size);
+            level.setMarginEnd(dp(narrow?16:22));
+            summary.addView(percent,level);
+        }else summary.addView(percent,new LinearLayout.LayoutParams(0,-2,1));
+
+        LinearLayout flow=new LinearLayout(this);
+        flow.setOrientation(LinearLayout.VERTICAL);
+        flow.setGravity(signature?Gravity.START:Gravity.END);
+        summary.addView(flow,new LinearLayout.LayoutParams(0,-2,1));
+        state=text("Reading…",signature?13:14,signature?MinimalStyle.SECTION_INK:muted);
+        state.setId(R.id.ion_battery_status);
+        watts=text("—",signature?(narrow?22:28):(narrow?18:22),fg);
+        watts.setId(R.id.ion_battery_power);
+        watts.setTypeface(Typeface.DEFAULT_BOLD);
+        if(signature){
+            state.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+            state.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            state.setPadding(0,0,0,dp(3));
+            watts.setFontFeatureSettings("tnum");
+            watts.setIncludeFontPadding(false);
+            watts.setMaxLines(1);
+            // Fit signed power values on small displays without clipping the unit.
+            watts.setAutoSizeTextTypeUniformWithConfiguration(12,narrow?22:28,1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP);
+        }
+        flow.addView(state);
+        flow.addView(watts);
+        projection=text("",signature?12:14,muted);
+        projection.setVisibility(View.GONE);
+        if(signature)projection.setPadding(0,dp(5),0,0);
+        (signature?flow:card).addView(projection);
+    }
+
+    private void showBatteryLevel(double level){
+        String label=fmt(level,"%.0f%%");
+        if(!signature){changedText(percent,label);return;}
+        boolean known=Double.isFinite(level);
+        percent.getBackground().setLevel(known?(int)Math.round(level*100):0);
+        if(android.text.TextUtils.equals(percent.getText(),label))return;
+        if(!known){percent.setText(label);return;}
+        android.text.SpannableString styled=new android.text.SpannableString(label);
+        styled.setSpan(new android.text.style.RelativeSizeSpan(.62f),label.length()-1,label.length(),0);
+        percent.setText(styled);
+    }
+
+    private void showBatteryStatus(String status){
+        changedText(state,status);
+        if(!signature)return;
+        boolean charging="Charging".equals(status);
+        boolean active=charging||"Discharging".equals(status)||"Full".equals(status);
+        int color=active?MinimalStyle.SECTION_INK:muted;
+        state.setTextColor(color);
+        setTabIcon(state,charging?R.drawable.ic_metric_bolt:R.drawable.ic_metric_battery,color,16,false);
+        state.setCompoundDrawablePadding(dp(5));
+    }
+
     private TextView reading(LinearLayout parent,String label,boolean underline){
         LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1295,45 +1348,6 @@ public final class MainActivity extends Activity {
             label.setTextColor(on?fg:muted);
         }
     }
-    private void addMonitorSetup(){
-        setupBanner=new LinearLayout(this);
-        setupBanner.setOrientation(LinearLayout.VERTICAL);
-        setupBanner.setBackground(MinimalStyle.card(this));
-        setupBanner.setVisibility(View.GONE);
-        batterySetup=setupRow("Set battery use to Unrestricted",
-                "Keep recording while the screen is off.",v->openBackgroundSettings());
-        usageSetup=setupRow("Allow Usage Access",
-                "Show which apps were active during a session.",v->openUsageSettings());
-        setupBanner.addView(batterySetup);
-        setupDivider=new View(this);
-        setupDivider.setBackgroundColor(palette.line);
-        LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
-        line.setMargins(dp(14),0,dp(14),0);
-        setupBanner.addView(setupDivider,line);
-        setupBanner.addView(usageSetup);
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
-        params.setMargins(0,dp(6),0,dp(6));
-        content.addView(setupBanner,params);
-    }
-    private View setupRow(String title,String detail,View.OnClickListener action){
-        LinearLayout row=new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(MinimalStyle.ripple(this,null,6));
-        row.setPadding(dp(14),dp(10),dp(14),dp(10));
-        row.setMinimumHeight(dp(48));
-        row.setFocusable(true);
-        row.setOnClickListener(action);
-        LinearLayout copy=new LinearLayout(this);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        copy.addView(aboutTitle(title,13));
-        copy.addView(text(detail,11,muted));
-        row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
-        TextView arrow=text("›",20,muted);
-        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        arrow.setPaddingRelative(dp(10),0,0,0);
-        row.addView(arrow);
-        return row;
-    }
     private boolean needsBatterySetup(){
         android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
         if(power!=null&&!power.isIgnoringBatteryOptimizations(getPackageName()))return true;
@@ -1347,11 +1361,8 @@ public final class MainActivity extends Activity {
         boolean granted=UsageHistory.allowed(this);
         usageButton.setText(granted?R.string.usage_refresh:R.string.usage_grant);
         access.setVisibility(granted?View.VISIBLE:View.GONE);
-        boolean battery=needsBatterySetup();
-        batterySetup.setVisibility(battery?View.VISIBLE:View.GONE);
-        usageSetup.setVisibility(granted?View.GONE:View.VISIBLE);
-        setupDivider.setVisibility(battery&&!granted?View.VISIBLE:View.GONE);
-        setupBanner.setVisibility(battery||!granted?View.VISIBLE:View.GONE);
+        setupBanner.update(needsBatterySetup(),!granted);
+        restoreReminders.setVisibility(setupBanner.hasDismissals()?View.VISIBLE:View.GONE);
     }
     private void openBackgroundSettings(){
         try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}
@@ -1846,8 +1857,8 @@ public final class MainActivity extends Activity {
         renderedTab=selectedTab;renderedSnapshot=s;
         if(selectedTab!=0)return;
         if(old==null||old.chargeUah!=s.chargeUah)changedText(counterValue,s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
-        if(old==null||!same(old.percent,s.percent))changedText(percent,fmt(s.percent,"%.0f%%"));
-        if(old==null||!old.status.equals(s.status))changedText(state,s.status);
+        if(old==null||!same(old.percent,s.percent))showBatteryLevel(s.percent);
+        if(old==null||!old.status.equals(s.status))showBatteryStatus(s.status);
         renderUsage(engine.dashboard());
         long eta=engine.projectedMinutes();
         if(old==null||eta!=shownEta||!old.status.equals(s.status)){

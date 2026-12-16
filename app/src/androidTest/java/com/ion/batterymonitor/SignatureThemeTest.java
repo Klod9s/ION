@@ -31,6 +31,10 @@ public final class SignatureThemeTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
                 LinearLayout tabs=activity.findViewById(R.id.ion_tabs);
+                TextView level=activity.findViewById(R.id.ion_battery_level);
+                assertTrue(level.getBackground() instanceof BatteryLevelRing);
+                assertTrue(activity.findViewById(R.id.ion_battery_status).isShown());
+                assertTrue(activity.findViewById(R.id.ion_battery_power).isShown());
                 Drawable page=((View)tabs.getParent()).getBackground();
                 assertTrue(page instanceof SignatureSurface);
                 Drawable backdrop=MinimalStyle.page(activity);
@@ -70,6 +74,26 @@ public final class SignatureThemeTest {
             if(hadTheme)prefs.edit().putInt(MinimalStyle.KEY,previous).apply();
             else prefs.edit().remove(MinimalStyle.KEY).apply();
         }
+    }
+
+    @Test public void batteryRingTracksEmptyQuarterAndFullLevels(){
+        BatteryLevelRing ring=new BatteryLevelRing();
+        ring.setBounds(0,0,100,100);
+        Bitmap pixels=Bitmap.createBitmap(100,100,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas canvas=new Canvas(pixels);
+            ring.draw(canvas);
+            int track=pixels.getPixel(82,17);
+            assertEquals(MinimalStyle.YELLOW.line,track);
+            ring.setLevel(2500);
+            ring.draw(canvas);
+            assertTrue(Color.red(pixels.getPixel(82,17))>220);
+            assertEquals(track,pixels.getPixel(17,82));
+            ring.setLevel(10000);
+            ring.draw(canvas);
+            assertTrue(Color.red(pixels.getPixel(17,82))>220);
+            assertEquals(0,Color.alpha(pixels.getPixel(50,50)));
+        }finally{pixels.recycle();}
     }
 
     private static void assertThemePicker(MainActivity activity,int selected){

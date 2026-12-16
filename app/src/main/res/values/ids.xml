@@ -9,4 +9,9 @@
     <item type="id" name="ion_theme_picker"/>
     <item type="id" name="ion_session_import"/>
     <item type="id" name="ion_session_more"/>
+    <item type="id" name="ion_dismiss_battery"/>
+    <item type="id" name="ion_dismiss_usage"/>
+    <item type="id" name="ion_battery_level"/>
+    <item type="id" name="ion_battery_status"/>
+    <item type="id" name="ion_battery_power"/>
 </resources>

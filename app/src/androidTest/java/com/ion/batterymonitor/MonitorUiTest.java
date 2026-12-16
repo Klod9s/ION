@@ -15,6 +15,45 @@ import static org.junit.Assert.*;
 /** No service starts or permission changes. Safe to run with a session in progress. */
 @RunWith(AndroidJUnit4.class)
 public final class MonitorUiTest {
+    @Test public void remindersStayDismissedWhenAndroidStillReportsRestrictions(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                android.content.SharedPreferences prefs=activity.getSharedPreferences("test_setup_reminders",0);
+                prefs.edit().clear().apply();
+                try{
+                    List<String> opened=new ArrayList<>();
+                    SetupReminders first=new SetupReminders(activity,prefs,()->opened.add("battery"),()->opened.add("usage"));
+                    first.update(true,true);
+                    assertEquals(View.VISIBLE,first.getChildAt(1).getVisibility());
+                    first.findViewById(R.id.ion_dismiss_battery).performClick();
+                    assertTrue(opened.isEmpty());
+                    assertEquals(View.GONE,first.getChildAt(0).getVisibility());
+                    assertEquals(View.GONE,first.getChildAt(1).getVisibility());
+                    assertEquals(View.VISIBLE,first.getChildAt(2).getVisibility());
+                    SetupReminders next=new SetupReminders(activity,prefs,()->opened.add("battery"),()->opened.add("usage"));
+                    next.update(true,true);
+                    assertTrue(next.hasDismissals());
+                    assertEquals(View.GONE,next.getChildAt(0).getVisibility());
+                    ((LinearLayout)next.getChildAt(2)).getChildAt(0).performClick();
+                    next.findViewById(R.id.ion_dismiss_usage).performClick();
+                    assertEquals(Arrays.asList("usage"),opened);
+                    next.update(true,true);
+                    assertEquals(View.GONE,next.getVisibility());
+                    next.restore();
+                    assertFalse(next.hasDismissals());
+                    next.update(false,false);
+                    assertEquals(View.GONE,next.getVisibility());
+                    next.update(true,false);
+                    assertEquals(View.VISIBLE,next.getVisibility());
+                    assertEquals(View.VISIBLE,next.getChildAt(0).getVisibility());
+                    assertEquals(View.GONE,next.getChildAt(2).getVisibility());
+                    ((LinearLayout)next.getChildAt(0)).getChildAt(0).performClick();
+                    assertEquals(Arrays.asList("usage","battery"),opened);
+                }finally{prefs.edit().clear().apply();}
+            });
+        }
+    }
+
     @Test public void switchOnlyRequestsChangesForUserActions() {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{

@@ -12,6 +12,8 @@ ION is a free, open-source battery monitor for Android 8.0 and newer. See how fa
 
 If a setup reminder appears, tap **Unrestricted** to help ION keep recording with the screen off. **Usage Access** is optional. It lets ION show which apps were active during a session.
 
+Tap **×** to hide either reminder, even if your phone keeps reporting a restriction. This leaves Android settings unchanged. To bring back dismissed reminders, open **Settings → Restore setup reminders**.
+
 ## What can I check?
 
 | Question | Where to look |

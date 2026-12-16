@@ -65,4 +65,11 @@
     <string name="health_need_design">%1$s · Add design capacity to see battery health.</string>
     <string name="access_mode_label">Access mode: %1$s</string>
     <string name="include_restored">Include restored history in estimates</string>
+    <string name="setup_battery">Set battery use to Unrestricted</string>
+    <string name="setup_battery_detail">Keep recording while the screen is off.</string>
+    <string name="setup_usage">Allow Usage Access</string>
+    <string name="setup_usage_detail">See which apps were active during a session.</string>
+    <string name="dismiss_battery">Dismiss battery use reminder</string>
+    <string name="dismiss_usage">Dismiss Usage Access reminder</string>
+    <string name="restore_setup_reminders">Restore setup reminders</string>
 </resources>
