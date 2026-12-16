@@ -73,6 +73,8 @@ public final class MainActivity extends Activity {
     private boolean canPin;
     private List<SessionEntry> displayedSessions=java.util.Collections.emptyList();
     private Button usageButton,access;
+    private LinearLayout setupBanner;
+    private View batterySetup,usageSetup,setupDivider;
     private int healthGeneration, designMah;
     private LiveGraph currentGraph;
     private static final String[] TAB_NAMES={"Monitor","Sessions","Health","Settings","About"};
@@ -160,6 +162,7 @@ public final class MainActivity extends Activity {
         monitoring.onRequest(this::requestMonitoring);
         monitoring.display(engine.isRecording());
         monitorHeader.addView(monitoring);
+        addMonitorSetup();
         LinearLayout hero=new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
         hero.setPadding(0,dp(8),0,dp(4));
@@ -590,7 +593,7 @@ public final class MainActivity extends Activity {
         if(refresh&&active){
             if(index==1)refreshHistory();
             else if(index==2){refreshHealth();maybeReadHardwareHealth();}
-            else if(index==3)refreshUsageAccess();
+            else if(index==0||index==3)refreshUsageAccess();
             else if(index==ABOUT_TAB)updates.onShown();
         }
     }
@@ -705,7 +708,6 @@ public final class MainActivity extends Activity {
         if(selectedTab==ABOUT_TAB)updates.onShown();
         if(startAfterPermission){startAfterPermission=false;changeMonitoring(true);}
         if(tileStart){tileStart=false;showTab(0,false);if(!engine.isRecording())confirmTileStart();}
-        else maybeBackgroundPrompt();
     }
     @Override protected void onPause(){
         active=false;
@@ -1132,20 +1134,63 @@ public final class MainActivity extends Activity {
             label.setTextColor(on?fg:muted);
         }
     }
+    private void addMonitorSetup(){
+        setupBanner=new LinearLayout(this);
+        setupBanner.setOrientation(LinearLayout.VERTICAL);
+        setupBanner.setBackground(MinimalStyle.card(this));
+        setupBanner.setVisibility(View.GONE);
+        batterySetup=setupRow("Set battery use to Unrestricted",
+                "Keep recording while the screen is off.",v->openBackgroundSettings());
+        usageSetup=setupRow("Allow Usage Access",
+                "Show which apps were active during a session.",v->openUsageSettings());
+        setupBanner.addView(batterySetup);
+        setupDivider=new View(this);
+        setupDivider.setBackgroundColor(palette.line);
+        LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));
+        line.setMargins(dp(14),0,dp(14),0);
+        setupBanner.addView(setupDivider,line);
+        setupBanner.addView(usageSetup);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.setMargins(0,dp(6),0,dp(6));
+        content.addView(setupBanner,params);
+    }
+    private View setupRow(String title,String detail,View.OnClickListener action){
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(MinimalStyle.ripple(this,null,6));
+        row.setPadding(dp(14),dp(10),dp(14),dp(10));
+        row.setMinimumHeight(dp(48));
+        row.setFocusable(true);
+        row.setOnClickListener(action);
+        LinearLayout copy=new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.addView(aboutTitle(title,13));
+        copy.addView(text(detail,11,muted));
+        row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        TextView arrow=text("›",20,muted);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        arrow.setPaddingRelative(dp(10),0,0,0);
+        row.addView(arrow);
+        return row;
+    }
+    private boolean needsBatterySetup(){
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        if(power!=null&&!power.isIgnoringBatteryOptimizations(getPackageName()))return true;
+        if(Build.VERSION.SDK_INT>=28){
+            android.app.ActivityManager manager=getSystemService(android.app.ActivityManager.class);
+            return manager!=null&&manager.isBackgroundRestricted();
+        }
+        return false;
+    }
     private void refreshUsageAccess() {
         boolean granted=UsageHistory.allowed(this);
         usageButton.setText(granted?R.string.usage_refresh:R.string.usage_grant);
         access.setVisibility(granted?View.VISIBLE:View.GONE);
-    }
-    private void maybeBackgroundPrompt(){
-        android.content.SharedPreferences ui=getSharedPreferences("ui",MODE_PRIVATE);
-        if(ui.getBoolean("background_prompt_shown",false)||isFinishing())return;
-        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
-        if(power==null||power.isIgnoringBatteryOptimizations(getPackageName()))return;
-        ui.edit().putBoolean("background_prompt_shown",true).apply();
-        new MinimalStyle.Builder(this).setTitle("Background monitoring")
-                .setMessage("For reliable recording with the screen off, set ION battery usage to Unrestricted or Allow background activity in Android settings.")
-                .setNegativeButton("Later",null).setPositiveButton("Open settings",(d,w)->openBackgroundSettings()).show();
+        boolean battery=needsBatterySetup();
+        batterySetup.setVisibility(battery?View.VISIBLE:View.GONE);
+        usageSetup.setVisibility(granted?View.GONE:View.VISIBLE);
+        setupDivider.setVisibility(battery&&!granted?View.VISIBLE:View.GONE);
+        setupBanner.setVisibility(battery||!granted?View.VISIBLE:View.GONE);
     }
     private void openBackgroundSettings(){
         try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}
