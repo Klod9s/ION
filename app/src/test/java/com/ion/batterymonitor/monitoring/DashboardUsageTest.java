@@ -6,6 +6,37 @@ import static org.junit.Assert.*;
 import static com.ion.batterymonitor.monitoring.DashboardUsage.*;
 
 public final class DashboardUsageTest {
+    @Test public void hourlyEstimatesUseEachStatesTimeAndKeepScreenTotals(){
+        DashboardUsage d=new DashboardUsage("Discharging");
+        long minute=60000;
+        d.add(30*minute,30*minute,0,30*minute,-4,200);
+        d.add(15*minute,0,15*minute,15*minute,-1,50);
+        d.add(120*minute,0,120*minute,0,-1,50);
+        assertEquals(4,d.points(ON),.001);
+        assertEquals(2,d.points(OFF),.001);
+        assertEquals(135*minute,d.duration(OFF));
+        assertEquals(8,d.rate(ON),.001);
+        assertEquals(4,d.rate(AWAKE),.001);
+        assertEquals(.5,d.rate(SLEEP),.001);
+    }
+
+    @Test public void estimatesNeedOneMinuteOfThatStateAndOneDirection(){
+        DashboardUsage d=new DashboardUsage("Charging");
+        d.add(60000,30000,30000,60000,1,50);
+        assertTrue(Double.isNaN(d.rate(ON)));
+        assertTrue(Double.isNaN(d.rate(AWAKE)));
+        d.add(60000,30000,30000,60000,0,0);
+        assertEquals(30,d.rate(ON),.001);
+        assertEquals(30,d.rate(AWAKE),.001);
+        assertTrue(Double.isNaN(d.rate(SLEEP)));
+        d.add(60000,0,60000,0,Double.NaN,Double.NaN);
+        assertTrue(Double.isNaN(d.rate(SLEEP)));
+        DashboardUsage next=new DashboardUsage("Discharging");
+        next.carryFrom(d);
+        assertTrue(Double.isNaN(next.rate(ON)));
+        assertTrue(Double.isNaN(next.rate(AWAKE)));
+    }
+
     @Test public void compactEstimatesPartitionKnownScreenTimeAndCharge(){
         DashboardUsage d=new DashboardUsage("Discharging");
         d.add(600000,180000,420000,300000,-10,100);

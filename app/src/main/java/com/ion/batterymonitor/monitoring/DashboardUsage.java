@@ -67,7 +67,11 @@ public final class DashboardUsage {
     public double usedMah(){return dischargingCovered>0?chargeUsed:Double.NaN;}
     public double mah(int i){return covered[i]>0&&covered[i]==duration[i]?charge[i]:Double.NaN;}
     public double points(int i){return levelTime[i]>0&&levelTime[i]==duration[i]&&change[i]>=0?change[i]:Double.NaN;}
-    public double rate(){return !mixed&&duration[TOTAL]>=60000?points(TOTAL)*3600000/duration[TOTAL]:Double.NaN;}
+    public double rate(){return rate(TOTAL);}
+    /** Percentage points per hour spent in this state, using the same window as its total. */
+    public double rate(int state){
+        return !mixed && duration[state]>=60000 ? points(state)*3600000/duration[state] : Double.NaN;
+    }
     public double sleepShare(){
         return duration[OFF]>0&&duration[SLEEP]+duration[AWAKE]==duration[OFF]
                 ?100.0*duration[SLEEP]/duration[OFF]:Double.NaN;

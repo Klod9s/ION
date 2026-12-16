@@ -68,7 +68,14 @@ public final class MonitorUiTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
                 UsagePanel cards=new UsagePanel(activity);
-                LinearLayout row=(LinearLayout)cards.getChildAt(2);
+                LinearLayout row=(LinearLayout)cards.getChildAt(3);
+                for(int i=0;i<3;i++){
+                    LinearLayout cell=(LinearLayout)row.getChildAt(i);
+                    assertEquals(2,cell.getChildCount());
+                    android.widget.TextView rate=(android.widget.TextView)cell.getChildAt(1);
+                    assertEquals(ReadingFormat.levelRate(0),rate.getText().toString());
+                    rate.setText(DrainDisplay.estimatedRate(12.34));
+                }
                 for(int screenDp:new int[]{320,360,412}){
                     int width=MinimalStyle.dp(activity,screenDp-36);
                     cards.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
@@ -97,11 +104,18 @@ public final class MonitorUiTest {
                 android.view.View usage=activity.findViewById(R.id.ion_battery_usage);
                 UsagePanel cards=activity.findViewById(R.id.ion_monitor_cards);
                 assertTrue(cards.isShown());
-                assertEquals(3,cards.getChildCount());
-                assertEquals(2,((LinearLayout)cards.getChildAt(0)).getChildCount());
-                LinearLayout heading=(LinearLayout)cards.getChildAt(1);
+                assertEquals(4,cards.getChildCount());
+                String[] totals={"Total","In deep sleep","Screen on","Screen off"};
+                for(int i=0;i<totals.length;i++){
+                    LinearLayout row=(LinearLayout)cards.getChildAt(i/2);
+                    assertEquals(2,row.getChildCount());
+                    LinearLayout card=(LinearLayout)row.getChildAt(i%2);
+                    assertEquals(totals[i],((android.widget.TextView)card.getChildAt(0)).getText().toString());
+                    assertEquals(3,card.getChildCount());
+                }
+                LinearLayout heading=(LinearLayout)cards.getChildAt(2);
                 assertEquals("Estimates",((android.widget.TextView)heading.getChildAt(0)).getText().toString());
-                LinearLayout estimates=(LinearLayout)cards.getChildAt(2);
+                LinearLayout estimates=(LinearLayout)cards.getChildAt(3);
                 assertEquals(LinearLayout.HORIZONTAL,estimates.getOrientation());
                 assertEquals(3,estimates.getChildCount());
                 String[] labels={"Screen on","Screen off (awake)","Deep sleep"};
