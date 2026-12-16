@@ -310,7 +310,7 @@ final class SessionStore extends SQLiteOpenHelper {
         DrainSummary today = new DrainSummary(), week = new DrainSummary();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT start_wall,duration_ms,start_level,end_level,on_ms,off_ms,on_counter_ms,"
-                + "off_counter_ms,on_mah,off_mah,awake_ms,sleep_ms,_id,uid,state,start_q,end_q,COALESCE(level_ms,duration_ms) FROM sessions "
+                + "off_counter_ms,on_mah,off_mah,awake_ms,sleep_ms,_id,uid,state,start_q,end_q,COALESCE(level_ms,duration_ms),off_awake_ms,off_sleep_ms FROM sessions "
                 + "WHERE mode='Discharging' AND state IN ('Completed','Stopped') "+filter
                 + " AND (start_wall >= ? OR _id=(SELECT _id FROM sessions WHERE mode='Discharging' "
                 + "AND state IN ('Completed','Stopped') "+filter+" AND duration_ms>0 AND ABS(end_wall-start_wall-duration_ms)<60000 "
@@ -349,12 +349,16 @@ final class SessionStore extends SQLiteOpenHelper {
     private void addCurrent(DrainSummary summary,long duration) {
         summary.add(duration,startLevel,previous.percent,analysis.onMs,analysis.offMs,
                 analysis.onCounterMs,analysis.offCounterMs,analysis.onMah,analysis.offMah,
-                analysis.awakeMs,analysis.sleepMs);
+                duration,new ScreenOffTime(duration,duration,analysis.onMs,analysis.offMs,
+                        analysis.awakeMs,analysis.sleepMs,analysis.dashboard.sessionDuration(DashboardUsage.AWAKE),
+                        analysis.dashboard.sessionDuration(DashboardUsage.SLEEP)));
     }
 
     private static void addDischarge(DrainSummary summary, Cursor c) {
         summary.add(c.getLong(1),number(c,2),number(c,3),c.getLong(4),c.getLong(5),c.getLong(6),
-                c.getLong(7),number(c,8),number(c,9),c.getLong(10),c.getLong(11),c.getLong(17));
+                c.getLong(7),number(c,8),number(c,9),c.getLong(17),
+                new ScreenOffTime(c.getLong(1),c.getLong(17),number(c,4),number(c,5),
+                        number(c,10),number(c,11),number(c,18),number(c,19)));
     }
 
     java.util.function.Supplier<UsageTrends> trends(){

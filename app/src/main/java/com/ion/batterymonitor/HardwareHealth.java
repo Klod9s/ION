@@ -1,5 +1,6 @@
 package com.ion.batterymonitor;
 
+import com.ion.batterymonitor.telemetry.ChargeCounter;
 import java.util.Map;
 
 /** Select a single coherent driver source for hardware capacity, never combine two gauges. */
@@ -62,7 +63,8 @@ final class HardwareHealth {
                 int scale=b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE,0);
                 android.os.BatteryManager bm=context.getSystemService(android.os.BatteryManager.class);
                 if(bm!=null && scale>0 && level>=scale*.2 && level<=scale){
-                    long q=bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+                    long raw=bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+                    long q=ChargeCounter.microampHours(raw,100.0*level/scale,ChargeCounter.Unit.UNKNOWN);
                     if(q>0 && q<=100_000_000)gauge=q/1000d*scale/level;
                 }
             }

@@ -3,7 +3,8 @@ package com.ion.batterymonitor.monitoring;
 /** Aggregates only recorded discharge. Missing data never counts as measured zero. */
 public final class DrainSummary {
     int count;
-    long duration, levelMs, on, off, onCovered, offCovered, awake, sleep;
+    long duration, levelMs, on, off, onCovered, offCovered, offAwake, offSleep;
+    private boolean hasSleep;
     double drop, onMah, offMah;
     private double capacityPoints, capacityCharge;
 
@@ -29,6 +30,12 @@ public final class DrainSummary {
 
     void add(long ms,double start,double end,long onMs,long offMs,long onCounterMs,long offCounterMs,
              double onCharge,double offCharge,long awakeMs,long sleepMs,long measuredMs) {
+        add(ms,start,end,onMs,offMs,onCounterMs,offCounterMs,onCharge,offCharge,measuredMs,
+                new ScreenOffTime(ms,measuredMs,onMs,offMs,awakeMs,sleepMs,Double.NaN,Double.NaN));
+    }
+
+    void add(long ms,double start,double end,long onMs,long offMs,long onCounterMs,long offCounterMs,
+             double onCharge,double offCharge,long measuredMs,ScreenOffTime split) {
         if (ms <= 0) return;
         count++;
         duration += ms;
@@ -47,10 +54,11 @@ public final class DrainSummary {
                 offCovered += offCounterMs;
                 offMah += offCharge;
             }
-        }
-        if (awakeMs >= 0 && sleepMs >= 0 && awakeMs + sleepMs <= ms) {
-            awake += awakeMs;
-            sleep += sleepMs;
+            if(Double.isFinite(split.awake))offAwake+=(long)split.awake;
+            if(Double.isFinite(split.sleep)){
+                offSleep+=(long)split.sleep;
+                hasSleep=true;
+            }
         }
     }
 
@@ -66,7 +74,7 @@ public final class DrainSummary {
     public double charge(boolean interactive) {
         return covered(interactive)>0 ? (interactive ? onMah : offMah) : Double.NaN;
     }
-    public long sleep() { return awake+sleep>0 ? sleep : -1; }
-    public double sleepPercent() { return awake+sleep>0 ? 100.0*sleep/(awake+sleep) : Double.NaN; }
+    public long sleep() { return hasSleep && (offSleep>0 || offAwake==off) ? offSleep : -1; }
+    public double sleepPercent() { return ScreenOffTime.percent(off,offAwake,offSleep); }
     public double points() { return levelMs>0 ? drop : Double.NaN; }
 }

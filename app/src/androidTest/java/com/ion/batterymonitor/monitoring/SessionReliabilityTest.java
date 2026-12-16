@@ -45,8 +45,10 @@ public final class SessionReliabilityTest {
             store.acceptAt(sample(70000,4050000,81,"Discharging"),-1,20000,true,-1,wall+70000);
             store.acceptAt(sample(130000,4000000,80,"Discharging"),-1,80000,false,130000,wall+130000);
             store.acceptAt(sample(250000,3990000,80,"Discharging"),-1,110000,false,-1,wall+250000);
+            assertEquals(75,store.batteryUsage(80,5000).recent.sleepPercent(),0);
             store.finish("Stopped");
             SessionEntry entry=store.history().get(0);
+            assertEquals(75,store.batteryUsage(80,5000).day.sleepPercent(),0);
             assertEquals(30000,entry.offAwakeMs,0);
             assertEquals(90000,entry.offSleepMs,0);
             java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
@@ -56,6 +58,7 @@ public final class SessionReliabilityTest {
             SessionEntry restored=store.history(entry.summary.uid,null).get(0);
             assertEquals(30000,restored.offAwakeMs,0);
             assertEquals(75,restored.offSleepPercent(),0);
+            assertEquals(75,store.batteryUsage(80,5000).recent.sleepPercent(),0);
             org.json.JSONObject invalid=new org.json.JSONObject(out.toString("UTF-8"));
             invalid.getJSONArray("sessions").getJSONObject(1).put("off_awake_ms",120001);
             try{

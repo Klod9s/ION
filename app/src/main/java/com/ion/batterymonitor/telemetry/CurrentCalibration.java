@@ -14,6 +14,9 @@ public final class CurrentCalibration {
     private long previous = -1, start = -1, firstCharge, lastCharge;
     private double lastMagnitude, integral;
     private int steps, lastFlow;
+    private double fastStartPercent;
+    private long fastStart=-1;
+    private int fastSamples;
 
     public CurrentCalibration() { this("", "", 0); }
 
@@ -33,6 +36,7 @@ public final class CurrentCalibration {
     }
     public void resetEvidence() {
         power.reset();
+        fastStart=-1;
         provisional = defaultMa ? Unit.MILLIAMP : Unit.MICROAMP;
         previous = -1; lastFlow = 0; signVotes = 0; highVotes = 0; maWindows = 0;
         clearWindow();
@@ -56,25 +60,63 @@ public final class CurrentCalibration {
         return observe(raw, chargeUah, flow, now, Double.NaN);
     }
     public double observe(long raw, long chargeUah, int flow, long now, double volts) {
+        return observe(raw,chargeUah,flow,now,volts,Double.NaN);
+    }
+    double observe(long raw,long chargeUah,int flow,long now,double volts,double percent) {
         if (!valid(raw) || now < 0) { resetEvidence(); return Double.NaN; }
         if (previous >= 0 && now <= previous) { resetEvidence(); return Double.NaN; }
         long dt = previous < 0 ? 0 : now - previous;
         if (dt > 35_000 || flow != lastFlow) { resetEvidence(); dt = 0; }
         if (dt > 0 && dt < 500) return Double.NaN;
         double mag = Math.abs((double)raw);
-        if (manual == Unit.AUTO && learned == Unit.AUTO) {
-            Unit vote = BatteryPowerUnitWindow.vote(raw, volts, flow);
-            provisional = vote != Unit.AUTO ? vote
-                    : defaultMa && mag <= MAX_MA ? Unit.MILLIAMP : Unit.MICROAMP;
-            learned = power.observe(vote, now);
-            if (learned != Unit.AUTO) {
-                powerInferred = true;
-            } else {
-                // Reuse the counter already read for session accounting. No extra polling.
-                observeCounter(mag, chargeUah, flow, now, dt, volts);
+        boolean ambiguousTopOff=false;
+        if (manual == Unit.AUTO) {
+            if(learned==Unit.MILLIAMP){
+                // One driver spike must not rewrite the saved scale. Repeated readings
+                // impossible in mA are direct evidence, even without a charge counter.
+                highVotes=mag>MAX_MA?highVotes+1:0;
+                if(highVotes>=3){
+                    learned=Unit.MICROAMP;
+                    powerInferred=false;
+                    clearWindow();
+                    maWindows=0;
+                }
+            }else if(learned==Unit.MICROAMP){
+                // Only sustained counter agreement can overturn a plausible µA scale.
+                if(mag<=MAX_MA)observeCounter(mag,chargeUah,flow,now,dt,volts);
+                else { clearWindow(); maWindows=0; }
+            }else{
+                Unit vote = BatteryPowerUnitWindow.vote(raw, volts, flow);
+                // Near full, a genuine trickle in µA can mimic an ordinary mA reading.
+                ambiguousTopOff=flow>0 && percent>=95 && mag>0 && mag<=MAX_MA;
+                if(ambiguousTopOff)vote=Unit.AUTO;
+                boolean fast=!ambiguousTopOff && mag<=MAX_MA && BatteryPowerUnitWindow.possibleFastCharge(raw,volts,flow);
+                provisional = fast ? Unit.MILLIAMP : vote != Unit.AUTO ? vote
+                        : defaultMa && mag <= MAX_MA ? Unit.MILLIAMP : Unit.MICROAMP;
+                learned = power.observe(vote, now);
+                // Above 10 W the µA interpretation is also possible. Require a
+                // rising battery level or matching gauge movement before trusting it.
+                if(!fast || !Double.isFinite(percent))fastStart=-1;
+                else if(fastStart<0 || percent<fastStartPercent || dt>15000){
+                    fastStart=now;
+                    fastStartPercent=percent;
+                    fastSamples=1;
+                }else{
+                    fastSamples++;
+                    if(fastSamples>=6 && now-fastStart>=10000 && percent-fastStartPercent>=1)
+                        learned=Unit.MILLIAMP;
+                }
+                if (learned != Unit.AUTO) {
+                    powerInferred = true;
+                    clearWindow();
+                    maWindows=highVotes=0;
+                } else {
+                    observeCounter(mag, chargeUah, flow, now, dt, volts);
+                }
             }
         }
         previous = now; lastFlow = flow;
+        if(ambiguousTopOff && learned==Unit.AUTO)return Double.NaN;
         double ma = effective() == Unit.MILLIAMP ? raw : raw / 1000.0;
         if (Math.abs(ma) > MAX_MA) { signVotes = 0; return Double.NaN; }
         // Only unplugged discharge is a reliable sign-learning condition.
@@ -115,7 +157,11 @@ public final class CurrentCalibration {
             double measured = Math.abs((double)(chargeUah - firstCharge)) * 3600 / span;
             double ratio = measured / (integral / span);
             if (measured >= 50 && measured <= MAX_MA && ratio >= .5 && ratio <= 2) {
-                if (++maWindows >= 2) learned = Unit.MILLIAMP;
+                if (++maWindows >= 2) {
+                    learned = Unit.MILLIAMP;
+                    powerInferred=false;
+                    highVotes=0;
+                }
             } else maWindows = 0;
             begin(now, chargeUah, mag);
         } else if (span >= 150_000) {

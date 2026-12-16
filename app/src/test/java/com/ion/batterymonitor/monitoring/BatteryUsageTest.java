@@ -19,7 +19,33 @@ public final class BatteryUsageTest {
         assertEquals(600,usage.remaining(1,true));
         assertEquals(6000,usage.remaining(2,true));
         assertEquals(5000,usage.capacity,0);
-        assertEquals(100*2/3.0,d.sleepPercent(),.0001);
+        assertEquals(100,d.sleepPercent(),.0001);
+    }
+
+    @Test public void sleepIsWeightedByScreenOffTimeAndSkipsUnclassifiedIntervals(){
+        DrainSummary d=new DrainSummary();
+        d.add(2*HOUR,90,80,HOUR,HOUR,0,0,0,0,5*HOUR/4,3*HOUR/4);
+        assertEquals(75,d.sleepPercent(),0);
+        assertEquals(3*HOUR/4,d.sleep());
+        // The second row has another hour of unknown screen state, all suspended.
+        ScreenOffTime recorded=new ScreenOffTime(4*HOUR,4*HOUR,0,3*HOUR,2*HOUR,2*HOUR,2*HOUR,HOUR);
+        d.add(4*HOUR,80,75,0,3*HOUR,0,0,0,0,4*HOUR,recorded);
+        assertEquals(7*HOUR/4,d.sleep());
+        assertEquals(43.75,d.sleepPercent(),0);
+        d.add(2*HOUR,75,70,0,HOUR,0,0,0,0,HOUR,HOUR);
+        assertTrue(Double.isNaN(d.sleepPercent()));
+        assertEquals(7*HOUR/4,d.sleep());
+    }
+
+    @Test public void unknownSleepIsNotZero(){
+        DrainSummary d=new DrainSummary();
+        d.add(2*HOUR,90,80,0,HOUR,0,0,0,0,HOUR,HOUR);
+        assertEquals(-1,d.sleep());
+        assertTrue(Double.isNaN(d.sleepPercent()));
+        DrainSummary onOnly=new DrainSummary();
+        onOnly.add(HOUR,90,80,HOUR,0,0,0,0,0,HOUR,0);
+        assertEquals(0,onOnly.sleep());
+        assertTrue(Double.isNaN(onOnly.sleepPercent()));
     }
 
     @Test public void unknownCapacityDoesNotHideMixedUse() {

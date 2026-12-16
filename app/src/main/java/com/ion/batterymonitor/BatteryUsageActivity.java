@@ -226,7 +226,7 @@ public final class BatteryUsageActivity extends Activity {
         return Double.isFinite(v)?String.format(Locale.getDefault(),pattern,v):missing;
     }
     private static String usageInfo(DrainSummary data,String period,String capacity){
-        String guide="The bar shows screen-on and screen-off time. Gaps mean the screen state was unknown. The phone can stay awake while the screen is off. Deep sleep measures time the system was suspended, including periods when screen state was unknown.";
+        String guide="The bar shows screen-on and screen-off time. Gaps mean the screen state was unknown. The phone can stay awake while the screen is off. Deep sleep counts recorded suspend time with the screen off. Its percentage uses screen-off time and appears only when all of that time is classified.";
         if(data.count()==0)return guide+"\n\n"+capacity;
         return period+"\nAverage drain  "+ReadingFormat.levelRate(data.levelRate())
                 +"\n\n"+guide

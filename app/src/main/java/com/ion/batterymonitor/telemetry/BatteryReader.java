@@ -13,7 +13,8 @@ public final class BatteryReader {
     private final Context context;
     private final BatteryManager manager;
     private final SharedPreferences prefs;
-    private static final int ALGORITHM = 2;
+    private static final int ALGORITHM = 3;
+    private ChargeCounter.Unit counterUnit;
     private final CurrentCalibration calibration =
             new CurrentCalibration(Build.MANUFACTURER, Build.MODEL, Build.VERSION.SDK_INT);
     private String calibrationLabel;
@@ -25,8 +26,10 @@ public final class BatteryReader {
         manager = this.context.getSystemService(BatteryManager.class);
         prefs = this.context.getSharedPreferences("calibration", Context.MODE_PRIVATE);
         if (!Build.FINGERPRINT.equals(prefs.getString("firmware", "")) || prefs.getInt("algorithm", 0) != ALGORITHM) {
-            prefs.edit().remove("learned").remove("powerInferred").remove("inverted").putString("firmware", Build.FINGERPRINT).putInt("algorithm", ALGORITHM).apply();
+            prefs.edit().remove("counterUnit").remove("learned").remove("powerInferred").remove("inverted").putString("firmware", Build.FINGERPRINT).putInt("algorithm", ALGORITHM).apply();
         }
+        try { counterUnit=ChargeCounter.Unit.valueOf(prefs.getString("counterUnit","UNKNOWN")); }
+        catch (IllegalArgumentException invalid) { counterUnit=ChargeCounter.Unit.UNKNOWN; }
         calibration.restore(unit("manual"), unit("learned"), prefs.getBoolean("inverted", false),
                 prefs.getBoolean("powerInferred", false));
     }
@@ -41,8 +44,9 @@ public final class BatteryReader {
     public void pauseEvidence() { calibration.resetEvidence(); }
     public void reset() {
         calibrationLabel = null;
+        counterUnit=ChargeCounter.Unit.UNKNOWN;
         calibration.restore(CurrentCalibration.Unit.AUTO, CurrentCalibration.Unit.AUTO, false);
-        prefs.edit().remove("manual").remove("learned").remove("powerInferred").remove("inverted").apply();
+        prefs.edit().remove("manual").remove("counterUnit").remove("learned").remove("powerInferred").remove("inverted").apply();
     }
     private long property(int id) {
         if (manager == null) return CurrentCalibration.MISSING;
@@ -61,8 +65,7 @@ public final class BatteryReader {
     public BatterySnapshot read() {
         Intent b=batteryIntent();
         long raw = property(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
-        long q = property(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
-        if (q <= 0 || q > 100_000_000) q = CurrentCalibration.MISSING;
+        long rawCharge = property(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
         int state = b == null ? 0 : b.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
         int plugged = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1);
         int flow = state == BatteryManager.BATTERY_STATUS_CHARGING && plugged > 0 ? 1
@@ -73,11 +76,17 @@ public final class BatteryReader {
         int mv = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1);
         int temp = b == null ? Integer.MIN_VALUE : b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
         double percent = level >= 0 && scale > 0 && level <= scale ? 100.0 * level / scale : Double.NaN;
+        ChargeCounter.Unit detected=ChargeCounter.detect(rawCharge,percent);
+        long q=ChargeCounter.microampHours(rawCharge,percent,counterUnit);
+        if(detected!=ChargeCounter.Unit.UNKNOWN && detected!=counterUnit){
+            counterUnit=detected;
+            prefs.edit().putString("counterUnit",detected.name()).apply();
+        }
         double volts = mv >= 1500 && mv <= 15000 ? mv / 1000.0 : Double.NaN;
         double celsius = temp >= -400 && temp <= 1200 ? temp / 10.0 : Double.NaN;
         long now = SystemClock.elapsedRealtime();
         CurrentCalibration.Unit before = calibration.learned(); boolean sign = calibration.inverted();
-        double ma = calibration.observe(raw, q, flow, now, volts);
+        double ma = calibration.observe(raw, q, flow, now, volts, percent);
         if (before != calibration.learned() || sign != calibration.inverted()) {
             prefs.edit().putString("learned", calibration.learned().name())
                     .putBoolean("powerInferred", calibration.powerInferred())

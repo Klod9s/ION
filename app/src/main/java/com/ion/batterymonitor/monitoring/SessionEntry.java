@@ -40,23 +40,14 @@ public final class SessionEntry {
         this.onCovered=onCovered;this.offCovered=offCovered;this.onMah=onMah;this.offMah=offMah;
         this.peakW=peakW;this.maxTemp=maxTemp;this.capacity=capacity;
 
-        // Legacy totals only identify the split if both clocks and the display
-        // account for the entire measured interval. Exclude any unmeasured tail.
-        if(Double.isNaN(offAwake)&&Double.isNaN(offSleep)
-                &&onMs>=0&&offMs>=0&&sleepMs>=0&&awakeMs>=0
-                &&onMs+offMs==summary.levelMs&&awakeMs+sleepMs==summary.levelMs
-                &&(offMs==0||sleepMs<=offMs)){
-            offSleep=Math.min(offMs,sleepMs);
-            offAwake=offMs-offSleep;
-        }
-        boolean valid=offAwake>=0&&offSleep>=0&&offAwake+offSleep<=offMs;
-        boolean complete=valid&&offAwake+offSleep==offMs&&(offMs>0||onMs==summary.duration);
-        offAwakeMs=valid&&(complete||offAwake>0)?offAwake:Double.NaN;
-        offSleepMs=valid&&(complete||offSleep>0)?offSleep:Double.NaN;
+        ScreenOffTime split=new ScreenOffTime(summary.duration,summary.levelMs,onMs,offMs,
+                awakeMs,sleepMs,offAwake,offSleep);
+        offAwakeMs=split.awake;
+        offSleepMs=split.sleep;
     }
 
     public double offSleepPercent(){
-        return offMs>0 && offSleepMs+offAwakeMs==offMs?100*offSleepMs/offMs:Double.NaN;
+        return ScreenOffTime.percent(offMs,offAwakeMs,offSleepMs);
     }
 
     /** Recorded subtotal only. Never extrapolate a short reading across gaps. */

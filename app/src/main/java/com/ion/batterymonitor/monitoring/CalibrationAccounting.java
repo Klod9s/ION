@@ -3,7 +3,7 @@ package com.ion.batterymonitor.monitoring;
 /** Accounting guards for the reader's unit · confidence · polarity label. */
 public final class CalibrationAccounting {
     private CalibrationAccounting(){}
-    static boolean trusted(String label){return !label.contains("unverified");}
+    public static boolean trusted(String label){return !label.contains("unverified");}
     public static boolean sameScaleAndSign(String a,String b){
         if(a.equals(b))return true;
         int ai=a.indexOf(" · "),bi=b.indexOf(" · ");

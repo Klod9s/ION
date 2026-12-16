@@ -29,6 +29,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import com.ion.batterymonitor.monitoring.BatteryMonitorService;
+import com.ion.batterymonitor.monitoring.CalibrationAccounting;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
 import com.ion.batterymonitor.monitoring.SessionSummary;
 import com.ion.batterymonitor.monitoring.SessionEntry;
@@ -1560,7 +1561,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton(android.R.string.ok,null).show();
     }
     private void showUnitInfo(){
-        String message="Automatic checks current against battery voltage. Keep Monitor open for about 10 seconds while charging or discharging. If the result is unclear, ION checks changes in the charge counter. You can also choose the unit manually.";
+        String message="Automatic checks current against voltage, battery level and changes in remaining charge. A ~ marks provisional current and power. Keep Monitor open for at least 10 seconds. Fast charging may need a rise in battery level to confirm the unit. Near full, ambiguous readings can stay blank. You can also choose the unit manually.";
         BatterySnapshot s=lastSnapshot;
         if(s!=null){
             String unavailable=getString(R.string.sensor_unavailable);
@@ -1900,8 +1901,12 @@ public final class MainActivity extends Activity {
             if(eta>0)projection.setText(getString("Charging".equals(s.status)?R.string.time_to_full:R.string.time_left,
                     ReadingFormat.time(eta*60000L)));
         }
-        if(old==null||!same(old.milliamps,s.milliamps))changedText(current,ReadingFormat.current(s.milliamps));
-        if(old==null||!same(old.watts,s.watts))changedText(watts,ReadingFormat.power(s.watts));
+        boolean scaleChanged=old==null || !old.calibration.equals(s.calibration);
+        boolean checking=!CalibrationAccounting.trusted(s.calibration);
+        if(scaleChanged || !same(old.milliamps,s.milliamps))
+            changedText(current,(checking && Double.isFinite(s.milliamps)?"~":"")+ReadingFormat.current(s.milliamps));
+        if(scaleChanged || !same(old.watts,s.watts))
+            changedText(watts,(checking && Double.isFinite(s.watts)?"~":"")+ReadingFormat.power(s.watts));
         if(old==null||!same(old.volts,s.volts))changedText(voltage,ReadingFormat.voltage(s.volts));
         if(old==null||!same(old.celsius,s.celsius))changedText(temp,fmt(s.celsius,"%.1f °C"));
 

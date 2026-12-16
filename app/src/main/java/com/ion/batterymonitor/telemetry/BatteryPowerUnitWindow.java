@@ -28,6 +28,12 @@ final class BatteryPowerUnitWindow {
         return Unit.AUTO;
     }
 
+    static boolean possibleFastCharge(long raw,double volts,int flow){
+        if(flow<=0 || !(volts>=2 && volts<=12))return false;
+        double watts=Math.abs((double)raw)*volts/1000;
+        return watts>10 && watts<=60;
+    }
+
     Unit observe(Unit vote, long now) {
         // A gap can end the fast window without invalidating ION's slower counter evidence.
         if (first < 0 || now - last > 15_000) {

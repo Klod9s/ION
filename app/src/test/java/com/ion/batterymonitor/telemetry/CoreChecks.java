@@ -63,6 +63,8 @@ public final class CoreChecks {
         c.resetEvidence();
         check(c.learned()==CurrentCalibration.Unit.MICROAMP,"pause retains learned unit");
         powerChecks();
+        recoveryChecks();
+        counterChecks();
         return passed;
     }
     private static void powerChecks() {
@@ -120,6 +122,58 @@ public final class CoreChecks {
         check(close(c.observe(-400000,0,-1,1000,4),-400),"compatibility default yields to µA");
         c=new CurrentCalibration("OnePlus","CPH2645",36);
         check(close(c.observe(-40,0,-1,0,4),-.04),"compatibility default limited to known firmware");
+    }
+    private static void recoveryChecks(){
+        CurrentCalibration c=new CurrentCalibration();
+        for(int i=0;i<60;i++){
+            double value=c.observe(1000,4999000,1,i*1000L,4,99);
+            check(Double.isNaN(value) && c.learned()==CurrentCalibration.Unit.AUTO,"trickle cannot lock mA");
+        }
+        for(int i=60;i<=70;i++)c.observe(-400000,4999000,-1,i*1000L,4,99);
+        check(c.learned()==CurrentCalibration.Unit.MICROAMP,"normal discharge after top-off");
+        c.restore(CurrentCalibration.Unit.AUTO,CurrentCalibration.Unit.MILLIAMP,false,true);
+        c.observe(-400000,0,-1,0,4);
+        check(close(c.observe(-400,0,-1,1000,4),-400),"one spike cannot rewrite mA");
+        c.observe(-400000,0,-1,2000,4);
+        c.observe(-400000,0,-1,3000,4);
+        check(close(c.observe(-400000,0,-1,4000,4),-400)
+                && c.learned()==CurrentCalibration.Unit.MICROAMP,"recover stale mA");
+        for(int i=0;i<=120;i++)c.observe(-360,5000000-i*100L,-1,5000+i*1000L,4);
+        check(c.learned()==CurrentCalibration.Unit.MILLIAMP,"counter corrects stale µA");
+        c.restore(CurrentCalibration.Unit.MILLIAMP,CurrentCalibration.Unit.AUTO,false);
+        for(int i=0;i<6;i++)c.observe(-400000,0,-1,i*1000L,4);
+        check(c.effective()==CurrentCalibration.Unit.MILLIAMP,"keep manual setting");
+        check(close(c.observe(1000,0,1,7000,4,99),1000),"manual override during top-off");
+
+        c=new CurrentCalibration();
+        for(int i=0;i<20;i++){
+            double ma=c.observe(5000,CurrentCalibration.MISSING,1,i*1000L,4,40);
+            check(close(ma*4/1000,20) && c.learned()==CurrentCalibration.Unit.AUTO,
+                    "show provisional 20 W without committing a flat level");
+        }
+        c.observe(5000,CurrentCalibration.MISSING,1,20000,4,41);
+        check(c.learned()==CurrentCalibration.Unit.MILLIAMP,"fast charge with level confirmation");
+        c=new CurrentCalibration();
+        c.observe(5000,0,1,0,4,40);
+        c.observe(5000,0,1,10000,4,41);
+        check(c.learned()==CurrentCalibration.Unit.AUTO,"two readings cannot confirm fast charge");
+        c.resetEvidence();
+        for(int i=0;i<15;i++)c.observe(5000,0,1,20000+i*1000L,4,42);
+        check(c.learned()==CurrentCalibration.Unit.AUTO,"pause discards old level evidence");
+    }
+
+    private static void counterChecks(){
+        ChargeCounter.Unit unknown=ChargeCounter.Unit.UNKNOWN;
+        long normal=ChargeCounter.microampHours(1950000,39,unknown);
+        long coarse=ChargeCounter.microampHours(1950,39,unknown);
+        check(normal==1950000 && normal==coarse,"standard and mAh counters agree");
+        check(coarse-ChargeCounter.microampHours(1850,37,unknown)==100000,"100 mAh drop");
+        check(ChargeCounter.microampHours(1950,1,unknown)==CurrentCalibration.MISSING,"low charge ambiguous");
+        check(ChargeCounter.microampHours(1950,1,ChargeCounter.Unit.UAH)==1950,"keep low µAh");
+        check(ChargeCounter.microampHours(50,1,ChargeCounter.Unit.MAH)==50000,"keep low mAh");
+        check(ChargeCounter.microampHours(1950,Double.NaN,unknown)==CurrentCalibration.MISSING,"missing level");
+        for(long raw:new long[]{0,-1,Long.MIN_VALUE,Long.MAX_VALUE,100000001,2,30000})
+            check(ChargeCounter.microampHours(raw,39,unknown)==CurrentCalibration.MISSING,"invalid counter");
     }
     public static void main(String[] args) { System.out.println(run()+" checks passed"); }
 }
