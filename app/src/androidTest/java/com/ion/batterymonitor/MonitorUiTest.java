@@ -109,31 +109,32 @@ public final class MonitorUiTest {
         }
     }
 
-    @Test public void estimatesFitOneRowOnNarrowScreens(){
+    @Test public void hourlyCardsMatchTheTwoColumnTotalsOnNarrowScreens(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(activity->{
                 UsagePanel cards=new UsagePanel(activity);
-                LinearLayout row=(LinearLayout)cards.getChildAt(3);
-                for(int i=0;i<3;i++){
-                    LinearLayout cell=(LinearLayout)row.getChildAt(i);
-                    assertEquals(2,cell.getChildCount());
+                for(int i=0;i<4;i++){
+                    LinearLayout row=(LinearLayout)cards.getChildAt(2+i/2);
+                    LinearLayout cell=(LinearLayout)row.getChildAt(i%2);
                     android.widget.TextView rate=(android.widget.TextView)cell.getChildAt(1);
                     assertEquals(ReadingFormat.levelRate(0),rate.getText().toString());
-                    rate.setText(DrainDisplay.estimatedRate(12.34));
+                    rate.setText(DrainDisplay.estimatedRate(123.45));
                 }
                 for(int screenDp:new int[]{320,360,412}){
                     int width=MinimalStyle.dp(activity,screenDp-36);
                     cards.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
                             View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
                     cards.layout(0,0,width,cards.getMeasuredHeight());
-                    assertEquals(width,row.getWidth());
-                    assertEquals(3,row.getChildCount());
-                    for(int i=0;i<3;i++){
-                        View cell=row.getChildAt(i);
-                        assertTrue(cell.getWidth()>0 && cell.getLeft()>=0 && cell.getRight()<=width);
-                        assertEquals(row.getChildAt(0).getTop(),cell.getTop());
-                        assertEquals(row.getChildAt(0).getBottom(),cell.getBottom());
-                        assertTrue(Math.abs(row.getChildAt(0).getWidth()-cell.getWidth())<=1);
+                    LinearLayout first=(LinearLayout)cards.getChildAt(0);
+                    for(int i=2;i<4;i++){
+                        LinearLayout row=(LinearLayout)cards.getChildAt(i);
+                        assertEquals(2,row.getChildCount());
+                        for(int j=0;j<2;j++){
+                            View cell=row.getChildAt(j);
+                            assertEquals(first.getChildAt(j).getLeft(),cell.getLeft());
+                            assertEquals(first.getChildAt(j).getRight(),cell.getRight());
+                            assertTrue(cell.getHeight()>=MinimalStyle.dp(activity,84));
+                        }
                     }
                 }
             });
@@ -162,14 +163,11 @@ public final class MonitorUiTest {
                     assertEquals(totals[i],((android.widget.TextView)card.getChildAt(0)).getText().toString());
                     assertEquals(3,card.getChildCount());
                 }
-                LinearLayout heading=(LinearLayout)cards.getChildAt(2);
-                assertEquals("Estimates",((android.widget.TextView)heading.getChildAt(0)).getText().toString());
-                LinearLayout estimates=(LinearLayout)cards.getChildAt(3);
-                assertEquals(LinearLayout.HORIZONTAL,estimates.getOrientation());
-                assertEquals(3,estimates.getChildCount());
-                String[] labels={"Screen on","Screen off (awake)","Deep sleep"};
+                String[] labels={"Screen on","Screen off (combined)","Deep sleep","Charging speed"};
                 for(int i=0;i<labels.length;i++){
-                    LinearLayout card=(LinearLayout)estimates.getChildAt(i);
+                    LinearLayout row=(LinearLayout)cards.getChildAt(2+i/2);
+                    assertEquals(2,row.getChildCount());
+                    LinearLayout card=(LinearLayout)row.getChildAt(i%2);
                     assertEquals(labels[i],((android.widget.TextView)card.getChildAt(0)).getText().toString());
                     LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)card.getLayoutParams();
                     assertEquals(0,params.width);

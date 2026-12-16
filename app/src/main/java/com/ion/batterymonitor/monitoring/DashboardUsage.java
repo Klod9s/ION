@@ -106,6 +106,13 @@ public final class DashboardUsage {
         long ms=sessionDuration(TOTAL);
         return ms>=60000 && sessionLevelTime==ms && sessionPoints>=0 ? sessionPoints*3600000/ms : Double.NaN;
     }
+    public double overallRate(double capacityMah){
+        double estimated=rate(TOTAL,capacityMah);
+        return Double.isFinite(estimated)?estimated:rate();
+    }
+    public double chargingSpeed(double capacityMah){
+        return direction>0?overallRate(capacityMah):Double.NaN;
+    }
     public double rate(int state,double capacityMah){
         if(direction==0 || !(capacityMah>=500 && capacityMah<=30000))return Double.NaN;
         long measured=covered[state]-(baseline==null?0:baseline.covered[state]);

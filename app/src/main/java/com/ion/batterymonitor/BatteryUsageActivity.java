@@ -197,25 +197,29 @@ public final class BatteryUsageActivity extends Activity {
 
     private void showTrends(UsageTrends trends){
         ScrollView scroll=new ScrollView(this);
-        LinearLayout chart=column();chart.setPadding(dp(18),dp(8),dp(18),dp(8));scroll.addView(chart);
-        chart.addView(text("Finished sessions grouped by local start date. Rates use observed discharge time. Peak temperature includes all recording modes.",13,false));
-        java.text.DateFormat date=new java.text.SimpleDateFormat("MMM d",Locale.getDefault());
-        for(int group=0;group<2;group++){
-            chart.addView(text(group==0?"Last 7 days":"7-day periods starting",15,true));
-            table(chart,"Start","Drain","Peak",false);
-            for(int i=0;i<(group==0?7:4);i++){
-                UsageTrends.Period p=group==0?trends.day(i):trends.week(i);
-                table(chart,date.format(new java.util.Date(p.start)),ReadingFormat.levelRate(p.rate()),format(p.peak(),"%.1f °C","—"),true);
-            }
-        }
+        LinearLayout chart=column();
+        chart.setPadding(dp(18),dp(8),dp(18),dp(8));
+        scroll.addView(chart);
+        LinearLayout plots=column();
+        chart.addView(plots);
+        trendRange(plots,trends,0);
+        chart.addView(MinimalStyle.heading(this,"Last 28 days",
+                "Tap a bar to read its value. A dash means no reading. A dot means zero. Days and weeks group finished sessions by their local start date. Weekly labels show the first day of each period."
+                +"\n\nDrain uses recorded discharge time. Peak temperature includes all modes."
+                +"\n\nEquivalent cycles count each 100 percentage points of recorded discharge."
+                +"\n\nOvernight idle averages measured screen-off current for discharges entirely between 9 PM and 9 AM with at least 90% screen off and three measured hours covering at least half the screen-off time."
+                +"\n\n"+trends.idleSessions()+" qualifying sessions · "+time(trends.idleTime())+" measured"));
         metric(chart,"Equivalent cycles",format(trends.equivalentCycles(),"~%.2f","—"));
-        chart.addView(text("Recorded percentage points lost over 28 days divided by 100. This excludes unrecorded use.",12,false));
         metric(chart,"Overnight idle",ReadingFormat.current(trends.idleCurrent()));
-        chart.addView(text(trends.idleSessions()+" qualifying sessions · "+time(trends.idleTime())+" measured. Requires a discharge entirely between 9 PM and 9 AM, at least 90% screen off and 3 hours covering at least half of screen-off time.",12,false));
         new MinimalStyle.Builder(this).setTitle("Battery trends").setView(scroll)
                 .setPositiveButton(android.R.string.ok,null).show();
     }
-
+    private void trendRange(LinearLayout plots,UsageTrends trends,int selected){
+        plots.removeAllViews();
+        plots.addView(new ChoiceStrip(this,new String[]{"7 days","4 weeks"},selected,
+                index->trendRange(plots,trends,index)));
+        plots.addView(new TrendCharts(this,trends,selected==1));
+    }
 
     private static String eta(long min){return min<0 ? "—" : time(min*60000);}
     private static String format(double v,String pattern,String missing){

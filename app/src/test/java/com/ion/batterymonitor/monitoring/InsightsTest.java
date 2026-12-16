@@ -50,6 +50,23 @@ public final class InsightsTest {
         t.add(d,d+8*h,2,8*h,30,8*h,3*h,40);
         assertTrue(Double.isNaN(t.idleCurrent()));
     }
+    private SessionEntry discharge(String mode,long measured,double charge) {
+        SessionSummary s=new SessionSummary(1,mode,"Stopped",0,7200000,60000,0,0,"test");
+        return new SessionEntry(s,"",80,70,-500,3600000,3600000,0,7200000,
+                measured,3600000,charge,50,2,30,Double.NaN,null);
+    }
+
+    @Test public void sessionDrainSeparatesScreenMeasurementsAndSampleCoverage(){
+        SessionEntry e=discharge("Discharging",1800000,200);
+        assertEquals(400,e.drainMahPerHour(true),.001);
+        assertEquals(50,e.drainMahPerHour(false),.001);
+        assertEquals(0,discharge("Discharging",3600000,0).drainMahPerHour(true),0);
+        assertTrue(Double.isNaN(discharge("Discharging",1799999,200).drainMahPerHour(true)));
+        assertTrue(Double.isNaN(discharge("Discharging",3600001,200).drainMahPerHour(true)));
+        assertTrue(Double.isNaN(discharge("Discharging",3600000,Double.NaN).drainMahPerHour(true)));
+        assertTrue(Double.isNaN(discharge("Charging",3600000,200).drainMahPerHour(true)));
+    }
+
     @Test public void screenRatesAndHealthDates(){
         DrainSummary d=new DrainSummary();
         d.add(7200000,80,69,3600000,3600000,3600000,3600000,500,50,3600000,3600000);

@@ -17,7 +17,24 @@ public final class DashboardUsageTest {
         assertEquals(135*minute,d.duration(OFF));
         assertEquals(8,d.rate(ON,5000),.001);
         assertEquals(4,d.rate(AWAKE,5000),.001);
+        assertEquals(2.0/2.25,d.rate(OFF,5000),.001);
         assertEquals(.5,d.rate(SLEEP,5000),.001);
+    }
+
+    @Test public void chargingSpeedUsesThisChargeOnlyAndFallsBackToLevel(){
+        DashboardUsage charge=new DashboardUsage("Charging");
+        charge.add(600000,600000,0,600000,4,250);
+        assertEquals(30,charge.chargingSpeed(5000),.001);
+        assertEquals(24,charge.chargingSpeed(Double.NaN),.001);
+        DashboardUsage unplugged=new DashboardUsage("Discharging");
+        unplugged.carryFrom(charge);
+        unplugged.add(600000,0,600000,0,-1,50);
+        assertTrue(Double.isNaN(unplugged.chargingSpeed(5000)));
+        DashboardUsage next=new DashboardUsage("Charging");
+        next.carryFrom(unplugged);
+        assertTrue(Double.isNaN(next.chargingSpeed(5000)));
+        next.add(600000,0,600000,0,2,Double.NaN);
+        assertEquals(12,next.chargingSpeed(5000),.001);
     }
 
     @Test public void estimatesNeedOneMinuteOfThatStateAndOneDirection(){

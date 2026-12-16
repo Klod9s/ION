@@ -12,7 +12,7 @@ import java.util.Locale;
 /** Reuse the live cards and skip formatting unchanged measurements. */
 final class UsagePanel extends LinearLayout {
     private static final int[] TOTAL_STATES={TOTAL,SLEEP,ON,OFF};
-    private static final int[] RATE_STATES={ON,AWAKE,SLEEP};
+    private static final int[] RATE_STATES={ON,OFF,SLEEP,TOTAL};
     private final TextView[] values=new TextView[TOTAL_STATES.length], details=new TextView[TOTAL_STATES.length];
     private final TextView[] rates=new TextView[RATE_STATES.length];
     private final MinimalStyle.Palette palette;
@@ -25,12 +25,8 @@ final class UsagePanel extends LinearLayout {
         setOrientation(VERTICAL);
         addTotals(0,"Total","In deep sleep");
         addTotals(2,"Screen on","Screen off");
-        LinearLayout heading=new LinearLayout(context);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.addView(text("Estimates",13,true),new LayoutParams(0,-2,1));
-        heading.addView(MinimalStyle.icon(context,R.drawable.ic_setting_info,"Session usage and estimates",v->showUsageInfo()));
-        addView(heading);
-        addEstimates();
+        addRates(0,"Screen on","Screen off (combined)");
+        addRates(2,"Deep sleep","Charging speed");
         update(EMPTY,Double.NaN);
     }
 
@@ -52,8 +48,8 @@ final class UsagePanel extends LinearLayout {
         return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off."
                 +"\n\nThe top cards keep recording totals. If you both charge and discharge, the cards keep time and the separate charge totals stay here."
                 +"\n\nHourly estimates restart when charging status changes. Each state needs at least one minute of charge readings covering half its time. A dash means there is too little data."
-                +"\n\nScreen off (awake) means the phone was still running with the screen off. Deep sleep is time the phone was suspended."
-                +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Awake and deep sleep rates can match when they share the same reading.";
+                +"\n\nScreen off (combined) includes time awake and in deep sleep. Deep sleep is part of screen-off time."
+                +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Charging speed uses the current charging period and can fall back to the battery level change.";
     }
 
     private TextView text(String label,int size,boolean bold){
@@ -63,14 +59,15 @@ final class UsagePanel extends LinearLayout {
         return t;
     }
     private int dp(int n){return MinimalStyle.dp(getContext(),n);}
-    private LinearLayout card(LinearLayout row,boolean compact){
+    private LinearLayout card(LinearLayout row){
         LinearLayout cell=new LinearLayout(getContext());
         cell.setOrientation(VERTICAL);
         cell.setBackground(MinimalStyle.card(getContext()));
-        int h=dp(compact?4:10),v=dp(compact?6:9);
+        int h=dp(10),v=dp(9);
+        cell.setMinimumHeight(dp(84));
         cell.setPadding(h,v,h,v);
         LayoutParams lp=new LayoutParams(0,-1,1);
-        if(row.getChildCount()>0)lp.setMarginStart(dp(compact?6:8));
+        if(row.getChildCount()>0)lp.setMarginStart(dp(8));
         row.addView(cell,lp);
         return cell;
     }
@@ -79,13 +76,18 @@ final class UsagePanel extends LinearLayout {
         row.setBaselineAligned(false);
         row.setPadding(0,dp(8),0,0);
         for(int i=first;i<first+2;i++){
-            LinearLayout cell=card(row,false);
+            LinearLayout cell=card(row);
+            TextView title=text(i==first?left:right,13,false);
             if(i==0){
                 cell.setBackground(MinimalStyle.ripple(getContext(),MinimalStyle.card(getContext()),6));
                 cell.setOnClickListener(v->showUsageInfo());
                 cell.setTooltipText("Session usage");
+                android.graphics.drawable.Drawable info=getContext().getDrawable(R.drawable.ic_setting_info).mutate();
+                info.setBounds(0,0,dp(16),dp(16));
+                info.setTint(palette.muted);
+                title.setCompoundDrawablesRelative(null,null,info,null);
             }
-            cell.addView(text(i==first?left:right,13,false));
+            cell.addView(title);
             values[i]=text("—",21,true);
             values[i].setPadding(0,dp(3),0,dp(2));
             cell.addView(values[i]);
@@ -94,27 +96,25 @@ final class UsagePanel extends LinearLayout {
         }
         addView(row);
     }
-    private void addEstimates(){
+    private void addRates(int first,String left,String right){
         LinearLayout row=new LinearLayout(getContext());
-        row.setOrientation(HORIZONTAL);
         row.setBaselineAligned(false);
-        String[] labels={"Screen on","Screen off (awake)","Deep sleep"};
-        for(int i=0;i<RATE_STATES.length;i++){
-            LinearLayout cell=card(row,true);
-            TextView label=text(labels[i],12,false);
-            label.setMinLines(2);
-            label.setGravity(Gravity.CENTER);
-            label.setIncludeFontPadding(false);
-            cell.addView(label);
-            TextView rate=text("—",16,true);
-            rate.setGravity(Gravity.CENTER);
+        row.setPadding(0,dp(8),0,0);
+        for(int i=first;i<first+2;i++){
+            LinearLayout cell=card(row);
+            cell.setGravity(Gravity.CENTER_VERTICAL);
+            cell.addView(text(i==first?left:right,13,false));
+            TextView rate=text("—",21,true);
             rate.setMaxLines(1);
-            rate.setAutoSizeTextTypeUniformWithConfiguration(10,16,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            rate.setAutoSizeTextTypeUniformWithConfiguration(12,21,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             rate.setPadding(0,dp(3),0,dp(2));
-            cell.addView(rate);
+            cell.addView(rate,new LayoutParams(-1,-2));
             rates[i]=rate;
         }
         addView(row);
+    }
+    private static double hourly(DashboardUsage d,int state,double capacity){
+        return state==TOTAL?d.chargingSpeed(capacity):d.rate(state,capacity);
     }
     private static void changed(TextView view,String value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
     private static boolean same(double a,double b){return Double.compare(a,b)==0;}
@@ -130,8 +130,8 @@ final class UsagePanel extends LinearLayout {
         boolean empty=d.duration(TOTAL)==0;
         for(int i=0;i<RATE_STATES.length;i++){
             int state=RATE_STATES[i];
-            double rate=d.rate(state,capacity);
-            if(old==null || (old.duration(TOTAL)==0)!=empty || !same(old.rate(state,oldCapacity),rate))
+            double rate=hourly(d,state,capacity);
+            if(old==null || (old.duration(TOTAL)==0)!=empty || !same(hourly(old,state,oldCapacity),rate))
                 changed(rates[i],empty?ReadingFormat.levelRate(0):DrainDisplay.estimatedRate(rate));
         }
         for(int i=0;i<TOTAL_STATES.length;i++){

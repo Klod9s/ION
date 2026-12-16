@@ -64,10 +64,10 @@ public final class SessionAnalysisActivity extends Activity {
         c.setBackground(MinimalStyle.card(this));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);body.addView(c,p);
         c.addView(MinimalStyle.headingWithInfo(this,label,help));return c;
     }
-    private void row(LinearLayout c,String label,String value){
+    private TextView row(LinearLayout c,String label,String value){
         LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(0,dp(8),0,dp(6));
         r.addView(text(label,13,palette.muted,false),new LinearLayout.LayoutParams(0,-2,1));
-        TextView t=text(value,15,palette.fg,true);t.setGravity(Gravity.END);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));c.addView(r);
+        TextView t=text(value,15,palette.fg,true);t.setGravity(Gravity.END);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));c.addView(r);return t;
     }
     static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.getDefault(),f,v):"—";}
     private static double ratio(double a,double b){return Double.isFinite(a)&&Double.isFinite(b)&&b>0?a/b:Double.NaN;}
@@ -88,13 +88,37 @@ public final class SessionAnalysisActivity extends Activity {
         arrow.setOnClickListener(toggle);header.getChildAt(0).setOnClickListener(toggle);header.addView(arrow);
         return content;
     }
+    private void breakdown(LinearLayout card,TimeSplit split,String first,String second){
+        TimeSplitBar bar=new TimeSplitBar(this,split,first,second);
+        card.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout labels=new LinearLayout(this);
+        labels.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        labels.setPadding(0,dp(4),0,dp(6));
+        labels.addView(text(first,12,palette.muted,false),new LinearLayout.LayoutParams(0,-2,1));
+        TextView right=text(second,12,palette.muted,false);
+        right.setGravity(Gravity.END);
+        labels.addView(right,new LinearLayout.LayoutParams(0,-2,1));
+        card.addView(labels);
+        if(split.unknown>0)row(card,"Unknown screen time",split.gap+" · "+time(split.unknown));
+    }
     private void coverageBar(LinearLayout c,SessionSummary s){
-        row(c,"Sample coverage",fmt(ratio(s.covered*100.0,s.duration),"%.0f%%"));
-        float fraction=s.duration>0?(float)Math.max(0,Math.min(1,(double)s.covered/s.duration)):0;
-        LinearLayout bar=new LinearLayout(this);bar.setWeightSum(1);bar.setBackgroundColor(palette.line);
-        View filled=new View(this);filled.setBackgroundColor(palette.accent);
-        bar.addView(filled,new LinearLayout.LayoutParams(0,-1,fraction));
-        c.addView(bar,new LinearLayout.LayoutParams(-1,dp(6)));
+        long gap=Math.max(0,s.duration-s.covered);
+        TextView title=text("Sample coverage",13,palette.muted,false);
+        title.setPadding(0,dp(8),0,dp(6));
+        c.addView(title);
+        breakdown(c,new TimeSplit(s.duration,s.covered,gap),"Measured · "+time(s.covered),"Unmeasured · "+time(gap));
+    }
+    private void drainRows(LinearLayout hero,SessionEntry e){
+        double on=e.drainMahPerHour(true),off=e.drainMahPerHour(false);
+        TextView onRate=row(hero,"Screen on drain",fmt(on,"%.1f mAh/h"));
+        TextView offRate=row(hero,"Screen off drain",fmt(off,"%.1f mAh/h"));
+        if(!Double.isFinite(on)&&!Double.isFinite(off))return;
+        int ticket=generation;
+        MonitoringEngine.get(this).monitorCapacity(e.summary,HardwareHealth.designFor(this),capacity->{
+            if(ticket!=generation || isFinishing() || isDestroyed() || !(capacity>0))return;
+            onRate.setText(DrainDisplay.estimatedRate(100*on/capacity));
+            offRate.setText(DrainDisplay.estimatedRate(100*off/capacity));
+        });
     }
     private void single(SessionEntry e){
         SessionSummary session=e.summary;
@@ -105,8 +129,10 @@ public final class SessionAnalysisActivity extends Activity {
                 java.text.DateFormat.SHORT).format(new java.util.Date(session.start));
         hero.addView(text(start,13,palette.muted,false));
         row(hero,"Duration",time(session.duration));
+        breakdown(hero,new TimeSplit(session.duration,e.onMs,e.offMs),"Screen on","Screen off");
         double levelRate=ratio((e.endLevel-e.startLevel)*3600000,session.levelMs);
-        row(hero,charging?"Charging speed":discharging?"Drain rate":"Level change",ReadingFormat.levelRate(discharging?-levelRate:levelRate));
+        row(hero,charging?"Charging speed":discharging?"Overall drain":"Level change",ReadingFormat.levelRate(discharging?-levelRate:levelRate));
+        if(discharging)drainRows(hero,e);
         long eta=e.projectedMinutes();
         if(eta>0)row(hero,charging?"Until full":"Time left","~"+time(eta*60000L));
         if(Double.isFinite(e.capacity))row(hero,"Est. capacity",fmt(HardwareHealth.cells(this).capacity(e.capacity),"%.0f mAh"));
@@ -117,8 +143,6 @@ public final class SessionAnalysisActivity extends Activity {
         row(screen,"Awake",time(e.awakeMs));
         String sleep=fmt(ratio(e.sleepMs*100,e.sleepMs+e.awakeMs),"%.0f%%");
         row(screen,"Deep sleep",time(e.sleepMs)+("—".equals(sleep)?"":" ("+sleep+")"));
-        double unassigned=session.duration-e.onMs-e.offMs;
-        if(unassigned>0)row(screen,"Unknown",time(unassigned));
 
         int ticket=generation;
         SessionAppsPanel apps=new SessionAppsPanel(this,session,()->ticket==generation&&!isFinishing()&&!isDestroyed());
@@ -189,7 +213,7 @@ public final class SessionAnalysisActivity extends Activity {
                 +"\nMeasured  "+time(s.covered)+"\nUnmeasured  "+time(Math.max(0,s.duration-s.covered))
                 +"\nSampled charge  "+fmt(s.covered>0?s.mah:Double.NaN,"%.2f mAh")
                 +"\n\nION uses valid samples for average current, average power and energy. Sampled charge adds up current over that same time. It can differ from the counter change, especially with gaps."
-                +"\n\nScreen averages use charge-counter changes divided by the time measured in each state. ION excludes readings that span both states."
+                +"\n\nScreen averages use charge-counter changes divided by the time measured in each state. ION excludes readings that span both states. Screen drain needs a minute of readings covering at least half the time in that state. With a known capacity, ION converts mAh/h to an estimated %/h."
                 +"\n\n"+screenInfo("Screen on",e.onCovered,e.onMah)
                 +"\n\n"+screenInfo("Screen off",e.offCovered,e.offMah);
     }

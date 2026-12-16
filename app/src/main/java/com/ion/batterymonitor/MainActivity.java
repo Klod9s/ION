@@ -675,7 +675,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout flow=new LinearLayout(this);
         flow.setOrientation(LinearLayout.VERTICAL);
-        flow.setGravity(signature?Gravity.START:Gravity.END);
+        flow.setGravity(Gravity.END);
         summary.addView(flow,new LinearLayout.LayoutParams(0,-2,1));
         state=text("Reading…",signature?13:14,signature?MinimalStyle.SECTION_INK:muted);
         state.setId(R.id.ion_battery_status);
@@ -684,7 +684,8 @@ public final class MainActivity extends Activity {
         watts.setTypeface(Typeface.DEFAULT_BOLD);
         if(signature){
             state.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-            state.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+            state.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+            watts.setGravity(Gravity.END);
             state.setPadding(0,0,0,dp(3));
             watts.setFontFeatureSettings("tnum");
             watts.setIncludeFontPadding(false);
@@ -693,11 +694,11 @@ public final class MainActivity extends Activity {
             watts.setAutoSizeTextTypeUniformWithConfiguration(12,narrow?22:28,1,
                     android.util.TypedValue.COMPLEX_UNIT_SP);
         }
-        flow.addView(state);
+        flow.addView(state,new LinearLayout.LayoutParams(signature?-2:-1,-2));
         flow.addView(watts);
         projection=text("",signature?12:14,muted);
         projection.setVisibility(View.GONE);
-        if(signature)projection.setPadding(0,dp(5),0,0);
+        if(signature){projection.setGravity(Gravity.END);projection.setPadding(0,dp(5),0,0);}
         (signature?flow:card).addView(projection);
     }
 
@@ -1874,8 +1875,7 @@ public final class MainActivity extends Activity {
         }
         usagePanel.update(data,monitorCapacity);
         changedText(averageLabel,data.direction>0?"Average charge":data.direction<0?"Average usage":"Average flow");
-        double rate=data.rate(DashboardUsage.TOTAL,monitorCapacity);
-        if(!Double.isFinite(rate))rate=data.duration(DashboardUsage.TOTAL)==0?0:data.rate();
+        double rate=data.duration(DashboardUsage.TOTAL)==0?0:data.overallRate(monitorCapacity);
         if(!same(lastRate,rate)){
             lastRate=rate;
             changedText(average,ReadingFormat.levelRate(rate));
