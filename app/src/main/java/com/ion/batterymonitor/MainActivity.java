@@ -222,7 +222,7 @@ public final class MainActivity extends Activity {
         content.addView(usagePanel);
         content=body(3);
         tabHeader("SETTINGS");
-        settingsCard=panel("Color mode");
+        settingsCard=signature?settingsGroup("Appearance","Signature · Yellow"):panel("Color mode");
         String[] choices={"System default","Light","Dark","Signature · Yellow"};
         for(int i=0;i<choices.length;i++){
             final int choice=i;
@@ -247,6 +247,7 @@ public final class MainActivity extends Activity {
             });
             settingsCard.addView(option);
         }
+        if(signature)settingsCard=settingsGroup("Current calibration","Current unit and calibration reset");
         unitButton=setting("Current unit",R.drawable.ic_action_tune,v->showUnitInfo());
         updateUnitLabel();
         unitButton.setOnClickListener(v->{
@@ -254,6 +255,7 @@ public final class MainActivity extends Activity {
             new MinimalStyle.Builder(this).setTitle("Current unit").setSingleChoiceItems(new String[]{"Automatic","Microamps (µA)","Milliamps (mA)"},selected.ordinal(),(d,i)->{selected=units[i];engine.setUnit(selected);updateUnitLabel();d.dismiss();}).setNegativeButton("Cancel",null).show();
         });
         Button reset=button("Reset calibration");styleSettingRow(reset,R.drawable.ic_action_refresh,true);settingsCard.addView(reset);reset.setOnClickListener(v->new MinimalStyle.Builder(this).destructive().setTitle("Reset calibration?").setMessage("Clear inferred units, sign and manual override.").setPositiveButton("Reset",(d,w)->{selected=CurrentCalibration.Unit.AUTO;engine.resetCalibration();updateUnitLabel();}).setNegativeButton("Cancel",null).show());
+        if(signature)settingsCard=settingsGroup("App activity","Activity history and Usage Access");
         usageButton=setting(getString(R.string.app_activity),R.drawable.nav_monitor,v->
                 info(getString(R.string.app_activity),getString(R.string.usage_idle)));
         usageButton.setOnClickListener(v->readUsage());
@@ -304,10 +306,12 @@ public final class MainActivity extends Activity {
         }
         capacityHistory=panel("Recent charges");
         content=body(3);
+        if(signature)settingsCard=settingsGroup("Battery alerts","Charge target, low battery and temperature");
         Button alertsButton=setting(getString(R.string.alerts_title),R.drawable.ic_action_bell,v->
                 info(getString(R.string.alerts_title),getString(R.string.alerts_explain)));
         alertsButton.setId(R.id.ion_alerts);
         alertsButton.setOnClickListener(v->editAlerts());
+        if(signature)settingsCard=settingsGroup("Battery readings","Cell configuration and restored sessions");
         Button cells=setting("Battery cells",R.drawable.ic_metric_battery,v->
                 info("Battery cells","Auto looks for a series battery and compares the battery driver with the rated capacity. Single-cell keeps the original readings. Use Dual-cell for two cells in series if Auto misses them. If only one rating is available, ION keeps it unchanged. For parallel cells, keep Auto.\n\nEnter the advertised total in Health → Design capacity if needed. Capacity estimates use the equivalent mAh. Voltage, current, power and the live counter stay as reported."));
         String[] modes={"Auto","Single-cell","Dual-cell (series)"};
@@ -323,6 +327,8 @@ public final class MainActivity extends Activity {
                     monitorCapacity=Double.NaN;
                     syncHardwareHealth();
                 }).setNegativeButton(android.R.string.cancel,null).show());
+        LinearLayout readingsCard=settingsCard;
+        if(signature)settingsCard=settingsGroup("Advanced","Access mode and diagnostics");
         Button accessMode=setting("Access mode",R.drawable.nav_settings,v->
                 info("Access mode","Standard uses public Android APIs. Root enables optional read-only battery diagnostics. Changing modes does not interrupt monitoring or request root."));
         accessMode.setId(R.id.ion_access_mode);
@@ -342,6 +348,7 @@ public final class MainActivity extends Activity {
                     open.setVisibility(i==1?View.VISIBLE:View.GONE);
                     hardwareAttempted=false;syncHardwareHealth();
                 }).setNegativeButton(android.R.string.cancel,null).show());
+        settingsCard=readingsCard;
         divider(settingsCard);
         android.widget.Switch restored=new android.widget.Switch(this);
         restored.setText(R.string.include_restored);
@@ -1394,6 +1401,40 @@ public final class MainActivity extends Activity {
             row.addView(text(date,13,muted),new LinearLayout.LayoutParams(0,-2,1));
             row.addView(text(fmt(report.estimate(i),"%.0f mAh"),14,fg));capacityHistory.addView(row);
         }
+    }
+    private LinearLayout settingsGroup(String title,String summary){
+        LinearLayout card=panel(null);
+        card.setPadding(dp(16),dp(10),dp(16),dp(10));
+        LinearLayout header=new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(dp(48));
+        header.setBackground(MinimalStyle.ripple(this,null,10));
+        LinearLayout labels=new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(sectionTitle(title));
+        TextView description=text(summary,12,muted);
+        description.setPadding(0,dp(4),0,0);
+        labels.addView(description);
+        header.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView arrow=new ImageView(this);
+        arrow.setImageResource(R.drawable.ic_usage_open);
+        arrow.setColorFilter(muted);
+        arrow.setRotation(90);
+        header.addView(arrow,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        card.addView(header);
+        LinearLayout controls=new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setVisibility(View.GONE);
+        controls.setPadding(0,dp(6),0,0);
+        card.addView(controls,new LinearLayout.LayoutParams(-1,-2));
+        header.setContentDescription(title+", "+summary+", collapsed");
+        header.setOnClickListener(v->{
+            boolean expand=controls.getVisibility()!=View.VISIBLE;
+            controls.setVisibility(expand?View.VISIBLE:View.GONE);
+            arrow.setRotation(expand?270:90);
+            header.setContentDescription(title+", "+summary+(expand?", expanded":", collapsed"));
+        });
+        return controls;
     }
     private Button setting(String title,int icon,View.OnClickListener help){
         divider(settingsCard);
