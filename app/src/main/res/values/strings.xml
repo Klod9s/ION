@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ion_name" translatable="false">ION</string>
+    <string name="ion_name" translatable="false">Ion</string>
     <string name="unit_label">Current unit · %1$s</string>
     <string name="unit_auto">Automatic</string>
     <string name="unit_microamp">µA</string>
