@@ -1513,7 +1513,7 @@ public final class MainActivity extends Activity {
     }
     private void addThemePicker(){
         int[] modes={MinimalStyle.SIGNATURE,MinimalStyle.LIGHT,MinimalStyle.DARK};
-        String[] labels={"Signature","Light","Dark"};
+        String[] labels={"ION","Light","Dark"};
         int selected=MinimalStyle.choice(this);
         LinearLayout strip=new LinearLayout(this);
         strip.setId(R.id.ion_theme_picker);
