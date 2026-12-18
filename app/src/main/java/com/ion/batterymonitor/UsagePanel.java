@@ -58,7 +58,7 @@ final class UsagePanel extends LinearLayout {
         totals+=Double.isFinite(previousCapacity)?"\nCapacity used  "+format(previousCapacity,"%.0f mAh")
                 :"\nCapacity unavailable. Record longer charges or discharges, or set design capacity in Health.";
         return totals+"\n\nThese totals cover recorded intervals with charge readings. They reset when you turn ION on and freeze when you turn it off."
-                +"\n\nThe top cards keep recording totals. If you both charge and discharge, the cards keep time and the separate charge totals stay here."
+                +"\n\nFor sessions with both directions, ↓ means charge used and ↑ means charge gained."
                 +"\n\nHourly estimates restart when charging status changes. Each state needs at least one minute of charge readings covering half its time. A dash means there is too little data."
                 +"\n\nAwake here means the phone was running with its screen off. Screen off (combined) includes that time and deep sleep."
                 +"\n\n~ marks estimates. ION uses charge-counter changes divided by capacity and splits shared readings by time. Shared readings cannot tell how much power the phone used in each state.";
@@ -182,6 +182,11 @@ final class UsagePanel extends LinearLayout {
     private static String format(double n,String pattern){
         return Double.isFinite(n)?String.format(Locale.getDefault(),pattern,n):"—";
     }
+    private static String flow(String arrow,double mah,double capacity){
+        return arrow+(capacity>=500 && capacity<=30000
+                ? DrainDisplay.estimatedPercent(mah*100/capacity)
+                : format(mah,mah>=10?"~%.0f mAh":"~%.1f mAh"));
+    }
     void update(DashboardUsage d,double capacity){
         if(previous==d && same(previousCapacity,capacity))return;
         DashboardUsage old=previous;
@@ -215,6 +220,21 @@ final class UsagePanel extends LinearLayout {
                 }
                 continue;
             }
+            if(d.mixed()){
+                double used=d.usedMah(k),gained=d.gainedMah(k);
+                if(timeChanged || !same(capacity,oldCapacity)
+                        || !same(old.usedMah(k),used) || !same(old.gainedMah(k),gained)){
+                    boolean hasUse=Double.isFinite(used),hasGain=Double.isFinite(gained);
+                    if(hasUse && hasGain){
+                        if(used==0 && gained>0)hasUse=false;
+                        else if(gained==0)hasGain=false;
+                    }
+                    String gain=hasGain?flow("↑ ",gained,capacity):"";
+                    changed(values[i],hasUse?flow("↓ ",used,capacity):hasGain?gain:"—");
+                    details[i].show(hasUse && hasGain?gain:"",ReadingFormat.time(ms));
+                }
+                continue;
+            }
             double points=d.displayPoints(k,capacity);
             if(refresh || old.duration(k)==0 || !same(old.displayPoints(k,oldCapacity),points)
                     || (i==0 && Double.isFinite(old.points(TOTAL))!=Double.isFinite(d.points(TOTAL)))){
@@ -225,8 +245,7 @@ final class UsagePanel extends LinearLayout {
                 String duration=ReadingFormat.time(ms);
                 boolean measured=Double.isFinite(d.observedMah(k));
                 String charge=measured?format(d.observedMah(k),i==0?"%.1f mAh":"~%.1f mAh"):"mAh —";
-                if(d.mixed())details[i].show(duration,"");
-                else details[i].show(charge,duration);
+                details[i].show(charge,duration);
             }
         }
     }
