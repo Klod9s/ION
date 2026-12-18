@@ -13,7 +13,7 @@ import java.util.Locale;
 final class UsagePanel extends LinearLayout {
     private static final int[] TOTAL_STATES={TOTAL,ON,OFF};
     private static final int[] RATE_STATES={ON,OFF};
-    private final TextView[] values=new TextView[TOTAL_STATES.length], coverageNotes=new TextView[TOTAL_STATES.length];
+    private final TextView[] values=new TextView[TOTAL_STATES.length];
     private final ValuePair[] details=new ValuePair[TOTAL_STATES.length];
     private final TextView[] rates=new TextView[RATE_STATES.length];
     private final ValuePair awake,sleep;
@@ -109,9 +109,6 @@ final class UsagePanel extends LinearLayout {
         cell.addView(values[i]);
         details[i]=new ValuePair(getContext(),12,12,false);
         cell.addView(details[i],new LayoutParams(-1,-2));
-        coverageNotes[i]=text("",12,false);
-        coverageNotes[i].setVisibility(GONE);
-        cell.addView(coverageNotes[i]);
     }
     private ValuePair splitValue(LinearLayout cell,String label){
         TextView title=text(label,12,false);
@@ -180,11 +177,6 @@ final class UsagePanel extends LinearLayout {
             else view.show(DrainDisplay.charge(mah),"");
         }
     }
-    private void showDetails(int i,String left,String right,String coverage){
-        details[i].show(left,right);
-        changed(coverageNotes[i],coverage);
-        coverageNotes[i].setVisibility(coverage.isEmpty()?GONE:VISIBLE);
-    }
     private static void changed(TextView view,String value){if(!android.text.TextUtils.equals(view.getText(),value))view.setText(value);}
     private static boolean same(double a,double b){return Double.compare(a,b)==0;}
     private static String format(double n,String pattern){
@@ -210,7 +202,7 @@ final class UsagePanel extends LinearLayout {
             boolean known=d.knownTime(k);
             boolean refresh=old==null || known!=old.knownTime(k) || old.mixed()!=d.mixed();
             if(!known){
-                if(refresh){changed(values[i],"—");showDetails(i,"—","","");}
+                if(refresh){changed(values[i],"—");details[i].show("—","");}
                 continue;
             }
             long ms=d.duration(k);
@@ -219,7 +211,7 @@ final class UsagePanel extends LinearLayout {
             if(ms==0){
                 if(timeChanged){
                     changed(values[i],format(0,"%.1f%%"));
-                    showDetails(i,ReadingFormat.counterChange(0),ReadingFormat.time(0),"");
+                    details[i].show(ReadingFormat.counterChange(0),ReadingFormat.time(0));
                 }
                 continue;
             }
@@ -229,17 +221,12 @@ final class UsagePanel extends LinearLayout {
                 boolean reported=i==0 && Double.isFinite(d.points(TOTAL));
                 changed(values[i],reported?format(points,"%.1f%%"):DrainDisplay.estimatedPercent(points));
             }
-            if(timeChanged || !same(old.observedMah(k),d.observedMah(k)) || !same(old.counterCoverage(k),d.counterCoverage(k))){
+            if(timeChanged || !same(old.observedMah(k),d.observedMah(k))){
                 String duration=ReadingFormat.time(ms);
                 boolean measured=Double.isFinite(d.observedMah(k));
                 String charge=measured?format(d.observedMah(k),i==0?"%.1f mAh":"~%.1f mAh"):"mAh —";
-                String note="";
-                if(measured && d.counterCoverage(k)<100){
-                    double coverage=d.counterCoverage(k);
-                    note=coverage>=99.5?"<100% covered":coverage<.5?"<1% covered":format(coverage,"%.0f%% covered");
-                }
-                if(d.mixed())showDetails(i,duration,"","");
-                else showDetails(i,charge,duration,note);
+                if(d.mixed())details[i].show(duration,"");
+                else details[i].show(charge,duration);
             }
         }
     }
