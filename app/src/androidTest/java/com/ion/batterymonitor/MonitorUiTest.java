@@ -8,8 +8,8 @@ import android.graphics.Color;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import androidx.test.annotation.UiThreadTest;
-import androidx.test.core.app.ApplicationProvider;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.concurrent.FutureTask;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
@@ -147,9 +147,15 @@ public final class MonitorUiTest {
     }
 
     @Test
-    @UiThreadTest
-    public void usagePairsUseBothEdgesAndStackWhenCrowded(){
-        Context context=new ContextThemeWrapper(ApplicationProvider.getApplicationContext(),
+    public void usagePairsUseBothEdgesAndStackWhenCrowded() throws Exception {
+        // Propagate layout assertion failures to JUnit without crashing the UI thread.
+        FutureTask<Void> check=new FutureTask<>(this::checkUsagePairs,null);
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(check);
+        check.get();
+    }
+
+    private void checkUsagePairs(){
+        Context context=new ContextThemeWrapper(InstrumentationRegistry.getInstrumentation().getTargetContext(),
                 R.style.Theme_ION_Signature);
         UsagePanel cards=new UsagePanel(context,new TextView(context));
         LinearLayout top=(LinearLayout)cards.getChildAt(0),screen=(LinearLayout)cards.getChildAt(1);
