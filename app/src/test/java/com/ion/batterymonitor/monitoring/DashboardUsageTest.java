@@ -6,6 +6,23 @@ import static org.junit.Assert.*;
 import static com.ion.batterymonitor.monitoring.DashboardUsage.*;
 
 public final class DashboardUsageTest {
+    @Test public void mixedRunKeepsBothDirectionsForAllThreeCards(){
+        DashboardUsage discharge=new DashboardUsage("Discharging");
+        discharge.add(120000,90000,30000,100000,-2,80);
+        DashboardUsage charge=new DashboardUsage("Charging");
+        charge.carryFrom(discharge);
+        charge.add(60000,15000,45000,60000,1,40);
+        DashboardUsage snapshot=new DashboardUsage(charge);
+        assertTrue(snapshot.mixed());
+        assertEquals(80,snapshot.usedMah(TOTAL),.001);
+        assertEquals(60,snapshot.usedMah(ON),.001);
+        assertEquals(20,snapshot.usedMah(OFF),.001);
+        assertEquals(40,snapshot.gainedMah(TOTAL),.001);
+        assertEquals(10,snapshot.gainedMah(ON),.001);
+        assertEquals(30,snapshot.gainedMah(OFF),.001);
+        assertTrue(Double.isNaN(discharge.gainedMah(ON)));
+    }
+
     @Test public void hourlyEstimatesUseEachStatesTimeAndKeepScreenTotals(){
         DashboardUsage d=new DashboardUsage("Discharging");
         long minute=60000;
