@@ -20,7 +20,7 @@ If a setup reminder appears, tap **Unrestricted** to help ION keep recording wit
 
 Tap **×** to hide either reminder, even if your phone keeps reporting a restriction. This leaves Android settings unchanged. To bring back dismissed reminders, open **Settings → Restore setup reminders**.
 
-In **Settings**, choose **Signature**, **Light** or **Dark**. You can turn off the animated logo in Signature. Current and power are provisional while ION checks the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
+In **Settings**, choose **ION**, **Light** or **Dark**. The yellow ION theme is the default for new installs. Turn off **Animate logo** if you prefer a still logo. Current and power are provisional while ION checks the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
 
 ## What can I check?
 
@@ -28,7 +28,7 @@ In **Settings**, choose **Signature**, **Light** or **Dark**. You can turn off t
 | --- | --- |
 | How much battery did I lose overnight? | Record overnight, then open **Health → Battery usage** to see screen-off drain and deep sleep. |
 | How has drain changed? | Open **Health → Battery usage → Battery trends · 28 days** and tap a day or week to compare average drain and peak temperature. |
-| Why do the two session bars differ? | **Duration** shows screen-on and screen-off time. **Sample coverage** shows how much of the session had usable power readings. |
+| How do I read the two bars in **Battery breakdown**? | The first bar splits the session into screen-on and screen-off time. The second splits screen-off time into deep sleep and awake time. Tap ⓘ beside **Battery readings** to see sample coverage. |
 | Is my battery wearing out? | Open **Health** after a few charges. ION needs at least 10 minutes and a gain of 20 percentage points, such as 30% to 50%, for a charge to count. |
 | Did changing a setting help? | In **Sessions**, swipe left on one recording to pin it, then tap another to compare. |
 

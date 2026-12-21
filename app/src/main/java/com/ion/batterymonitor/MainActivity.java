@@ -1065,8 +1065,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout acknowledgments=aboutCard();
         acknowledgments.addView(signature?sectionTitle("CREDITS & ACKNOWLEDGMENTS"):aboutTitle("CREDITS & ACKNOWLEDGMENTS",13));
-        acknowledgments.addView(aboutCopy("ION uses Android platform APIs for battery readings. Signature styling, current calibration and the update checker are adapted from Klod9s/ONYX."));
-        aboutRow(acknowledgments,"Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. Signature styling, current calibration and the update checker are adapted from Klod9s/ONYX under GNU GPLv3.");
+        acknowledgments.addView(aboutCopy("ION uses Android platform APIs for battery readings. The ION theme, current calibration and the update checker are adapted from Klod9s/ONYX."));
+        aboutRow(acknowledgments,"Third-party notices","ION uses Android platform APIs. Libraries from the earlier experimental pairing client are excluded from this APK. The ION theme, current calibration and the update checker are adapted from Klod9s/ONYX under GNU GPLv3.");
     }
     private void aboutMetric(LinearLayout card,String title,String description){
         LinearLayout row=new LinearLayout(this);
@@ -1508,7 +1508,7 @@ public final class MainActivity extends Activity {
     }
     private void addThemePicker(){
         int[] modes={MinimalStyle.SIGNATURE,MinimalStyle.LIGHT,MinimalStyle.DARK};
-        String[] labels={"Signature","Light","Dark"};
+        String[] labels={"ION","Light","Dark"};
         int selected=MinimalStyle.choice(this);
         LinearLayout strip=new LinearLayout(this);
         strip.setId(R.id.ion_theme_picker);
