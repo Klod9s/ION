@@ -6,7 +6,6 @@
 - **Battery health confidence.** See how closely your capacity readings agree and how many charges qualify. After ten qualifying charges, compare your latest five with the previous five.
 - **One session until unplugged.** See total plugged-in time, charging time and time at full charge. Pauses and top-ups stay in the same session. Charging speed excludes idle time, and only one uninterrupted qualifying charge per connection contributes to Health.
 - **Charging wear.** Open a charging session to check how much charge you added above 80%, how long you spent charging from 80% and the peak battery temperature. Compare two charges or review your habits over 28 days in **Battery trends**. Permanent capacity loss is estimated separately in **Health**.
-- **Compact home screen widgets.** Choose ION, Light or Dark. Each 2×1 widget shows battery level, power, temperature and the time of the last reading. It updates automatically. Tap the card to open ION.
 
 ## Upgrading
 

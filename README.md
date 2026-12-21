@@ -28,12 +28,6 @@ While recording, ION keeps one session until you unplug, even if charging pauses
 
 For example, 53 minutes charging followed by 5 minutes at full gives you one 58-minute session. The timers follow Android’s reported status, so a phone that still reports charging at 100% continues counting charging time. Time spent full or paused does not lower charging speed. Health uses the largest qualifying uninterrupted gain from each connection.
 
-## Home screen widget
-
-Long-press your home screen, open **Widgets** and choose **ION**, **ION · Light** or **ION · Dark**. Each starts at 2×1 on supported launchers and keeps its own theme. Tap the card to open ION. If an existing widget keeps its old size, resize it or add it again.
-
-The widget updates automatically. The small clock shows when ION took the reading. During recording, the widget shares Monitor’s samples. With recording off, screen and battery events can refresh it while Android keeps ION active. Android also schedules updates about every 30 minutes and may delay them. Adding a widget never starts a recording. If power shows a dash, open Monitor to let the current sensor calibrate.
-
 ## What can I check?
 
 | Question | Where to look |

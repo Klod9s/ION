@@ -88,16 +88,6 @@ Speed and measured gain use intervals with charging readings at both ends. The c
 
 The **28-day** summary weights the share by recorded gain. It excludes missing, stationary and reversed levels. It follows the same finished-session and restored-history settings as Battery trends. Charge equivalents are separate from system cycle counts and discharge totals. 80% is a comparison point. These observations cannot establish how much permanent wear a particular charge caused.
 
-### Home screen widget
-
-The picker offers 2×1 ION, Light and Dark cards. The ION card uses Monitor’s ring. A bolt indicates charging. The clock shows the reading time in local 24-hour format. Missing readings and unverified power display a dash. Tap the card to open ION.
-
-- While the phone is interactive, the widget shares existing Monitor and recording samples. Routine redraws are at least 15 seconds apart. Changes to the displayed level, charging status or power connection can update sooner. An observed screen-on transition during recording also refreshes the card.
-- Outside recording, one receiver serves all installed styles. When Monitor is closed, it requests a snapshot on screen wake, unlock, battery level or status changes, and Android’s minute tick. It ignores screen-off events and combines nearby wake, unlock and tick requests. Recording or removing the last widget unregisters this receiver.
-- Adding or resizing a widget requests a snapshot. Each installed style also requests Android’s 30-minute update schedule. Android can defer updates and suspend or stop the app process. Widget providers have no reliable live signal for whether a specific home-screen page is visible.
-
-Widget snapshots use the existing worker and stay outside session accounting. They add no recording service, custom timer, wake lock or permission.
-
 ### History, backup and alerts
 
 - JSON v1 keeps finished sessions, anonymous drain windows, optional crossing times and optional screen-off awake and sleep counters. The 10,000-session and 12 MiB limits apply. Restore streams and validates entries in a transaction. Repeated restore keeps existing identifiers. Android usage events, package names and preferences are excluded.

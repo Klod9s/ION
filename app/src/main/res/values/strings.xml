@@ -76,8 +76,4 @@
     <string name="dismiss_battery">Dismiss battery use reminder</string>
     <string name="dismiss_usage">Dismiss Usage Access reminder</string>
     <string name="restore_setup_reminders">Restore setup reminders</string>
-    <string name="widget_description">Battery level, power, temperature and reading time. Updates automatically.</string>
-    <string name="widget_placeholder">—</string>
-    <string name="ion_widget_light">ION · Light</string>
-    <string name="ion_widget_dark">ION · Dark</string>
 </resources>

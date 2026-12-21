@@ -11,21 +11,10 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 
 /** Static gauge behind the accessible percentage text. Uses Android's 0–10000 drawable level. */
-public final class BatteryLevelRing extends Drawable {
+final class BatteryLevelRing extends Drawable {
     private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF arc = new RectF();
-
-    /** RemoteViews accepts images but cannot instantiate the in-app drawable. */
-    public static android.graphics.Bitmap widgetRing(android.content.Context context,double level){
-        int px=Math.max(1,Math.min(192,MinimalStyle.dp(context,42)));
-        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(px,px,android.graphics.Bitmap.Config.ARGB_8888);
-        BatteryLevelRing ring=new BatteryLevelRing();
-        ring.setBounds(0,0,px,px);
-        ring.setLevel(Double.isFinite(level)?(int)Math.round(100*level):0);
-        ring.draw(new Canvas(bitmap));
-        return bitmap;
-    }
 
     BatteryLevelRing() {
         track.setStyle(Paint.Style.STROKE);

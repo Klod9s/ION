@@ -1,5 +1,0 @@
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:theme="@style/WidgetION" android:background="@drawable/ion_widget_panel">
-    <include android:theme="@style/WidgetPreview.Gauge" layout="@layout/ion_widget_body" />
-</FrameLayout>
