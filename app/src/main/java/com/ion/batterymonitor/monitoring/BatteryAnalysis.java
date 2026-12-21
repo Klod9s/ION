@@ -32,6 +32,12 @@ final class BatteryAnalysis {
     static boolean validCounter(long q) {
         return q != CurrentCalibration.MISSING && q > 0 && q <= 100_000_000L;
     }
+    // 30 A maximum plus allowance for gauge quantization. Exclude reverse drift.
+    static boolean validStep(long dt,long delta,int flow){
+        return dt>0 && dt<=MAX_COUNTER_GAP && delta!=Long.MIN_VALUE
+                && Math.abs((double)delta)<=30000.0*dt/3600.0+5000
+                && flow!=0 && (flow>0?delta>=0:delta<=0);
+    }
     private void observePeak(BatterySnapshot s) {
         int flow = SessionMode.direction(s.status);
         boolean direction = flow != 0 && flow==dashboard.direction && flow * s.milliamps >= 0;
@@ -98,13 +104,10 @@ final class BatteryAnalysis {
             advance(a,b,uptime,interactive);
             return;
         }
-        int flow = SessionMode.direction(b.status);
+        int flow = PlugSession.finalStep(a,b) ? 1 : SessionMode.direction(b.status);
         long delta = validCounter(a.chargeUah) && validCounter(b.chargeUah)
                 ? b.chargeUah - a.chargeUah : Long.MIN_VALUE;
-        // 30 A maximum plus allowance for gauge quantization; reverse drift is not qualified.
-        boolean valid = dt > 0 && dt <= MAX_COUNTER_GAP && delta != Long.MIN_VALUE
-                && Math.abs((double)delta) <= 30000.0 * dt / 3600.0 + 5000
-                && flow != 0 && (flow > 0 ? delta >= 0 : delta <= 0);
+        boolean valid = validStep(dt,delta,flow);
         if (!valid) counterReliable = false;
         // An uninterrupted screen-off discharge can have hours between level broadcasts.
         // Use gauge endpoints for that state only. Keep the tighter health and power guards.

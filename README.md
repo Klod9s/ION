@@ -6,7 +6,7 @@ ION is a free, open-source battery monitor for Android 8.0 and newer. See how fa
 
 ## Upgrading to v1.2.0
 
-Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. ION upgrades the database to version 11 and can import older JSON backups. Existing sessions stay separate because their charger state was never recorded.
+Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. ION upgrades the database to version 12 and can import older JSON backups. Existing sessions stay separate because their charger state was never recorded.
 
 If you’re coming from v1.0.0, automatic calibration restarts once. Older builds may be unable to open it afterward.
 

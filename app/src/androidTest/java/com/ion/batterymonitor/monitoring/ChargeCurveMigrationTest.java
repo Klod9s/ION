@@ -15,6 +15,23 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public final class ChargeCurveMigrationTest {
+    @Test public void versionElevenKeepsExistingRowsWithoutInventingExposure(){
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name="ion-test-"+java.util.UUID.randomUUID()+".db";
+        try{
+            try(SQLiteDatabase old=context.openOrCreateDatabase(name,Context.MODE_PRIVATE,null)){
+                old.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, charge_sample_ms INTEGER)");
+                old.execSQL("INSERT INTO sessions VALUES (1,60000)");
+                old.setVersion(11);
+            }
+            try(SessionStore store=new SessionStore(context,name);
+                Cursor c=store.getWritableDatabase().rawQuery("SELECT charge_sample_ms,charge_high_ms FROM sessions",null)){
+                assertTrue(c.moveToFirst());
+                assertEquals(60000,c.getLong(0));
+                assertTrue(c.isNull(1));
+            }
+        }finally{context.deleteDatabase(name);}
+    }
     @Test public void oldHistorySurvivesAndCurveBackupsRoundTrip() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name="ion-test-"+java.util.UUID.randomUUID()+".db";
@@ -30,7 +47,7 @@ public final class ChargeCurveMigrationTest {
             }
             store=new SessionStore(context,name);
             SQLiteDatabase db=store.getWritableDatabase();
-            assertEquals(11,db.getVersion());
+            assertEquals(12,db.getVersion());
             try(Cursor c=db.rawQuery("SELECT uid,charge_curve FROM sessions",null)){
                 assertTrue(c.moveToFirst());assertEquals("0123456789abcdef0123456789abcdef",c.getString(0));assertTrue(c.isNull(1));
             }

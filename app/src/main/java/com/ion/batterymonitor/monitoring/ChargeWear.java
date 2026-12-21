@@ -25,7 +25,11 @@ public final class ChargeWear {
     }
     /** Only report a duration when the 80% crossing or the high starting level was observed. */
     public static double timeFrom80(SessionEntry e){
-        if(!"Charging".equals(e.summary.mode) || !(e.startLevel>=0 && e.endLevel>e.startLevel
+        if(!"Charging".equals(e.summary.mode))return Double.NaN;
+        PlugTimes plug=e.summary.plug;
+        if(plug!=null)return plug.gain>0 && plug.highMs>=0 ? plug.highMs : Double.NaN;
+        // Older status-based sessions contain only one charging run.
+        if(!(e.startLevel>=0 && e.endLevel>e.startLevel
                 && e.endLevel<=100 && e.rateTime()>0))return Double.NaN;
         if(e.endLevel<80)return 0;
         long from=e.startLevel>=80?0:e.timing().observedAt(80);

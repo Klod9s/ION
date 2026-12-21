@@ -64,6 +64,43 @@ public final class InsightsIntegrationTest {
             }
         }finally{context.deleteDatabase(db);}
     }
+    @Test public void fullEndpointAndResumedExposureSurviveBackup() throws Exception {
+        String db="ion-full-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-7200000;
+        try(SessionStore store=new SessionStore(context,db)){
+            record(store,wall,0,80,"Charging",1);
+            record(store,wall,9,99,"Charging",1);
+            record(store,wall,10,100,"Full",1);
+            SessionEntry live=store.history().get(0);
+            assertEquals(20,live.summary.plug.gain,0);
+            assertEquals(1000,live.totalChange(),0);
+            assertEquals(0,live.summary.covered);
+            record(store,wall,40,75,"Charging",1);
+            record(store,wall,45,80,"Charging",1);
+            record(store,wall,47,82,"Charging",1);
+            store.finish("Stopped");
+            String uid=live.summary.uid;
+            for(int pass=0;pass<2;pass++){
+                SessionEntry e=store.history(uid,null).get(0);
+                assertEquals(27,e.summary.plug.gain,0);
+                assertEquals(17*60000L,e.summary.plug.sampleMs);
+                assertEquals(12*60000L,ChargeWear.timeFrom80(e),0);
+                assertEquals(5000,e.capacity,0);
+                if(pass==0){
+                    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                    store.exportTo(out,false);
+                    assertTrue(store.deleteSession(uid));
+                    org.json.JSONObject broken=new org.json.JSONObject(out.toString("UTF-8"));
+                    broken.getJSONArray("sessions").getJSONObject(0).put("charge_high_ms",18*60000L);
+                    try{
+                        store.restoreFrom(new java.io.ByteArrayInputStream(broken.toString().getBytes("UTF-8")));
+                        fail("High-charge time exceeded measured charging time");
+                    }catch(org.json.JSONException expected){}
+                    assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(out.toByteArray())));
+                }
+            }
+        }finally{context.deleteDatabase(db);}
+    }
     @Test public void chargeLimitAndReverseCurrentStayConnectedUntilCableRemoval(){
         String db="ion-limited-"+java.util.UUID.randomUUID()+".db";
         long wall=System.currentTimeMillis()-7200000;

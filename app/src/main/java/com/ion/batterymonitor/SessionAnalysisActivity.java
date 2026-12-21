@@ -190,7 +190,7 @@ public final class SessionAnalysisActivity extends Activity {
     private void showWear(SessionEntry e){
         ChargeWear wear=ChargeWear.forSession(e);
         section("Charging wear",()->info("Charging wear",
-                "Every 100 percentage points gained equals one full charge equivalent. For example, 40% to 90% adds 0.50 equivalents. The last 10 points are above 80%, or 20% of that gain.\n\nHeat and time at high charge can contribute to aging. Time starts at the observed 80% crossing or the start of a charge already above it. A missed crossing shows a dash. A single session cannot reveal permanent capacity loss. See Health for estimated wear and Battery trends for 28 days of charging habits."),true,c->{
+                "Every 100 percentage points gained equals one full charge equivalent. For example, 40% to 90% adds 0.50 equivalents. The last 10 points are above 80%, or 20% of that gain.\n\nHeat and time at high charge can contribute to aging. Each charging run counts time from 80% separately. Pauses, time at full and charging below 80% are excluded. A dash means the time is unavailable. A single session cannot reveal permanent capacity loss. See Health for estimated wear and Battery trends for 28 days of charging habits."),true,c->{
             if(wear.count()==0){
                 c.addView(text("No measurable gain in battery level yet.",13,palette.muted,false));
                 return;

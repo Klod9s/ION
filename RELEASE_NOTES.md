@@ -9,6 +9,6 @@
 
 ## Upgrading
 
-Stop monitoring and save a JSON backup through **Sessions → More → Export sessions** before updating. ION upgrades the database to version 11. Older backups can still be imported. Existing sessions stay as recorded. Unusual drain alerts are off by default.
+Stop monitoring and save a JSON backup through **Sessions → More → Export sessions** before updating. ION upgrades the database to version 12. Older backups can still be imported. Existing sessions stay as recorded. Unusual drain alerts are off by default.
 
 No new permissions or runtime dependencies.

@@ -297,8 +297,10 @@ final class SessionArchive {
         if(!present)return null;
         if(!"Charging".equals(v.getAsString("mode")) || !v.containsKey("charging_ms")
                 || !v.containsKey("full_ms") || !v.containsKey("charge_sample_ms"))throw bad();
+        if(v.containsKey("charge_high_ms") && v.getAsLong("charge_high_ms")<0)throw bad();
         PlugTimes p=new PlugTimes(v.getAsLong("charging_ms"),v.getAsLong("full_ms"),v.getAsLong("charge_sample_ms"),
-                row.optDouble("charge_gain",Double.NaN),row.optDouble("charge_high_gain",Double.NaN));
+                row.optDouble("charge_gain",Double.NaN),row.optDouble("charge_high_gain",Double.NaN),
+                v.containsKey("charge_high_ms")?v.getAsLong("charge_high_ms"):-1);
         if(!p.valid(duration,levelMs,covered) || proof!=(v.getAsDouble("capacity_mah")!=null))throw bad();
         if(proof){
             for(String k:PlugTimes.HEALTH)if(!v.containsKey(k))throw bad();

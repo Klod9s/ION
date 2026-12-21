@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** All operations are owned by MonitoringEngine's worker. */
 final class SessionStore extends SQLiteOpenHelper {
-    private static final int VERSION = 11;
+    private static final int VERSION = 12;
     private final android.content.SharedPreferences preferences;
     private final String origin;
     private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
@@ -107,7 +107,11 @@ final class SessionStore extends SQLiteOpenHelper {
         if(oldVersion==7){addTiming(db);oldVersion=8;}
         if(oldVersion==8){addScreenOffTimes(db);oldVersion=9;}
         if(oldVersion==9){addMonitorCharge(db);oldVersion=10;}
-        if(oldVersion==10){addPlugTimes(db);oldVersion=11;}
+        if(oldVersion==10){addPlugTimes(db);oldVersion=12;}
+        if(oldVersion==11){
+            db.execSQL("ALTER TABLE sessions ADD COLUMN charge_high_ms INTEGER");
+            oldVersion=12;
+        }
         if(oldVersion!=newVersion)throw new IllegalStateException("No migration from " + oldVersion);
     }
     private static void addCurve(SQLiteDatabase db){db.execSQL("ALTER TABLE sessions ADD COLUMN charge_curve TEXT");}
@@ -153,8 +157,7 @@ final class SessionStore extends SQLiteOpenHelper {
             return;
         }
         boolean measure=plug==null ? SessionMode.direction(mode)!=0
-                : PlugSession.charging(previous)&&PlugSession.charging(s);
-        if(plug!=null)plug.advance(previous,s,analysis.counterReliable);
+                : plug.advance(previous,s,analysis.counterReliable);
         EnergyInterval interval = !measure || !analysis.canSampleInterval(previous,s,uptime,interactive,screenBoundary) ? EnergyInterval.empty() : EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
         // A correction may mean earlier integrated power used the wrong scale/sign.
         // Keep duration and counter analysis, but discard the questionable sampled totals.
@@ -299,6 +302,8 @@ final class SessionStore extends SQLiteOpenHelper {
             PlugTimes times=plug.snapshot(s,Math.max(0,closingElapsed-s.elapsedMs));
             v.put("charging_ms",times.chargingMs);v.put("full_ms",times.fullMs);
             v.put("charge_sample_ms",times.sampleMs);
+            if(times.highMs>=0)v.put("charge_high_ms",times.highMs);
+            else v.putNull("charge_high_ms");
             putFinite(v,"charge_gain",times.gain);putFinite(v,"charge_high_gain",times.highGain);
             v.put("charge_curve",chargeCurve.encode());
             if(!plug.timing.encode().isEmpty())v.put("charge_times",plug.timing.encode());
@@ -319,6 +324,10 @@ final class SessionStore extends SQLiteOpenHelper {
         if (q == CurrentCalibration.MISSING) v.putNull(k); else v.put(k,q);
     }
     private static double number(Cursor c,int index){return c.isNull(index)?Double.NaN:c.getDouble(index);}
+    private static PlugTimes readPlug(Cursor c,int i){
+        return c.isNull(i)?null:new PlugTimes(c.getLong(i),c.getLong(i+1),c.getLong(i+2),
+                number(c,i+3),number(c,i+4),c.isNull(i+5)?-1:c.getLong(i+5));
+    }
     List<SessionEntry> history() {return history(null,null);}
     List<SessionEntry> history(String first,String second) {
         checkpoint();
@@ -330,8 +339,7 @@ final class SessionStore extends SQLiteOpenHelper {
                 long duration = c.getLong(2), coveredMs=c.getLong(5);
                 String levels = c.isNull(3)||c.isNull(4) ? "Level unavailable" : String.format(Locale.US,"%.0f%% → %.0f%%",c.getDouble(3),c.getDouble(4));
                 SessionSummary summary=new SessionSummary(c.getLong(22),c.getString(0),c.getString(10),c.getLong(1),duration,coveredMs,c.getDouble(6),c.getDouble(7),c.getString(23),c.getLong(24),c.getLong(25),
-                        c.isNull(plugColumn)?null:new PlugTimes(c.getLong(plugColumn),c.getLong(plugColumn+1),
-                                c.getLong(plugColumn+2),number(c,plugColumn+3),number(c,plugColumn+4)));
+                        readPlug(c,plugColumn));
                 rows.add(new SessionEntry(summary,levels,number(c,3),number(c,4),
                         (number(c,9)-number(c,8))/1000.0,number(c,11),number(c,12),number(c,13),number(c,14),
                         number(c,15),number(c,16),number(c,17),number(c,18),number(c,19),number(c,20),number(c,21),first==null?null:c.getString(series),first==null?null:c.getString(series+1),
@@ -346,7 +354,7 @@ final class SessionStore extends SQLiteOpenHelper {
         List<SessionSummary> result=new ArrayList<>();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT _id,mode,state,start_wall,duration_ms,covered_ms,mah,wh,uid,end_wall,COALESCE(level_ms,duration_ms),"+PlugTimes.SELECT+" FROM sessions ORDER BY start_wall DESC,_id DESC LIMIT 100",null)){
             while(c.moveToNext())result.add(new SessionSummary(c.getLong(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4),c.getLong(5),c.getDouble(6),c.getDouble(7),c.getString(8),c.getLong(9),c.getLong(10),
-                    c.isNull(11)?null:new PlugTimes(c.getLong(11),c.getLong(12),c.getLong(13),number(c,14),number(c,15))));
+                    readPlug(c,11)));
         }
         return result;
     }

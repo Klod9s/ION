@@ -16,8 +16,8 @@ public final class PlugSessionTest {
             plug=new PlugSession(s);
             analysis=new BatteryAnalysis(s,0,true,"Charging");
         }else{
-            plug.advance(last,s,analysis.counterReliable);
-            analysis.add(last,s,t,true,-1L,PlugSession.charging(last)&&PlugSession.charging(s));
+            boolean measure=plug.advance(last,s,analysis.counterReliable);
+            analysis.add(last,s,t,true,-1L,measure);
         }
         last=s;
     }
@@ -112,7 +112,91 @@ public final class PlugSessionTest {
         assertEquals(100,analysis.dashboard.counterCoverage(DashboardUsage.TOTAL),0);
         assertEquals(60,times.rate(),0);
     }
+    @Test public void directFullClosesAtLastPointAndQualifiesExactlyOnce(){
+        sample(0,"Charging",80,4000000);
+        sample(9,"Charging",99,4950000);
+        sample(10,"Full",100,5000000);
+        sample(30,"Full",99,4950000);
+        PlugTimes p=plug.snapshot(last,0);
+        assertEquals(20,p.gain,0);
+        assertEquals(20,p.highGain,0);
+        assertEquals(10*MIN,p.sampleMs);
+        assertEquals(20*MIN,p.fullMs);
+        assertEquals(10*MIN,plug.timing.observedAt(100));
+        assertEquals(120,p.rate(),0);
+        assertEquals(1000,analysis.dashboard.gainedMah(),0);
+        assertEquals(5000,plug.finish(last,analysis.counterReliable).capacity(),0);
+    }
+    private double highTime(double start){
+        PlugTimes p=plug.snapshot(last,0);
+        long duration=last.elapsedMs;
+        SessionSummary summary=new SessionSummary(1,"Charging","Stopped",0,duration,0,0,0,"uid",duration,duration,p);
+        SessionEntry entry=new SessionEntry(summary,"",start,last.percent,0,0,0,0,0,0,0,0,0,0,0,0,null,plug.timing.encode());
+        return ChargeWear.timeFrom80(entry);
+    }
+    @Test public void rechargingBelowThresholdDoesNotInflateHighTime(){
+        sample(0,"Charging",79,3950000);
+        sample(1,"Charging",80,4000000);
+        sample(4,"Charging",83,4150000);
+        sample(5,"Not charging",83,4150000);
+        sample(45,"Charging",75,3750000);
+        sample(50,"Charging",80,4000000);
+        sample(52,"Charging",82,4100000);
+        assertEquals(5*MIN,highTime(79),0);
+        assertEquals(11*MIN,plug.snapshot(last,0).sampleMs);
+    }
+    @Test public void topUpAfterFullCanFinishBelowFirstLevel(){
+        sample(0,"Charging",98,4900000);
+        sample(2,"Full",100,5000000);
+        sample(42,"Charging",78,3900000);
+        sample(43,"Charging",79,3950000);
+        assertEquals(2*MIN,highTime(98),0);
+    }
+    @Test public void resumedRunWithSkippedCrossingHasUnknownHighTime(){
+        sample(0,"Charging",82,4100000);
+        sample(2,"Charging",84,4200000);
+        sample(3,"Not charging",84,4200000);
+        sample(42,"Charging",78,3900000);
+        sample(48,"Charging",85,4250000);
+        assertTrue(Double.isNaN(highTime(82)));
+    }
+    @Test public void staleFullCounterCannotQualifyAnOtherwiseShortGain(){
+        sample(0,"Charging",80,4000000);
+        sample(9,"Charging",99,4950000);
+        sample(10,"Full",100,4950000);
+        assertEquals(20,plug.snapshot(last,0).gain,0);
+        assertNull(plug.finish(last,analysis.counterReliable));
+    }
+    @Test public void longFinalGapPreservesEarlierReliableHealthEndpoint(){
+        sample(0,"Charging",79,3950000);
+        sample(1,"Charging",80,4000000);
+        sample(10,"Charging",99,4950000);
+        sample(30,"Full",100,5000000);
+        PlugSession.Evidence e=plug.finish(last,analysis.counterReliable);
+        assertEquals(99,e.to,0);
+        assertEquals(5000,e.capacity(),0);
+        assertEquals(21,plug.snapshot(last,0).gain,0);
+    }
+    @Test public void fullAtLimitOrAfterUnplugIsNotAnExtraChargingSample(){
+        sample(0,"Charging",75,3750000);
+        sample(4,"Charging",79,3950000);
+        assertFalse(PlugSession.finalStep(last,new BatterySnapshot(5*MIN,0,5000000,100,
+                0,4,32,"Full","fixture","µA · Manual",0)));
+        sample(5,"Full",80,4000000);
+        assertEquals(4,plug.snapshot(last,0).gain,0);
+        assertEquals(0,highTime(75),0);
+    }
+    @Test public void resumedAboveThresholdUsesOnlyMeasuredTime(){
+        sample(0,"Charging",78,3900000);
+        sample(1,"Charging",79,3950000);
+        sample(2,"Not charging",79,3950000);
+        sample(12,"Charging",85,4250000);
+        sample(14,"Charging",87,4350000);
+        assertEquals(2*MIN,highTime(78),0);
+    }
     @Test public void invalidTimesRejected(){
+        assertFalse(new PlugTimes(5,2,4,1,1,5).valid(7,6,3));
+        assertTrue(new PlugTimes(5,2,4,1,1,4).valid(7,6,3));
         assertFalse(new PlugTimes(5,2,5,1,1).valid(6,6,0));
         assertFalse(new PlugTimes(5,2,6,1,1).valid(7,7,0));
         assertFalse(new PlugTimes(5,2,5,1,2).valid(7,7,0));
