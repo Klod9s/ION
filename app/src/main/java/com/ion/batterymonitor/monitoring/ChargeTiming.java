@@ -9,6 +9,12 @@ public final class ChargeTiming {
     private boolean stopped;
     private String encoded;
     ChargeTiming(){Arrays.fill(times,-1);}
+    void resume(double percent){
+        // A changed level while paused is not a timed crossing. Leave a gap in the series.
+        if(!(percent>=0 && percent<=100)){if(last>=0)stopped=true;return;}
+        if((int)percent<last)stopped=true;
+        else last=(int)percent;
+    }
     void add(double percent,long elapsed){
         if(stopped||elapsed<0||!Double.isFinite(percent)||percent<0||percent>100)return;
         int level=(int)percent;

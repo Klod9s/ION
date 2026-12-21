@@ -80,8 +80,8 @@ final class UsagePanel extends LinearLayout {
             if(gaugeEstimate)totals+="\nION estimates full capacity from remaining charge and battery level. You can enter the rated capacity in Health.";
             totals+="\n\nScreen percentages use charge readings and capacity. They can differ from the reported battery level change. Average usage uses the recorded level drop when available.";
         }
-        return totals+"\n\nCards reset at the start of each session, including when charging status changes. Previous sessions are saved in Sessions. Stopping monitoring freezes the last readings."
-                +"\n\nHourly estimates restart when charging status changes. Each state needs at least one minute of charge readings covering half its time. A dash means there is too little data."
+        return totals+"\n\nCards reset when a session starts. While plugged in, pauses and time at full stay in the same session. Previous sessions are saved in Sessions. Stopping monitoring freezes the last readings."
+                +"\n\nHourly estimates exclude pauses and time at full. Each screen state needs at least one minute of readings covering half its active time. A dash means there is too little data."
                 +"\n\nScreen off includes awake time with the screen off and deep sleep. If a screen transition is missed, ION counts confirmed suspend time but leaves the interval’s charge out of the screen breakdown."
                 +"\n\nAwake and deep sleep consumption are estimates. "+(d.usedSleepHistory()
                 ?"ION used this phone’s past sleep drain to help split shared readings."

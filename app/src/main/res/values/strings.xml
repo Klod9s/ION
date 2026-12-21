@@ -79,6 +79,6 @@
     <string name="widget_description">Battery level, power and temperature. Updates during monitoring or when you tap refresh.</string>
     <string name="widget_refresh">Refresh battery readings</string>
     <string name="widget_placeholder">—</string>
-    <string name="widget_values">%1$s  ·  %2$s</string>
-    <string name="widget_time">ION  ·  %1$s</string>
+    <string name="ion_widget_light">ION · Light</string>
+    <string name="ion_widget_dark">ION · Dark</string>
 </resources>

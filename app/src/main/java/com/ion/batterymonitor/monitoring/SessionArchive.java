@@ -16,14 +16,18 @@ final class SessionArchive {
     private static final int MAX_ROWS=10000, MAX_BYTES=12*1024*1024;
     private static final String[] FIELDS={"uid","mode","state","start_wall","end_wall","duration_ms","start_level","end_level","covered_ms","mah","wh","start_q","end_q","on_ms","off_ms","sleep_ms","awake_ms","on_counter_ms","off_counter_ms","on_mah","off_mah","peak_w","max_temp","capacity_mah"};
     private static final String SELECT=String.join(",",FIELDS);
+    private static final String PLUG=PlugTimes.SELECT+","+String.join(",",PlugTimes.HEALTH);
+    private static boolean plugKey(String key){
+        return java.util.Arrays.asList(PlugTimes.FIELDS).contains(key)||java.util.Arrays.asList(PlugTimes.HEALTH).contains(key);
+    }
     private static boolean decimal(String k){
         return k.equals("start_level")||k.equals("end_level")||k.equals("mah")||k.equals("wh")||k.equals("on_mah")||k.equals("off_mah")||k.equals("peak_w")||k.equals("max_temp")||k.equals("capacity_mah");
     }
     /** Stream into a bounded staging file; callers publish only a complete archive. */
     static void write(SQLiteDatabase db,OutputStream out,boolean csv)throws IOException,JSONException{
         BoundedOutput sink=new BoundedOutput(out);
-        sink.text(csv?SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
-        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT)+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
+        sink.text(csv?SELECT+","+PlugTimes.SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
+        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?","+PlugTimes.SELECT:",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT+","+PLUG)+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
             int count=0;
             while(c.moveToNext()){
                 if(++count>MAX_ROWS)throw new IOException("Archive limit exceeded");
@@ -33,6 +37,18 @@ final class SessionArchive {
                     Object value=c.isNull(i)?JSONObject.NULL:i<3?c.getString(i):decimal(FIELDS[i])?Double.valueOf(c.getDouble(i)):(Object)Long.valueOf(c.getLong(i));
                     if(csv){if(i>0)line.append(',');if(value!=JSONObject.NULL)line.append(value);}
                     else row.put(FIELDS[i],value);
+                }
+                int extra=FIELDS.length+(csv?0:6+MonitorCharge.FIELDS.length);
+                for(String[] fields:new String[][]{PlugTimes.FIELDS,PlugTimes.HEALTH}){
+                    if(csv && fields==PlugTimes.HEALTH)break;
+                    for(String key:fields){
+                        int col=extra++;
+                        if(csv)line.append(',');
+                        if(c.isNull(col))continue;
+                        Object value=key.endsWith("_ms")||key.endsWith("_q")
+                                ?(Object)Long.valueOf(c.getLong(col)):Double.valueOf(c.getDouble(col));
+                        if(csv)line.append(value);else row.put(key,value);
+                    }
                 }
                 if(csv)sink.text(line.append('\n').toString());
                 else {
@@ -133,6 +149,8 @@ final class SessionArchive {
                             v.remove("charge_curve");v.remove("charge_times");
                             v.remove("off_awake_ms");v.remove("off_sleep_ms");
                             for(String field:MonitorCharge.FIELDS)v.remove(field);
+                            for(String field:PlugTimes.FIELDS)v.remove(field);
+                            for(String field:PlugTimes.HEALTH)v.remove(field);
                         }
                         reader.endArray();
                         break;
@@ -177,7 +195,7 @@ final class SessionArchive {
                 case NUMBER:row.put(key,reader.nextDouble());break;
                 case STRING:row.put(key,reader.nextString());break;
                 default:
-                    if(java.util.Arrays.asList(MonitorCharge.FIELDS).contains(key)
+                    if(plugKey(key)||java.util.Arrays.asList(MonitorCharge.FIELDS).contains(key)
                             ||key.equals("usage_origin")||key.equals("charge_curve")||key.equals("charge_times")
                             ||key.equals("level_ms")||key.equals("off_awake_ms")||key.equals("off_sleep_ms"))throw bad();
                     reader.skipValue();
@@ -259,6 +277,36 @@ final class SessionArchive {
                 || onRaw==null || offRaw==null || m.onCovered<onRaw || m.offCovered<offRaw
                 || !m.valid(levelMs,on,off))throw bad();
     }
+    private static PlugTimes restorePlug(JSONObject row,ContentValues v,long duration,long levelMs,long covered)throws JSONException{
+        boolean present=false,proof=false;
+        for(String[] fields:new String[][]{PlugTimes.FIELDS,PlugTimes.HEALTH}){
+            for(String k:fields){
+                if(!row.has(k))continue;
+                present=true;
+                if(fields==PlugTimes.HEALTH)proof=true;
+                Object value=row.get(k);
+                if(!(value instanceof Number))throw bad();
+                if(k.endsWith("_ms") || k.endsWith("_q"))v.put(k,whole(value));
+                else {
+                    double x=((Number)value).doubleValue();
+                    if(!Double.isFinite(x))throw bad();
+                    v.put(k,x);
+                }
+            }
+        }
+        if(!present)return null;
+        if(!"Charging".equals(v.getAsString("mode")) || !v.containsKey("charging_ms")
+                || !v.containsKey("full_ms") || !v.containsKey("charge_sample_ms"))throw bad();
+        PlugTimes p=new PlugTimes(v.getAsLong("charging_ms"),v.getAsLong("full_ms"),v.getAsLong("charge_sample_ms"),
+                row.optDouble("charge_gain",Double.NaN),row.optDouble("charge_high_gain",Double.NaN));
+        if(!p.valid(duration,levelMs,covered) || proof!=(v.getAsDouble("capacity_mah")!=null))throw bad();
+        if(proof){
+            for(String k:PlugTimes.HEALTH)if(!v.containsKey(k))throw bad();
+            if(v.getAsLong("health_ms")>p.sampleMs)throw bad();
+        }
+        if(v.containsKey("monitor_counter_ms") && v.getAsLong("monitor_counter_ms")>p.sampleMs)throw bad();
+        return p;
+    }
     private static ContentValues validate(JSONObject row)throws JSONException{
         ContentValues v=new ContentValues();
         for(int i=0;i<FIELDS.length;i++){
@@ -313,13 +361,20 @@ final class SessionArchive {
         }else if(awake!=null&&sleep!=null&&awake+sleep>=covered)levelMs=awake+sleep;
         v.put("level_ms",levelMs);
         restoreMonitorCharge(row,v,levelMs);
+        PlugTimes plug=restorePlug(row,v,duration,levelMs,covered);
         Double capacity=v.getAsDouble("capacity_mah");
         if(capacity!=null){
             if(!"Charging".equals(v.getAsString("mode"))||"Interrupted".equals(v.getAsString("state")))throw bad();
             Double startLevel=v.getAsDouble("start_level"),endLevel=v.getAsDouble("end_level");
             Long startQ=v.getAsLong("start_q"),endQ=v.getAsLong("end_q");
+            long measured=duration;
+            if(plug!=null){
+                startLevel=v.getAsDouble("health_start_level");endLevel=v.getAsDouble("health_end_level");
+                startQ=v.getAsLong("health_start_q");endQ=v.getAsLong("health_end_q");
+                measured=v.getAsLong("health_ms");
+            }
             if(startLevel==null||endLevel==null||startQ==null||endQ==null)throw bad();
-            double calculated=BatteryAnalysis.capacity(startLevel,endLevel,startQ,endQ,duration,true);
+            double calculated=BatteryAnalysis.capacity(startLevel,endLevel,startQ,endQ,measured,true);
             if(!Double.isFinite(calculated)||Math.abs(calculated-capacity)>0.01)throw bad();
         }
         if(row.has("usage_origin")&&!row.isNull("usage_origin")){
@@ -330,7 +385,7 @@ final class SessionArchive {
         if(row.has("charge_times")&&!row.isNull("charge_times")){
             Object data=row.get("charge_times");
             if(!(data instanceof String)||!"Charging".equals(v.getAsString("mode")))throw bad();
-            try{v.put("charge_times",ChargeTiming.decode((String)data,levelMs).encode());}
+            try{v.put("charge_times",ChargeTiming.decode((String)data,plug==null?levelMs:plug.sampleMs).encode());}
             catch(IllegalArgumentException invalid){throw bad();}
         }
         if(row.has("charge_curve")&&!row.isNull("charge_curve")){

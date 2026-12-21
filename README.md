@@ -6,9 +6,9 @@ ION is a free, open-source battery monitor for Android 8.0 and newer. See how fa
 
 ## Upgrading to v1.2.0
 
-Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. The database and backup format are unchanged from v1.1.0.
+Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. ION upgrades the database to version 11 and can import older JSON backups. Existing sessions stay separate because their charger state was never recorded.
 
-If you’re coming from v1.0.0, automatic calibration restarts once. The database upgrades from version 8 to 10. Older builds may be unable to open it afterward.
+If you’re coming from v1.0.0, automatic calibration restarts once. Older builds may be unable to open it afterward.
 
 ## Record your first session
 
@@ -22,9 +22,15 @@ Tap **×** to hide either reminder, even if your phone keeps reporting a restric
 
 In **Settings**, choose **ION**, **Light** or **Dark**. The yellow ION theme is the default for new installs. Turn off **Animate logo** if you prefer a still logo. Current and power are provisional while ION checks the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
 
+## Charging sessions
+
+While recording, ION keeps one session until you unplug, even if charging pauses, reaches full or resumes. Stopping monitoring also ends the recording. Open the session or compare two charges to see **Total plugged-in time**, **Charging time** and **Time at full charge**. A pause or unknown status appears separately when needed.
+
+For example, 53 minutes charging followed by 5 minutes at full gives you one 58-minute session. The timers follow Android’s reported status, so a phone that still reports charging at 100% continues counting charging time. Time spent full or paused does not lower charging speed. Health uses the largest qualifying uninterrupted gain from each connection.
+
 ## Home screen widget
 
-Long-press your home screen, open **Widgets** and add **ION**. Tap the refresh icon for a single reading or tap the card to open ION. The date and time show when ION took the reading. Power shows a dash until ION knows the current unit. Open Monitor to let it calibrate.
+Long-press your home screen, open **Widgets** and choose **ION**, **ION · Light** or **ION · Dark**. Each widget keeps its own style when the app theme changes. Tap the refresh icon for a single reading or tap the card to open ION. The date and time show when ION took the reading. Power shows a dash until ION knows the current unit. Open Monitor to let it calibrate.
 
 The widget uses readings from Monitor or active recording. With both off, the last reading stays visible until you refresh. Adding a widget never starts a recording.
 

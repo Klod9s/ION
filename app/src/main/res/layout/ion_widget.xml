@@ -1,30 +1,5 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_open"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:gravity="center_vertical"
-    android:paddingStart="14dp" android:paddingEnd="6dp"
-    android:background="@drawable/ion_widget_panel">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
-        android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:id="@+id/widget_level"
-            android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
-            android:gravity="center_vertical" android:textColor="#FFEA00" android:fontFamily="sans-serif-medium"
-            android:textSize="30sp" android:maxLines="1" android:text="@string/widget_placeholder"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="30sp"/>
-        <ImageButton android:id="@+id/widget_refresh"
-            android:layout_width="48dp" android:layout_height="48dp"
-            android:padding="12dp" android:background="@android:color/transparent"
-            android:tint="#FFEA00" android:src="@drawable/ic_action_refresh"
-            android:contentDescription="@string/widget_refresh"/>
-    </LinearLayout>
-    <TextView android:id="@+id/widget_values"
-        android:layout_width="match_parent" android:layout_height="26dp"
-        android:paddingEnd="8dp" android:gravity="center_vertical" android:maxLines="1"
-        android:textColor="#FAF9F6" android:textSize="16sp" android:text="@string/widget_placeholder"
-        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="16sp"/>
-    <TextView android:id="@+id/widget_time"
-        android:layout_width="match_parent" android:layout_height="24dp"
-        android:paddingEnd="8dp" android:gravity="center_vertical" android:maxLines="1"
-        android:textColor="#B8B7B1" android:textSize="12sp" android:text="@string/ion_name"
-        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="12sp"/>
-</LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_open" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:theme="@style/WidgetION" android:background="@drawable/ion_widget_panel">
+    <include layout="@layout/ion_widget_body" />
+</FrameLayout>

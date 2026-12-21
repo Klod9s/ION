@@ -8,8 +8,8 @@ final class SessionTotal {
     final double points,mah;
 
     SessionTotal(SessionEntry e){
-        this("Charging".equals(e.summary.mode),e.endLevel-e.startLevel,e.totalChange(),
-                e.summary.levelMs<e.summary.duration);
+        this("Charging".equals(e.summary.mode),e.summary.plug==null?e.endLevel-e.startLevel:e.summary.plug.gain,e.totalChange(),
+                e.summary.plug==null && e.summary.levelMs<e.summary.duration);
     }
 
     SessionTotal(boolean charging,double delta,double counter,boolean partial){

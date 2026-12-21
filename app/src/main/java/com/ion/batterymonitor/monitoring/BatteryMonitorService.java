@@ -25,6 +25,7 @@ public final class BatteryMonitorService extends Service {
         @Override public void onReceive(Context c, Intent i) {
             String action = i.getAction();
             boolean screen = Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_SCREEN_OFF.equals(action);
+            boolean connectionChanged=false;
             if (Intent.ACTION_BATTERY_CHANGED.equals(action)) {
                 int status = i.getIntExtra(BatteryManager.EXTRA_STATUS,-1);
                 int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
@@ -37,13 +38,13 @@ public final class BatteryMonitorService extends Service {
                 boolean cooled=hot>0 && (temp<=(hot-2)*10)!=(lastTemp<=(hot-2)*10);
                 lastTemp=temp;
                 if (status == lastStatus && level == lastLevel && plug == lastPlug && !tempCross && !cooled) return;
+                connectionChanged=lastPlug>=0 && (plug!=lastPlug || status!=lastStatus);
                 lastStatus = status; lastLevel = level; lastPlug = plug;
             }
-            if (screen) {
-                // Hold the broadcast until the screen transition is sampled so an
-                // aggressive power manager cannot suspend the worker before it runs.
+            if (screen || connectionChanged) {
+                // Capture the boundary before the phone can suspend again.
                 BroadcastReceiver.PendingResult pending = goAsync();
-                try { MonitoringEngine.get(c).event(android.os.SystemClock.elapsedRealtime(), pending::finish); }
+                try { MonitoringEngine.get(c).event(screen?android.os.SystemClock.elapsedRealtime():-1, pending::finish); }
                 catch (RuntimeException e) { pending.finish(); throw e; }
                 return;
             }

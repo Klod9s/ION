@@ -10,8 +10,13 @@ public final class SessionEntry {
     private final MonitorCharge monitor;
     // A damaged optional series should not hide the rest of a saved session.
     // Archive imports still use the strict decoders directly.
+    public long rateTime(){return summary.plug==null?summary.levelMs:summary.plug.sampleMs;}
+    public double levelRate(){
+        if(summary.plug!=null)return summary.plug.rate();
+        return summary.levelMs>0?(endLevel-startLevel)*3600000/summary.levelMs:Double.NaN;
+    }
     public ChargeTiming timing(){
-        try{return ChargeTiming.decode(timingData,summary.levelMs);}
+        try{return ChargeTiming.decode(timingData,rateTime());}
         catch(IllegalArgumentException invalid){return new ChargeTiming();}
     }
     public ChargeCurve chargeCurve(){
@@ -107,12 +112,14 @@ public final class SessionEntry {
 
     public double totalChange(){
         if(Double.isFinite(counterChange) || monitor==null || monitor.covered==0
-                || monitor.covered!=summary.levelMs)return counterChange;
+                || monitor.covered!=rateTime())return counterChange;
         // A long missed transition can still have a fully covered whole-phone counter.
         return SessionMode.direction(summary.mode)*monitor.total;
     }
 
     public long projectedMinutes() {
+        // Live Monitor uses the current uninterrupted run. Never extrapolate a paused connection.
+        if(summary.plug!=null && summary.plug.sampleMs!=summary.levelMs)return -1;
         return "Recording".equals(summary.state)
                 ? SessionProjection.minutes(summary.mode,startLevel,endLevel,summary.duration) : -1;
     }

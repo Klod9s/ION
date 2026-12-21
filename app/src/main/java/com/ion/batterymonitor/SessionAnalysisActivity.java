@@ -73,7 +73,7 @@ public final class SessionAnalysisActivity extends Activity {
     static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.getDefault(),f,v):"—";}
     private static double ratio(double a,double b){return Double.isFinite(a)&&Double.isFinite(b)&&b>0?a/b:Double.NaN;}
     private static double avg(SessionEntry e){return ratio(e.summary.wh*3600000,e.summary.covered);}
-    private static String coverage(SessionEntry e){return fmt(ratio(e.summary.covered*100.0,e.summary.duration),"%.0f%%");}
+    private static String coverage(SessionEntry e){return fmt(ratio(e.summary.covered*100.0,e.summary.samplingDuration()),"%.0f%%");}
     private static String rate(double mah,double ms){return fmt(ratio(mah*3600000,ms),"%.1f mA");}
     private void section(String title,Runnable info,boolean expanded,java.util.function.Consumer<LinearLayout> populate){
         LinearLayout shell=card(title);
@@ -160,11 +160,18 @@ public final class SessionAnalysisActivity extends Activity {
         LinearLayout first=gridRow(hero);
         TextView totalView=total==null?null:metric(first,total.label,"");
         if(total!=null)showTotal(totalView,total,Double.NaN);
-        metric(first,"Duration",time(session.duration));
+        metric(first,session.plug==null?"Duration":"Total plugged-in time",time(session.duration));
         LinearLayout second=total==null?first:gridRow(hero);
-        double levelRate=ratio((e.endLevel-e.startLevel)*3600000,session.levelMs);
+        double levelRate=e.levelRate();
         metric(second,charging?"Charging speed":discharging?"Average drain":"Level change",ReadingFormat.levelRate(discharging?-levelRate:levelRate));
         if(total!=null)metric(second,"Deep sleep",TimeSplit.percent(e.offSleepPercent()));
+        if(session.plug!=null){
+            LinearLayout times=gridRow(hero);
+            metric(times,"Charging time",time(session.plug.chargingMs));
+            metric(times,"Time at full charge",time(session.plug.fullMs));
+            long paused=session.plug.pausedMs(session.duration);
+            if(paused>0)row(hero,"Paused or unknown",time(paused));
+        }
         long eta=e.projectedMinutes();
         if(eta>0)row(hero,charging?"Until full":"Time left",time(eta*60000L));
         if(Double.isFinite(e.capacity))row(hero,"Est. capacity",fmt(HardwareHealth.cells(this).capacity(e.capacity),"%.0f mAh"));
@@ -195,7 +202,7 @@ public final class SessionAnalysisActivity extends Activity {
             String note=wear.highPoints()>0
                     ?fmt(wear.highPoints(),"%.1f percentage points added above 80%.")
                     :"All recorded gain was at or below 80%.";
-            if(e.summary.levelMs<e.summary.duration)note+=" Based on the observed part of the session.";
+            if(e.summary.plug==null && e.summary.levelMs<e.summary.duration)note+=" Based on the observed part of the session.";
             c.addView(text(note+" These are wear factors. Capacity loss is estimated separately in Health.",12,palette.muted,false));
         });
     }
@@ -229,8 +236,8 @@ public final class SessionAnalysisActivity extends Activity {
             if(elapsed[i]>=0)observations++;
         }
         if(observations>=3){
-            chart.addView(MinimalStyle.heading(this,"Battery level · %","Each dot marks an observed level change. Missing levels are not interpolated."));
-            chart.addView(new ObservationGraph(this,elapsed,percent,0,e.summary.duration,"%","Start to "+time(e.summary.duration),false),
+            chart.addView(MinimalStyle.heading(this,"Battery level · %","Each dot marks an observed level change. The clock excludes pauses and time at full."));
+            chart.addView(new ObservationGraph(this,elapsed,percent,0,e.rateTime(),"%","Charging time · "+time(e.rateTime()),false),
                     new LinearLayout.LayoutParams(-1,dp(132)));
         }
         boolean heading=false;
@@ -270,15 +277,16 @@ public final class SessionAnalysisActivity extends Activity {
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(22),dp(12),dp(22),dp(8));scroll.addView(content);
         if(e.directional()){
-            long gap=Math.max(0,s.duration-s.covered);
+            long gap=Math.max(0,s.samplingDuration()-s.covered);
             content.addView(MinimalStyle.heading(this,"Sample coverage",null));
-            content.addView(new TimeSplitBar(this,new TimeSplit(s.duration,s.covered,gap),"Measured","Unmeasured"),
+            content.addView(new TimeSplitBar(this,new TimeSplit(s.samplingDuration(),s.covered,gap),"Measured","Unmeasured"),
                     new LinearLayout.LayoutParams(-1,-2));
             row(content,"Measured",time(s.covered));
             row(content,"Unmeasured",time(gap));
             row(content,"Sampled charge",fmt(s.covered>0?s.mah:Double.NaN,"%.2f mAh"));
             content.addView(text("Average power, current, sampled charge and energy use only valid samples. Scheduled sampling pauses when the screen turns off.",14,palette.muted,false));
         }
+        if(s.plug!=null)content.addView(text("Charging time follows the phone’s status. Speed uses only intervals with charging readings at both ends. Time at full and pauses are excluded. Health uses the largest qualifying uninterrupted charge.",14,palette.muted,false));
         row(content,"Counter change",ReadingFormat.counterChange(e.counterChange));
         content.addView(text("The total uses the net counter change or, if unavailable, Monitor’s fully covered counter readings. Est. uses the level change and battery capacity. A partial total ends at the last observation.",14,palette.muted,false));
         new MinimalStyle.Builder(this).setTitle("Battery readings").setView(scroll).setPositiveButton(android.R.string.ok,null).show();
@@ -290,7 +298,7 @@ public final class SessionAnalysisActivity extends Activity {
         values.addView(text(b,16,palette.fg,true),new LinearLayout.LayoutParams(0,-2,1));c.addView(values);
     }
     private String chargeRate(SessionEntry entry){
-        return ReadingFormat.levelRate(ratio((entry.endLevel-entry.startLevel)*3600000,entry.summary.levelMs));
+        return ReadingFormat.levelRate(entry.levelRate());
     }
     private void compare(SessionEntry a,SessionEntry b){
         LinearLayout metrics=card("Sessions A and B",()->getString(R.string.session_compare_notice));
@@ -300,8 +308,17 @@ public final class SessionAnalysisActivity extends Activity {
         pair(metrics,"Started",date.format(new java.util.Date(a.summary.start)),date.format(new java.util.Date(b.summary.start)));
         pair(metrics,"Session",a.summary.mode+" · "+a.summary.state,b.summary.mode+" · "+b.summary.state);
         pair(metrics,"Battery level",a.levels,b.levels);
-        pair(metrics,"Duration",time(a.summary.duration),time(b.summary.duration));
+        boolean plugged=a.summary.plug!=null && b.summary.plug!=null;
+        pair(metrics,plugged?"Total plugged-in time":"Duration",time(a.summary.duration),time(b.summary.duration));
         if("Charging".equals(a.summary.mode)&&"Charging".equals(b.summary.mode)){
+            PlugTimes x=a.summary.plug,y=b.summary.plug;
+            if(x!=null || y!=null){
+                pair(metrics,"Charging time",x==null?"—":time(x.chargingMs),y==null?"—":time(y.chargingMs));
+                pair(metrics,"Time at full charge",x==null?"—":time(x.fullMs),y==null?"—":time(y.fullMs));
+                if((x!=null && x.pausedMs(a.summary.duration)>0)||(y!=null && y.pausedMs(b.summary.duration)>0))
+                    pair(metrics,"Paused or unknown",x==null?"—":time(x.pausedMs(a.summary.duration)),
+                            y==null?"—":time(y.pausedMs(b.summary.duration)));
+            }
             pair(metrics,"Charging speed",chargeRate(a),chargeRate(b));
             pair(metrics,"Estimated capacity",fmt(HardwareHealth.cells(this).capacity(a.capacity),"%.0f mAh"),fmt(HardwareHealth.cells(this).capacity(b.capacity),"%.0f mAh"));
             ChargeWear wa=ChargeWear.forSession(a),wb=ChargeWear.forSession(b);

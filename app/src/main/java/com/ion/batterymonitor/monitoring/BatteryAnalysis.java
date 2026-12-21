@@ -21,7 +21,10 @@ final class BatteryAnalysis {
     }
     private boolean lastInteractive;
     BatteryAnalysis(BatterySnapshot first, long uptime, boolean interactive) {
-        dashboard=new DashboardUsage(first.status);
+        this(first,uptime,interactive,first.status);
+    }
+    BatteryAnalysis(BatterySnapshot first,long uptime,boolean interactive,String mode){
+        dashboard=new DashboardUsage(mode);
         lastUptime = uptime; lastInteractive = interactive;
         counterReliable = endpointReliable = validCounter(first.chargeUah);
         observePeak(first);
@@ -31,7 +34,7 @@ final class BatteryAnalysis {
     }
     private void observePeak(BatterySnapshot s) {
         int flow = SessionMode.direction(s.status);
-        boolean direction = flow != 0 && flow * s.milliamps >= 0;
+        boolean direction = flow != 0 && flow==dashboard.direction && flow * s.milliamps >= 0;
         if (CalibrationAccounting.trusted(s.calibration) && direction && Double.isFinite(s.watts))
             peakWatts = Double.isFinite(peakWatts) ? Math.max(peakWatts, Math.abs(s.watts)) : Math.abs(s.watts);
         if (Double.isFinite(s.celsius))
@@ -49,6 +52,9 @@ final class BatteryAnalysis {
         add(a, b, uptime, interactive, screenBoundary ? -2L : -1L);
     }
     void add(BatterySnapshot a, BatterySnapshot b, long uptime, boolean interactive, long boundaryMs) {
+        add(a,b,uptime,interactive,boundaryMs,true);
+    }
+    void add(BatterySnapshot a,BatterySnapshot b,long uptime,boolean interactive,long boundaryMs,boolean measure){
         long dt = b.elapsedMs - a.elapsedMs, du = uptime - lastUptime;
         // A transition can coincide with a periodic read. Keep the new screen state
         // and peak readings, but don't break counter continuity for an identical gauge.
@@ -81,6 +87,16 @@ final class BatteryAnalysis {
                 onMs += on;
                 offMs += dt - on;
             } else split=false;
+        }
+        if(!measure){
+            // Keep screen clocks for the entire connection. Idle charge and counter drift
+            // never enter the active measurements, including after a charging pause.
+            reboundUah=0;
+            endpointReliable=false;
+            counterReliable=validCounter(b.chargeUah);
+            dashboard.addPluggedIdle(dt,onMs-oldOn,offMs-oldOff,du);
+            advance(a,b,uptime,interactive);
+            return;
         }
         int flow = SessionMode.direction(b.status);
         long delta = validCounter(a.chargeUah) && validCounter(b.chargeUah)

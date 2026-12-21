@@ -45,9 +45,9 @@ final class BatteryAlerts {
         catch(RuntimeException e){android.util.Log.w("IonMonitor","Cannot clear drain alert",e);}
     }
     void checkDrain(BatterySnapshot s,SessionStore store,boolean started){
-        if(started || !"Discharging".equals(s.status)){
+        if(started || s.plugged>0 || !"Discharging".equals(s.status)){
             if(drain!=null)clearDrain();
-            if(!"Discharging".equals(s.status))return;
+            if(s.plugged>0 || !"Discharging".equals(s.status))return;
         }
         if(manager==null || !prefs.getBoolean("drain",false)){
             if(drain!=null)clearDrain();
@@ -80,7 +80,7 @@ final class BatteryAlerts {
     }
     void observe(BatterySnapshot s){
         int high=prefs.getInt("high",0),low=prefs.getInt("low",0),hot=prefs.getInt("hot",0);
-        boolean charging="Charging".equals(s.status)||"Full".equals(s.status);
+        boolean charging=s.plugged!=0 && ("Charging".equals(s.status)||"Full".equals(s.status));
         if(lastHigh>0&&(high!=lastHigh||(!charging&&wasCharging)))silenceTarget(context);
         wasCharging=charging;
         if(high!=lastHigh)policy.reset(AlertPolicy.HIGH);
@@ -89,7 +89,7 @@ final class BatteryAlerts {
         lastHigh=high;lastLow=low;lastHot=hot;
         if(high==0&&low==0&&hot==0||manager==null)return;
         int flags=policy.evaluate(s.percent,s.celsius,charging,
-                "Discharging".equals(s.status),high,low,hot);
+                s.plugged<=0 && "Discharging".equals(s.status),high,low,hot);
         if(flags==0)return;
         int unsent=flags;
         try{

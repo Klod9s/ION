@@ -37,20 +37,110 @@ public final class InsightsIntegrationTest {
                     "Charging","test","µA · Checking (unverified)");
             BatteryWidget.views(context,provisional,System.currentTimeMillis()).reapply(context,widget);
             assertEquals("—",level.getText().toString());
-            assertEquals(context.getString(R.string.widget_values,"—","—"),values.getText().toString());
+            assertEquals("—",values.getText().toString());
+            assertEquals("—",((TextView)widget.findViewById(R.id.widget_temperature)).getText().toString());
+            for(int style=0;style<3;style++){
+                View card=BatteryWidget.views(context,sample(0,5000000,100,"Full"),
+                        System.currentTimeMillis(),style).apply(context,host);
+                assertEquals("Full",((TextView)card.findViewById(R.id.widget_state)).getText().toString());
+                assertEquals(style==0?View.VISIBLE:View.GONE,card.findViewById(R.id.widget_ring).getVisibility());
+                int color=((TextView)card.findViewById(R.id.widget_level)).getCurrentTextColor();
+                assertEquals(style==0?0xfffaf9f6:style==1?0xff000000:0xffffffff,color);
+                for(int width:new int[]{180,260}){
+                    float density=context.getResources().getDisplayMetrics().density;
+                    card.measure(View.MeasureSpec.makeMeasureSpec(Math.round(width*density),View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(Math.round(110*density),View.MeasureSpec.EXACTLY));
+                    card.layout(0,0,card.getMeasuredWidth(),card.getMeasuredHeight());
+                    for(int id:new int[]{R.id.widget_state,R.id.widget_level,R.id.widget_values,R.id.widget_temperature})
+                        assertTrue(card.findViewById(id).getWidth()>0 && card.findViewById(id).getHeight()>0);
+                }
+            }
         });
+    }
+    private static void record(SessionStore store,long wall,int minute,int percent,String status,int plugged){
+        long t=minute*60000L;
+        BatterySnapshot s=new BatterySnapshot(t,0,percent*50000L,percent,"Charging".equals(status)?3000:0,
+                4,32,status,"test","µA · Manual",plugged);
+        store.acceptAt(s,60000,t,true,-1,wall+t);
+    }
+    @Test public void oneChargeUntilUnplugKeepsRatesHealthAndBackup() throws Exception {
+        String db="ion-plug-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-7200000;
+        try(SessionStore store=new SessionStore(context,db)){
+            for(int i=0;i<=52;i++)record(store,wall,i,48+i,"Charging",1);
+            SessionEntry live=store.history().get(0);
+            assertEquals(52*60000L,live.summary.covered);
+            assertEquals(10.4,live.summary.wh,.0001);
+            String uid=live.summary.uid;
+            record(store,wall,53,100,"Full",1);
+            record(store,wall,57,99,"Full",1);
+            assertEquals(1,store.history().size());
+            assertEquals("Recording",store.history().get(0).summary.state);
+            record(store,wall,58,99,"Discharging",0);
+            assertEquals(2,store.history().size());
+            assertEquals("Discharging",store.history().get(0).summary.mode);
+            assertEquals(1,store.health(5000).count);
+            for(int pass=0;pass<2;pass++){
+                SessionEntry e=store.history(uid,null).get(0);
+                assertEquals("Completed",e.summary.state);
+                assertEquals(58*60000L,e.summary.duration);
+                assertEquals(53*60000L,e.summary.plug.chargingMs);
+                assertEquals(5*60000L,e.summary.plug.fullMs);
+                assertEquals(52*60000L,e.timing().observedAt(100));
+                assertEquals(60,e.levelRate(),0);
+                assertEquals(2600,e.totalChange(),.001);
+                assertEquals(5000,e.capacity,0);
+                assertEquals(live.summary.covered,e.summary.covered);
+                assertEquals(live.summary.wh,e.summary.wh,0);
+                if(pass==0){
+                    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                    store.exportTo(out,false);
+                    assertTrue(store.deleteSession(uid));
+                    org.json.JSONObject broken=new org.json.JSONObject(out.toString("UTF-8"));
+                    broken.getJSONArray("sessions").getJSONObject(0).put("full_ms",6*60000L);
+                    try{
+                        store.restoreFrom(new java.io.ByteArrayInputStream(broken.toString().getBytes("UTF-8")));
+                        fail("Overlapping timers accepted");
+                    }catch(org.json.JSONException expected){}
+                    assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(out.toByteArray())));
+                }
+            }
+        }finally{context.deleteDatabase(db);}
+    }
+    @Test public void chargeLimitAndReverseCurrentStayConnectedUntilCableRemoval(){
+        String db="ion-limited-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-7200000;
+        try(SessionStore store=new SessionStore(context,db)){
+            record(store,wall,0,75,"Charging",1);
+            record(store,wall,5,80,"Not charging",1);
+            record(store,wall,15,79,"Discharging",2);
+            record(store,wall,35,78,"Charging",2);
+            record(store,wall,37,80,"Charging",2);
+            assertEquals(1,store.history().size());
+            record(store,wall,38,80,"Charging",0);
+            SessionEntry e=store.history().get(1);
+            assertEquals("Completed",e.summary.state);
+            assertEquals(38*60000L,e.summary.duration);
+            assertEquals(30*60000L,e.summary.plug.pausedMs(e.summary.duration));
+            assertEquals(0,e.summary.plug.fullMs);
+            assertEquals(60,e.levelRate(),0);
+            assertEquals(0,store.health(5000).count);
+        }finally{context.deleteDatabase(db);}
     }
     @Test public void widgetHasNoPeriodicWakeups(){
         if(!context.getPackageManager().hasSystemFeature("android.software.app_widgets"))return;
-        ComponentName provider=new ComponentName(context,BatteryWidget.class);
+        java.util.Map<ComponentName,Integer> expected=new java.util.HashMap<>();
+        expected.put(new ComponentName(context,BatteryWidget.class),R.layout.ion_widget);
+        expected.put(new ComponentName(context,BatteryWidget.Light.class),R.layout.ion_widget_light);
+        expected.put(new ComponentName(context,BatteryWidget.Dark.class),R.layout.ion_widget_dark);
         for(AppWidgetProviderInfo info:AppWidgetManager.getInstance(context).getInstalledProviders()){
-            if(provider.equals(info.provider)){
+            Integer layout=expected.remove(info.provider);
+            if(layout!=null){
                 assertEquals(0,info.updatePeriodMillis);
-                assertEquals(R.layout.ion_widget,info.initialLayout);
-                return;
+                assertEquals(layout.intValue(),info.initialLayout);
             }
         }
-        fail("Missing ION widget provider");
+        assertTrue(expected.toString(),expected.isEmpty());
     }
     @Test public void onlyLocalCompleteDischargesTeachTheAlertAndChargesFeedTrends(){
         String db="ion-insights-"+java.util.UUID.randomUUID()+".db";

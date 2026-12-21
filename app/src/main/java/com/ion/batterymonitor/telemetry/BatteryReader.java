@@ -98,6 +98,6 @@ public final class BatteryReader {
             calibrationLabel=(effective==CurrentCalibration.Unit.MILLIAMP?"mA":"µA")+" · "+calibration.confidence()+(inverted?" · inverted sign":"");
             labelUnit=effective;labelManual=manual;labelLearned=learned;labelInverted=inverted;
         }
-        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", calibrationLabel);
+        return new BatterySnapshot(now, raw, q, percent, ma, volts, celsius, status, "BatteryManager + battery broadcast", calibrationLabel,plugged);
     }
 }

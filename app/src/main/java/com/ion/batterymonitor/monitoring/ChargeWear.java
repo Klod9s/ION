@@ -6,24 +6,30 @@ public final class ChargeWear {
     private int charges,highFinishes;
     public static ChargeWear forSession(SessionEntry entry){
         ChargeWear wear=new ChargeWear();
-        if("Charging".equals(entry.summary.mode))
+        PlugTimes plug=entry.summary.plug;
+        if(plug!=null)wear.addGain(plug.gain,plug.highGain,entry.endLevel);
+        else if("Charging".equals(entry.summary.mode))
             wear.add(entry.startLevel,entry.endLevel,entry.summary.levelMs);
         return wear;
     }
     void add(double start,double end,long observedMs){
         if(observedMs<=0 || !(start>=0 && end<=100 && end>start))return;
-        gained+=end-start;
-        above80+=Math.max(0,end-Math.max(start,80));
+        addGain(end-start,Math.max(0,end-Math.max(start,80)),end);
+    }
+    void addGain(double gain,double high,double end){
+        if(!(gain>0 && high>=0 && high<=gain+1e-8))return;
+        gained+=gain;
+        above80+=high;
         charges++;
         if(end>80)highFinishes++;
     }
     /** Only report a duration when the 80% crossing or the high starting level was observed. */
     public static double timeFrom80(SessionEntry e){
         if(!"Charging".equals(e.summary.mode) || !(e.startLevel>=0 && e.endLevel>e.startLevel
-                && e.endLevel<=100 && e.summary.levelMs>0))return Double.NaN;
+                && e.endLevel<=100 && e.rateTime()>0))return Double.NaN;
         if(e.endLevel<80)return 0;
         long from=e.startLevel>=80?0:e.timing().observedAt(80);
-        return from<0?Double.NaN:e.summary.levelMs-from;
+        return from<0?Double.NaN:e.rateTime()-from;
     }
     public int count(){return charges;}
     public int highFinishes(){return highFinishes;}

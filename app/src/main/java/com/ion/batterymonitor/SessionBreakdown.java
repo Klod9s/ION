@@ -32,6 +32,10 @@ final class SessionBreakdown {
         boolean incomplete=screen.unknown!=0 || (entry.offMs>0 && sleep.unknown!=0)
                 || (entry.directional() && ((entry.onMs>0 && (!Double.isFinite(on)||entry.onMs>entry.screenCovered(true)))
                 || (entry.offMs>0 && (!Double.isFinite(off)||entry.offMs>entry.screenCovered(false)))));
+        if(entry.summary.plug!=null){
+            incomplete=screen.unknown!=0 || (entry.offMs>0 && sleep.unknown!=0)
+                    || entry.screenCovered(true)+entry.screenCovered(false)<entry.rateTime();
+        }
         if(incomplete && entry.summary.duration>0){
             TextView notice=label("Partial data",false);
             notice.setTextColor(palette.accent);
@@ -106,6 +110,8 @@ final class SessionBreakdown {
             double unknown=entry.offMs-(entry.offSleepMs>0?entry.offSleepMs:0)-(entry.offAwakeMs>0?entry.offAwakeMs:0);
             if(unknown>0)details+="\nUnknown sleep state  "+time(unknown);
         }
+        if(entry.summary.plug!=null)
+            details+="\n\nScreen time covers the connection. Charge is measured only while charging.";
         if(entry.directional()){
             details+="\n\nPartial data means some time or charge could not be assigned. A dash means unavailable.";
             if(entry.hasSharedReadings())

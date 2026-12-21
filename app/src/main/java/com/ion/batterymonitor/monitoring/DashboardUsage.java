@@ -5,16 +5,17 @@ public final class DashboardUsage {
     public static final int TOTAL=0, ON=1, OFF=2, AWAKE=3, SLEEP=4;
     private final long[] duration=new long[5], covered=new long[5], levelTime=new long[5];
     private final double[] charge=new double[5], change=new double[5];
+    private final long[] idle=new long[5];
     public final int direction;
 
     public static final DashboardUsage EMPTY=new DashboardUsage("Idle");
     // Snapshot the cumulative counters only at a mode change. New rate windows
     // subtract that baseline, while the four recording totals keep accumulating.
     private static final class Baseline {
-        final long[] duration,covered;
+        final long[] duration,covered,idle;
         final double[] charge;
         Baseline(DashboardUsage d){
-            duration=d.duration.clone();covered=d.covered.clone();charge=d.charge.clone();
+            duration=d.duration.clone();idle=d.idle.clone();covered=d.covered.clone();charge=d.charge.clone();
         }
     }
     private Baseline baseline;
@@ -65,6 +66,7 @@ public final class DashboardUsage {
         usedSleepHistory=other.usedSleepHistory;
         wakes=other.wakes;
         for(int i=0;i<duration.length;i++){
+            idle[i]=other.idle[i];
             gained[i]=other.gained[i];used[i]=other.used[i];
             hasGain[i]=other.hasGain[i];hasUse[i]=other.hasUse[i];
             duration[i]=other.duration[i];covered[i]=other.covered[i];levelTime[i]=other.levelTime[i];
@@ -96,6 +98,19 @@ public final class DashboardUsage {
         include(AWAKE,off-sleep,dt,points,offMah-sleeping);
         include(SLEEP,sleep,dt,points,sleeping);
     }
+    void addPluggedIdle(long dt,long on,long off,long uptime){
+        if(dt<=0)return;
+        long awakeBefore=duration[AWAKE],sleepBefore=duration[SLEEP];
+        add(dt,on,off,uptime,Double.NaN,Double.NaN);
+        idle[TOTAL]+=dt;
+        if(on+off==dt){idle[ON]+=on;idle[OFF]+=off;}
+        idle[AWAKE]+=duration[AWAKE]-awakeBefore;
+        idle[SLEEP]+=duration[SLEEP]-sleepBefore;
+    }
+    private long active(int state){return duration[state]-idle[state];}
+    private long activeSession(int state){
+        return sessionDuration(state)-idle[state]+(baseline==null?0:baseline.idle[state]);
+    }
     void addUnknown(long dt){if(dt>0)duration[TOTAL]+=dt;}
     // TOTAL already includes this interval. Only the suspended time is identifiable.
     void recordUnclassifiedSuspend(long ms){
@@ -125,13 +140,13 @@ public final class DashboardUsage {
                 charge[TOTAL],charge[ON],charge[OFF]);
     }
     public double observedMah(int i){return covered[i]>0?charge[i]:Double.NaN;}
-    public double counterCoverage(int i){return duration[i]>0?100.0*covered[i]/duration[i]:Double.NaN;}
+    public double counterCoverage(int i){return active(i)>0?100.0*covered[i]/active(i):Double.NaN;}
     public double gainedMah(){return gainedMah(TOTAL);}
     public double usedMah(){return usedMah(TOTAL);}
     public double gainedMah(int i){return hasGain[i]?gained[i]:Double.NaN;}
     public double usedMah(int i){return hasUse[i]?used[i]:Double.NaN;}
-    public double mah(int i){return covered[i]>0&&covered[i]==duration[i]?charge[i]:Double.NaN;}
-    public double points(int i){return levelTime[i]>0&&levelTime[i]==duration[i]&&change[i]>=0?change[i]:Double.NaN;}
+    public double mah(int i){return covered[i]>0&&covered[i]==active(i)?charge[i]:Double.NaN;}
+    public double points(int i){return levelTime[i]>0&&levelTime[i]==active(i)&&change[i]>=0?change[i]:Double.NaN;}
     public long sessionDuration(int state){
         return duration[state]-(baseline==null?0:baseline.duration[state]);
     }
@@ -142,7 +157,7 @@ public final class DashboardUsage {
     }
     /** A level change is meaningful across the whole session, never for a single screen state. */
     public double rate(){
-        long ms=sessionDuration(TOTAL);
+        long ms=activeSession(TOTAL);
         return ms>=60000 && sessionLevelTime==ms && sessionPoints>=0 ? sessionPoints*3600000/ms : Double.NaN;
     }
     public double overallRate(double capacityMah){
@@ -167,7 +182,7 @@ public final class DashboardUsage {
         capacityMah=displayScale(capacityMah);
         if(direction==0 || !(capacityMah>=500 && capacityMah<=30000))return Double.NaN;
         long measured=covered[state]-(baseline==null?0:baseline.covered[state]);
-        if(measured<60000 || measured*2<sessionDuration(state))return Double.NaN;
+        if(measured<60000 || measured*2<activeSession(state))return Double.NaN;
         double amount=charge[state]-(baseline==null?0:baseline.charge[state]);
         return amount*3600000/measured*100/capacityMah;
     }

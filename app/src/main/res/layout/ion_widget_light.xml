@@ -1,0 +1,5 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_open" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:theme="@style/WidgetLight" android:background="@drawable/ion_widget_light_panel">
+    <include layout="@layout/ion_widget_body" />
+</FrameLayout>

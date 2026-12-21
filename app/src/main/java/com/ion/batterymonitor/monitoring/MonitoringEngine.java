@@ -192,7 +192,7 @@ public final class MonitoringEngine {
         });
     }
     public void event(long screenEventMs) { event(screenEventMs, null); }
-    /** Keep a screen broadcast pending until its transition sample is stored. */
+    /** Keep screen and charger broadcasts pending until the boundary sample is stored. */
     public void event(long screenEventMs, Runnable finished) {
         worker.execute(() -> {
             try {
@@ -209,7 +209,7 @@ public final class MonitoringEngine {
                 // A transition must be sampled immediately: the device can suspend
                 // before a coalesced read runs, and the boundary would then be lost
                 // when the screen wakes again.
-                reschedule(true, screen);
+                reschedule(true, screen || finished!=null);
             } finally {
                 if (finished != null) finished.run();
             }
