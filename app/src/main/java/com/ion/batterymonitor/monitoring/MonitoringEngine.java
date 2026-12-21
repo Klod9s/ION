@@ -76,11 +76,18 @@ public final class MonitoringEngine {
         worker.setRemoveOnCancelPolicy(true);
         worker.execute(() -> { reader = new BatteryReader(context); alerts = new BatteryAlerts(context); });
     }
-    void refreshWidget(Runnable finished){
+    void refreshWidget(boolean providerRequest,boolean batteryChanged,Runnable finished){
         worker.execute(()->{
             try{
-                // Keep a manual widget refresh out of the recorder's calibration windows.
-                if(widget.detect(context))widget.publish(context,new BatteryReader(context).read(),true);
+                long now=android.os.SystemClock.elapsedRealtime();
+                if(providerRequest){
+                    if(!widget.detect(context,recording))return;
+                }else if(recording || listener!=null || power==null || !power.isInteractive()
+                        || !widget.needsSnapshot(now,batteryChanged))return;
+                // Widget-only samples never enter calibration windows, session accounting or alerts.
+                BatterySnapshot snapshot=providerRequest && latest!=null && now-latest.elapsedMs<1000
+                        ?latest:new BatteryReader(context).read();
+                widget.publish(context,snapshot,true,recording);
             }catch(RuntimeException e){Log.w("IonMonitor","Widget refresh unavailable",e);}
             finally{finished.run();}
         });
@@ -165,6 +172,7 @@ public final class MonitoringEngine {
                     });
                 }
                 recording = enabled;
+                widget.observe(context,recording);
             } catch (RuntimeException e) { Log.e("IonMonitor","Session storage error",e); failRecording(generation); }
             refreshTile();
             reschedule(enabled);
@@ -179,6 +187,7 @@ public final class MonitoringEngine {
         BatteryAlerts.silenceTarget(context);
         alerts.clearDrain();
         recording=false;intervalValid=false;plannedDelay=-1;screenBoundary=-1;
+        widget.observe(context,false);
         if(store!=null){
             SessionStore failed=store;store=null;
             try{failed.finish("Interrupted");}catch(RuntimeException e){Log.w("IonMonitor","Finish failed",e);}
@@ -455,6 +464,7 @@ public final class MonitoringEngine {
         try {
             BatterySnapshot s = reader.read();
             latest = s;
+            boolean screenOn=interactive && screenBoundary>=0;
             if (recording) {
                 try {
                     boolean started=store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
@@ -478,7 +488,7 @@ public final class MonitoringEngine {
                     failRecording(activeGeneration);
                 }
             }
-            try{widget.publish(context,s,false);}
+            try{if(interactive)widget.publish(context,s,screenOn,recording);}
             catch(RuntimeException e){Log.w("IonMonitor","Widget update unavailable",e);}
             Consumer<BatterySnapshot> target = listener;
             if (target != null) publish(target,s);

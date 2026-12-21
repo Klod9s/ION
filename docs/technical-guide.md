@@ -90,7 +90,13 @@ The **28-day** summary weights the share by recorded gain. It excludes missing, 
 
 ### Home screen widget
 
-The widget picker offers ION with the Monitor ring and two minimal cards, Light and Dark. Each uses its own colors independently of the current app theme. The widget shows a timestamped battery level, signed battery-side power and temperature. Missing readings and unverified power display a dash. It shares existing Monitor and recording samples, normally at most once a minute, plus charging status changes. Adding the widget and tapping refresh request a separate snapshot on the existing worker. The launcher has no scheduled update interval. There is no timer, new foreground service or wake lock. Tap the body to open ION.
+The picker offers 2×1 ION, Light and Dark cards. The ION card uses Monitor’s ring. A bolt indicates charging. The clock shows the reading time in local 24-hour format. Missing readings and unverified power display a dash. Tap the card to open ION.
+
+- While the phone is interactive, the widget shares existing Monitor and recording samples. Routine redraws are at least 15 seconds apart. Changes to the displayed level, charging status or power connection can update sooner. An observed screen-on transition during recording also refreshes the card.
+- Outside recording, one receiver serves all installed styles. When Monitor is closed, it requests a snapshot on screen wake, unlock, battery level or status changes, and Android’s minute tick. It ignores screen-off events and combines nearby wake, unlock and tick requests. Recording or removing the last widget unregisters this receiver.
+- Adding or resizing a widget requests a snapshot. Each installed style also requests Android’s 30-minute update schedule. Android can defer updates and suspend or stop the app process. Widget providers have no reliable live signal for whether a specific home-screen page is visible.
+
+Widget snapshots use the existing worker and stay outside session accounting. They add no recording service, custom timer, wake lock or permission.
 
 ### History, backup and alerts
 

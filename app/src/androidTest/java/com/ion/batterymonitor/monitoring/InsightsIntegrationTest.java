@@ -32,7 +32,8 @@ public final class InsightsIntegrationTest {
             TextView values=widget.findViewById(R.id.widget_values);
             assertTrue(values.getText().toString().contains(String.format(Locale.getDefault(),"%.2f W",-4.0)));
             assertTrue(widget.findViewById(R.id.widget_open).hasOnClickListeners());
-            assertTrue(widget.findViewById(R.id.widget_refresh).hasOnClickListeners());
+            assertEquals("Discharging",widget.findViewById(R.id.widget_status_icon).getContentDescription());
+            assertTrue(((TextView)widget.findViewById(R.id.widget_time)).getText().toString().contains(":"));
             BatterySnapshot provisional=new BatterySnapshot(1,0,0,Double.NaN,2000,4,Double.NaN,
                     "Charging","test","µA · Checking (unverified)");
             BatteryWidget.views(context,provisional,System.currentTimeMillis()).reapply(context,widget);
@@ -42,17 +43,23 @@ public final class InsightsIntegrationTest {
             for(int style=0;style<3;style++){
                 View card=BatteryWidget.views(context,sample(0,5000000,100,"Full"),
                         System.currentTimeMillis(),style).apply(context,host);
-                assertEquals("Full",((TextView)card.findViewById(R.id.widget_state)).getText().toString());
+                assertEquals("Full",card.findViewById(R.id.widget_status_icon).getContentDescription());
+                assertTrue(card.findViewById(R.id.widget_open).hasOnClickListeners());
                 assertEquals(style==0?View.VISIBLE:View.GONE,card.findViewById(R.id.widget_ring).getVisibility());
                 int color=((TextView)card.findViewById(R.id.widget_level)).getCurrentTextColor();
                 assertEquals(style==0?0xfffaf9f6:style==1?0xff000000:0xffffffff,color);
-                for(int width:new int[]{180,260}){
+                for(int[] size:new int[][]{{110,40},{140,56},{210,64}}){
                     float density=context.getResources().getDisplayMetrics().density;
-                    card.measure(View.MeasureSpec.makeMeasureSpec(Math.round(width*density),View.MeasureSpec.EXACTLY),
-                            View.MeasureSpec.makeMeasureSpec(Math.round(110*density),View.MeasureSpec.EXACTLY));
+                    card.measure(View.MeasureSpec.makeMeasureSpec(Math.round(size[0]*density),View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(Math.round(size[1]*density),View.MeasureSpec.EXACTLY));
                     card.layout(0,0,card.getMeasuredWidth(),card.getMeasuredHeight());
-                    for(int id:new int[]{R.id.widget_state,R.id.widget_level,R.id.widget_values,R.id.widget_temperature})
-                        assertTrue(card.findViewById(id).getWidth()>0 && card.findViewById(id).getHeight()>0);
+                    for(int id:new int[]{R.id.widget_time,R.id.widget_level,R.id.widget_values,R.id.widget_temperature}){
+                        TextView field=card.findViewById(id);
+                        assertTrue(field.getWidth()>0 && field.getHeight()>0);
+                        assertEquals(1,field.getLineCount());
+                        assertEquals(0,field.getLayout().getEllipsisCount(0));
+                        assertEquals(field.getText().length(),field.getLayout().getLineEnd(0));
+                    }
                 }
             }
         });
@@ -127,7 +134,7 @@ public final class InsightsIntegrationTest {
             assertEquals(0,store.health(5000).count);
         }finally{context.deleteDatabase(db);}
     }
-    @Test public void widgetHasNoPeriodicWakeups(){
+    @Test public void allWidgetsRequestCompactAutomaticUpdates(){
         if(!context.getPackageManager().hasSystemFeature("android.software.app_widgets"))return;
         java.util.Map<ComponentName,Integer> expected=new java.util.HashMap<>();
         expected.put(new ComponentName(context,BatteryWidget.class),R.layout.ion_widget);
@@ -136,7 +143,11 @@ public final class InsightsIntegrationTest {
         for(AppWidgetProviderInfo info:AppWidgetManager.getInstance(context).getInstalledProviders()){
             Integer layout=expected.remove(info.provider);
             if(layout!=null){
-                assertEquals(0,info.updatePeriodMillis);
+                assertEquals(1800000,info.updatePeriodMillis);
+                if(android.os.Build.VERSION.SDK_INT>=31){
+                    assertEquals(2,info.targetCellWidth);
+                    assertEquals(1,info.targetCellHeight);
+                }
                 assertEquals(layout.intValue(),info.initialLayout);
             }
         }

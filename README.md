@@ -30,9 +30,9 @@ For example, 53 minutes charging followed by 5 minutes at full gives you one 58-
 
 ## Home screen widget
 
-Long-press your home screen, open **Widgets** and choose **ION**, **ION · Light** or **ION · Dark**. Each widget keeps its own style when the app theme changes. Tap the refresh icon for a single reading or tap the card to open ION. The date and time show when ION took the reading. Power shows a dash until ION knows the current unit. Open Monitor to let it calibrate.
+Long-press your home screen, open **Widgets** and choose **ION**, **ION · Light** or **ION · Dark**. Each starts at 2×1 on supported launchers and keeps its own theme. Tap the card to open ION. If an existing widget keeps its old size, resize it or add it again.
 
-The widget uses readings from Monitor or active recording. With both off, the last reading stays visible until you refresh. Adding a widget never starts a recording.
+The widget updates automatically. The small clock shows when ION took the reading. During recording, the widget shares Monitor’s samples. With recording off, screen and battery events can refresh it while Android keeps ION active. Android also schedules updates about every 30 minutes and may delay them. Adding a widget never starts a recording. If power shows a dash, open Monitor to let the current sensor calibrate.
 
 ## What can I check?
 

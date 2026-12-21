@@ -20,14 +20,14 @@
         <item name="widgetLevelText">75%</item>
         <item name="widgetStatusText">Discharging</item>
         <item name="widgetPowerText">−2.14 W</item>
-        <item name="widgetTempText">31.5 °C</item>
-        <item name="widgetTimeText">Jun 12, 9:41 AM</item>
+        <item name="widgetTempText">31.5°C</item>
+        <item name="widgetTimeText">09:41</item>
     </style>
     <style name="WidgetPreview.Gauge">
         <item name="widgetDial">@drawable/ion_widget_preview_ring</item>
     </style>
     <style name="WidgetION" parent="WidgetBase">
-        <item name="widgetInset">10dp</item>
+        <item name="widgetInset">8dp</item>
         <item name="android:textColorPrimary">#FAF9F6</item>
         <item name="android:textColorSecondary">#B8B7B1</item>
         <item name="android:colorAccent">#FFE766</item>

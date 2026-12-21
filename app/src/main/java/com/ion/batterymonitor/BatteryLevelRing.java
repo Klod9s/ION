@@ -18,7 +18,7 @@ public final class BatteryLevelRing extends Drawable {
 
     /** RemoteViews accepts images but cannot instantiate the in-app drawable. */
     public static android.graphics.Bitmap widgetRing(android.content.Context context,double level){
-        int px=Math.max(1,Math.min(320,MinimalStyle.dp(context,88)));
+        int px=Math.max(1,Math.min(192,MinimalStyle.dp(context,42)));
         android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(px,px,android.graphics.Bitmap.Config.ARGB_8888);
         BatteryLevelRing ring=new BatteryLevelRing();
         ring.setBounds(0,0,px,px);
