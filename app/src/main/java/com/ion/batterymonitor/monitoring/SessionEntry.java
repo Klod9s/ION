@@ -4,8 +4,10 @@ package com.ion.batterymonitor.monitoring;
 public final class SessionEntry {
     public final SessionSummary summary;
     public final String levels;
+    public final long startChargeUah;
     public final double offAwakeMs,offSleepMs;
     private final String curveData,timingData;
+    private final MonitorCharge monitor;
     // A damaged optional series should not hide the rest of a saved session.
     // Archive imports still use the strict decoders directly.
     public ChargeTiming timing(){
@@ -32,16 +34,26 @@ public final class SessionEntry {
     SessionEntry(SessionSummary summary,String levels,double startLevel,double endLevel,double counterChange,
                  double onMs,double offMs,double sleepMs,double awakeMs,double onCovered,double offCovered,
                  double onMah,double offMah,double peakW,double maxTemp,double capacity,String curveData,String timingData,
-                 double offAwake,double offSleep){
+                  double offAwake,double offSleep){
+        this(summary,levels,startLevel,endLevel,counterChange,onMs,offMs,sleepMs,awakeMs,onCovered,
+                offCovered,onMah,offMah,peakW,maxTemp,capacity,curveData,timingData,offAwake,offSleep,0,null);
+    }
+    SessionEntry(SessionSummary summary,String levels,double startLevel,double endLevel,double counterChange,
+                 double onMs,double offMs,double sleepMs,double awakeMs,double onCovered,double offCovered,
+                 double onMah,double offMah,double peakW,double maxTemp,double capacity,String curveData,String timingData,
+                  double offAwake,double offSleep,long startChargeUah,MonitorCharge monitor){
+        this.startChargeUah=startChargeUah;
         this.timingData=timingData;
         this.summary=summary;this.levels=levels;this.curveData=curveData;
         this.startLevel=startLevel;this.endLevel=endLevel;this.counterChange=counterChange;
-        this.onMs=onMs;this.offMs=offMs;this.sleepMs=sleepMs;this.awakeMs=awakeMs;
+        this.onMs=onMs;this.sleepMs=sleepMs;this.awakeMs=awakeMs;
         this.onCovered=onCovered;this.offCovered=offCovered;this.onMah=onMah;this.offMah=offMah;
+        this.monitor=monitor!=null && directional() && monitor.valid(summary.levelMs,onMs,offMs)?monitor:null;
         this.peakW=peakW;this.maxTemp=maxTemp;this.capacity=capacity;
 
         ScreenOffTime split=new ScreenOffTime(summary.duration,summary.levelMs,onMs,offMs,
                 awakeMs,sleepMs,offAwake,offSleep);
+        this.offMs=offMs+split.recoveredMs;
         offAwakeMs=split.awake;
         offSleepMs=split.sleep;
     }
@@ -50,15 +62,54 @@ public final class SessionEntry {
         return ScreenOffTime.percent(offMs,offAwakeMs,offSleepMs);
     }
 
-    /** Recorded subtotal only. Never extrapolate a short reading across gaps. */
+    /** Display subtotals only. Never extrapolate a short reading across gaps. */
     public double drainMah(boolean screenOn) {
+        return "Discharging".equals(summary.mode)?screenMah(screenOn):Double.NaN;
+    }
+
+    public double screenCovered(boolean screenOn){
+        if(monitor!=null)return screenOn?monitor.onCovered:monitor.offCovered;
+        return screenOn?onCovered:offCovered;
+    }
+
+    public boolean hasSharedReadings(){
+        return monitor!=null && (monitor.onCovered>onCovered || monitor.offCovered>offCovered);
+    }
+
+    public double screenMah(boolean screenOn){
+        if(monitor==null)return exclusiveMah(screenOn);
+        if(screenCovered(screenOn)>0)return screenOn?monitor.on:monitor.off;
+        return (screenOn?onMs:offMs)==0 && onMs+offMs==summary.duration?0:Double.NaN;
+    }
+
+    /** Strict counters are retained for diagnostics and never include estimated splits. */
+    public double exclusiveMah(boolean screenOn) {
         double time=screenOn?onMs:offMs;
         double covered=screenOn?onCovered:offCovered;
         double charge=screenOn?onMah:offMah;
-        if(!"Discharging".equals(summary.mode) || !(covered>0 && covered<=time
+        if(!directional() || !(covered>0 && covered<=time
                 && time<=summary.duration && charge>=0 && Double.isFinite(charge)))
             return Double.NaN;
         return charge;
+    }
+
+    public double dischargeReference(){
+        if(monitor!=null && "Discharging".equals(summary.mode))
+            return DischargeScale.monitorReference(summary.duration,monitor.levelMs,startLevel-endLevel,
+                    onMs,offMs,monitor.covered,monitor.onCovered,monitor.offCovered,
+                    monitor.on+monitor.off,monitor.total);
+        if(!"Discharging".equals(summary.mode) || !(onMs+offMs<=summary.duration
+                && onCovered>=0 && onCovered<=onMs && offCovered>=0 && offCovered<=offMs
+                && onMah>=0 && offMah>=0))return Double.NaN;
+        return DischargeScale.reference(summary.duration,summary.levelMs,onCovered+offCovered,
+                startLevel-endLevel,onMah+offMah,-counterChange);
+    }
+
+    public double totalChange(){
+        if(Double.isFinite(counterChange) || monitor==null || monitor.covered==0
+                || monitor.covered!=summary.levelMs)return counterChange;
+        // A long missed transition can still have a fully covered whole-phone counter.
+        return SessionMode.direction(summary.mode)*monitor.total;
     }
 
     public long projectedMinutes() {

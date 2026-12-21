@@ -39,7 +39,15 @@ public final class BatteryMonitorService extends Service {
                 if (status == lastStatus && level == lastLevel && plug == lastPlug && !tempCross && !cooled) return;
                 lastStatus = status; lastLevel = level; lastPlug = plug;
             }
-            MonitoringEngine.get(c).event(screen ? android.os.SystemClock.elapsedRealtime() : -1);
+            if (screen) {
+                // Hold the broadcast until the screen transition is sampled so an
+                // aggressive power manager cannot suspend the worker before it runs.
+                BroadcastReceiver.PendingResult pending = goAsync();
+                try { MonitoringEngine.get(c).event(android.os.SystemClock.elapsedRealtime(), pending::finish); }
+                catch (RuntimeException e) { pending.finish(); throw e; }
+                return;
+            }
+            MonitoringEngine.get(c).event(-1);
         }
     };
     @Override public int onStartCommand(Intent intent,int flags,int startId) {

@@ -46,8 +46,9 @@ public final class SessionProjectionTest {
         SessionEntry recorded=new SessionEntry(summary,"",80,79,-50,120000,300000,240000,360000,
                 0,0,0,0,0,30,Double.NaN,null,null,120000,180000);
         assertEquals(120000,recorded.offAwakeMs,0);
-        assertEquals(180000,recorded.offSleepMs,0);
-        assertEquals(60,recorded.offSleepPercent(),0);
+        assertEquals(240000,recorded.offSleepMs,0);
+        assertEquals(360000,recorded.offMs,0);
+        assertEquals(100*2.0/3,recorded.offSleepPercent(),.001);
     }
 
     @Test public void currentSessionSplitDoesNotCarryAcrossPowerChanges(){
@@ -86,7 +87,8 @@ public final class SessionProjectionTest {
         for(long boundary:new long[]{-2,-1,500,65000}){
             BatteryAnalysis x=new BatteryAnalysis(a,1000,false);
             x.add(a,b,2000,true,boundary);
-            assertEquals(0, x.offMs+x.onMs);
+            assertEquals(59000,x.offMs);
+            assertEquals(0,x.onMs+x.offCounterMs+x.onCounterMs);
         }
         BatteryAnalysis x=new BatteryAnalysis(a,1000,false);
         x.add(a,b,2000,true,61000L);
@@ -94,5 +96,23 @@ public final class SessionProjectionTest {
         assertEquals(60000, x.offCounterMs);
         assertEquals(10, x.offMah,0);
         assertEquals(0, x.onMs+x.onCounterMs);
+    }
+
+    @Test public void longMissedWakeRecoversTimeAndOnlyWholePhoneCharge(){
+        BatterySnapshot a=sample(0,2000000);
+        for(long end:new long[]{1950000,0,2010000}){
+            BatteryAnalysis x=new BatteryAnalysis(a,0,false);
+            x.add(a,sample(3943677,end),244662,true,-1L);
+            DashboardUsage d=x.dashboard;
+            assertEquals(3699015,x.offMs);
+            assertEquals(x.offMs,d.duration(DashboardUsage.OFF));
+            assertEquals(x.offMs,d.duration(DashboardUsage.SLEEP));
+            assertEquals(3943677,d.duration(DashboardUsage.TOTAL));
+            assertEquals(0,x.onMs+x.onCounterMs+x.offCounterMs);
+            assertTrue(Double.isNaN(d.usedMah(DashboardUsage.OFF)));
+            assertEquals(end==1950000?50:Double.NaN,d.usedMah(),0);
+            assertFalse(x.counterReliable);
+            assertFalse(x.endpointReliable);
+        }
     }
 }

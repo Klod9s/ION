@@ -14,6 +14,85 @@ public final class SessionReliabilityTest {
     private static BatterySnapshot sample(long elapsed,long q,double pct,String mode){
         return new BatterySnapshot(elapsed,0,q,pct,"Charging".equals(mode)?1000:-1000,4,30,mode,"test","µA · Manual");
     }
+    @Test public void delayedWakeKeepsMonitorSplitAcrossCheckpointStopReopenAndRestore() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-wake-split-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-7200000;
+        String mode="Discharging";
+        try{
+            DashboardUsage frozen;
+            String uid;
+            try(SessionStore store=new SessionStore(c,db)){
+                store.acceptAt(sample(0,5694000,81,mode),-1,0,true,-1,wall);
+                store.acceptAt(sample(800000,5594000,80,mode),-1,800000,true,-1,wall+800000);
+                store.acceptAt(sample(1600000,5494000,78,mode),-1,1600000,true,-1,wall+1600000);
+                store.acceptAt(sample(2060000,5442000,77,mode),-1,2060000,false,2060000,wall+2060000);
+                store.acceptAt(sample(2306000,5436000,77,mode),-1,2108000,false,-1,wall+2306000);
+                // The phone woke after 1100 s off. The gauge was read 100 ms later.
+                store.acceptAt(sample(3406100,5430000,77,mode),-1,2108100,true,3406000,wall+3406100);
+                SessionEntry recording=store.history().get(0);
+                uid=recording.summary.uid;
+                assertEquals(store.dashboard().observedMah(DashboardUsage.OFF),recording.screenMah(false),1e-9);
+                frozen=store.stopAt(sample(3420000,5428000,77,mode),-1,2122000,true,-1,wall+3420000);
+            }
+            try(SessionStore store=new SessionStore(c,db)){
+                SessionEntry saved=store.history(uid,null).get(0);
+                assertTrue(saved.hasSharedReadings());
+                assertEquals(266,frozen.usedMah(),1e-9);
+                assertEquals(-266,saved.totalChange(),1e-9);
+                assertEquals(12,saved.screenMah(false),.001);
+                assertEquals(254,saved.screenMah(true),.001);
+                assertEquals(frozen.dischargeReference(),saved.dischargeReference(),1e-9);
+                assertEquals(1346000,saved.screenCovered(false),0);
+                assertEquals(246000,saved.offCovered,0);
+                assertEquals(6,saved.exclusiveMah(false),0);
+                assertEquals(6,store.batteryUsage(77,7050).recent.charge(false),0);
+                java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+                store.exportTo(out,false);
+                assertTrue(store.deleteSession(uid));
+                org.json.JSONObject json=new org.json.JSONObject(out.toString("UTF-8"));
+                org.json.JSONObject record=json.getJSONArray("sessions").getJSONObject(0);
+                record.put("monitor_off_mah",300);
+                try{
+                    store.restoreFrom(new java.io.ByteArrayInputStream(json.toString().getBytes("UTF-8")));
+                    fail("Screen charge larger than whole-phone charge accepted");
+                }catch(org.json.JSONException expected){}
+                assertTrue(store.history().isEmpty());
+                assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(out.toByteArray())));
+                SessionEntry restored=store.history(uid,null).get(0);
+                assertEquals(frozen.observedMah(DashboardUsage.ON),restored.screenMah(true),1e-9);
+                assertEquals(frozen.observedMah(DashboardUsage.OFF),restored.screenMah(false),1e-9);
+                assertEquals(frozen.dischargeReference(),restored.dischargeReference(),1e-9);
+                // Old exports have only the single-state readings.
+                for(String field:MonitorCharge.FIELDS)record.remove(field);
+                assertTrue(store.deleteSession(uid));
+                assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(json.toString().getBytes("UTF-8"))));
+                assertEquals(6,store.history(uid,null).get(0).screenMah(false),0);
+            }
+        }finally{c.deleteDatabase(db);}
+    }
+    @Test public void mixedChargingIntervalAndUnobservedDischargeStaySeparate(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-mixed-charge-"+java.util.UUID.randomUUID()+".db";
+        long wall=System.currentTimeMillis()-7200000;
+        try(SessionStore store=new SessionStore(c,db)){
+            store.acceptAt(sample(0,2000000,40,"Charging"),-1,0,true,-1,wall);
+            store.acceptAt(sample(60000,2050000,41,"Charging"),-1,30000,false,24000,wall+60000);
+            store.acceptAt(sample(65000,2050000,41,"Discharging"),-1,35000,false,-1,wall+65000);
+            SessionEntry charging=store.history().get(1);
+            assertEquals(20,charging.screenMah(true),0);
+            assertEquals(30,charging.screenMah(false),0);
+            assertEquals(0,charging.onCovered+charging.offCovered,0);
+            assertTrue(Double.isNaN(charging.dischargeReference()));
+            store.stopAt(sample(3665000,2020000,40,"Discharging"),-1,95000,true,-1,wall+3665000);
+            SessionEntry discharge=store.history().get(0);
+            assertTrue(Double.isNaN(discharge.counterChange));
+            assertEquals(-30,discharge.totalChange(),0);
+            assertTrue(Double.isNaN(discharge.screenMah(false)));
+            assertTrue(Double.isNaN(discharge.screenMah(true)));
+            assertTrue(Double.isNaN(discharge.dischargeReference()));
+        }finally{c.deleteDatabase(db);}
+    }
     @Test public void monitorMatchesReportWhenLevelDropsJustAfterLock(){
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String db="ion-reliability-"+java.util.UUID.randomUUID()+".db";
@@ -32,6 +111,32 @@ public final class SessionReliabilityTest {
             assertEquals(report.screenRate(report.recent,true),d.rate(DashboardUsage.ON,report.capacity),.001);
             assertEquals(report.screenRate(report.recent,false),d.rate(DashboardUsage.AWAKE,report.capacity),.001);
             store.finish("Stopped");
+        }finally{c.deleteDatabase(db);}
+    }
+
+    @Test public void pastSleepEvidenceIsLocalAndFollowsSessionDeletion(){
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String db="ion-sleep-history-"+java.util.UUID.randomUUID()+".db";
+        long hour=3600000L,wall=System.currentTimeMillis()-10*hour;
+        try(SessionStore store=new SessionStore(c,db)){
+            for(int i=0;i<3;i++){
+                long start=wall+i*hour;
+                store.acceptAt(sample(0,4000000,80,"Discharging"),-1,0,false,-1,start);
+                store.acceptAt(sample(hour,3991000,80,"Discharging"),-1,0,false,-1,start+hour);
+                store.finish("Stopped");
+            }
+            String oldest=store.history().get(2).summary.uid;
+            for(int i=0;i<2;i++){
+                long start=wall+(3+i)*hour;
+                store.acceptAt(sample(0,4000000,80,"Discharging"),-1,0,false,-1,start);
+                store.acceptAt(sample(hour,3950000,79,"Discharging"),-1,hour/3,false,-1,start+hour);
+                DashboardUsage d=store.dashboard();
+                assertEquals(i==0,d.usedSleepHistory());
+                assertEquals(i==0?6:50*2.0/3,d.observedMah(DashboardUsage.SLEEP),.001);
+                assertEquals(50,d.usedMah(DashboardUsage.OFF),0);
+                store.finish("Stopped");
+                if(i==0)assertTrue(store.deleteSession(oldest));
+            }
         }finally{c.deleteDatabase(db);}
     }
 
@@ -81,7 +186,7 @@ public final class SessionReliabilityTest {
             }
             DashboardUsage d=store.stopAt(sample(3660000,4700000,94,"Discharging"),30000,3660000,true,-1,wall+3660000);
             assertFalse(d.mixed());
-            assertEquals(3660000,d.duration(DashboardUsage.TOTAL));
+            assertEquals(3600000,d.duration(DashboardUsage.TOTAL));
             assertEquals(3600000,d.sessionDuration(DashboardUsage.ON));
             assertEquals(300,d.usedMah(),.001);
             assertEquals(6,d.rate(DashboardUsage.ON,5000),.001);
@@ -272,6 +377,9 @@ public final class SessionReliabilityTest {
             store.stopAt(sample(3000,999000,79,"Discharging"),1000,3000,true,-1,wall+2000);
             SessionEntry e=store.history().get(0);
             assertTrue(Double.isNaN(e.counterChange));
+            assertTrue(Double.isNaN(e.totalChange()));
+            assertEquals(1,e.screenMah(true),0);
+            assertEquals(1000,e.screenCovered(true),0);
             assertEquals(2000,e.summary.covered);
             assertTrue(e.summary.mah>0);
         }finally{c.deleteDatabase(db);}
@@ -287,9 +395,18 @@ public final class SessionReliabilityTest {
             SessionEntry old=store.history().get(1);
             assertEquals("Completed",old.summary.state);assertEquals(35000,old.summary.duration);
             assertEquals(30000,old.summary.covered);assertEquals(30000,old.onMs,0);
-            assertEquals(35000,store.dashboard().duration(DashboardUsage.TOTAL));
+            DashboardUsage fresh=store.dashboard();
+            assertEquals(1,fresh.direction);
+            for(int state:new int[]{DashboardUsage.TOTAL,DashboardUsage.ON,DashboardUsage.OFF,
+                    DashboardUsage.AWAKE,DashboardUsage.SLEEP}){
+                assertEquals(0,fresh.duration(state));
+                assertTrue(Double.isNaN(fresh.observedMah(state)));
+                assertTrue(Double.isNaN(fresh.rate(state,5000)));
+            }
             DashboardUsage closed=store.stopAt(sample(41000,4001000,79,"Charging"),5000,41000,true,-1,wall+40000);
-            assertEquals(40000,closed.duration(DashboardUsage.TOTAL));
+            assertEquals(5000,closed.duration(DashboardUsage.TOTAL));
+            assertEquals(1,closed.gainedMah(),0);
+            assertTrue(Double.isNaN(closed.usedMah()));
             assertEquals(2,store.summaries().size());
         }finally{c.deleteDatabase(db);}
     }

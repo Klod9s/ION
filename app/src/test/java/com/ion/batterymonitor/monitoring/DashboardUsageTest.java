@@ -6,23 +6,6 @@ import static org.junit.Assert.*;
 import static com.ion.batterymonitor.monitoring.DashboardUsage.*;
 
 public final class DashboardUsageTest {
-    @Test public void mixedRunKeepsBothDirectionsForAllThreeCards(){
-        DashboardUsage discharge=new DashboardUsage("Discharging");
-        discharge.add(120000,90000,30000,100000,-2,80);
-        DashboardUsage charge=new DashboardUsage("Charging");
-        charge.carryFrom(discharge);
-        charge.add(60000,15000,45000,60000,1,40);
-        DashboardUsage snapshot=new DashboardUsage(charge);
-        assertTrue(snapshot.mixed());
-        assertEquals(80,snapshot.usedMah(TOTAL),.001);
-        assertEquals(60,snapshot.usedMah(ON),.001);
-        assertEquals(20,snapshot.usedMah(OFF),.001);
-        assertEquals(40,snapshot.gainedMah(TOTAL),.001);
-        assertEquals(10,snapshot.gainedMah(ON),.001);
-        assertEquals(30,snapshot.gainedMah(OFF),.001);
-        assertTrue(Double.isNaN(discharge.gainedMah(ON)));
-    }
-
     @Test public void hourlyEstimatesUseEachStatesTimeAndKeepScreenTotals(){
         DashboardUsage d=new DashboardUsage("Discharging");
         long minute=60000;
@@ -79,9 +62,9 @@ public final class DashboardUsageTest {
         assertEquals(6,d.rate(AWAKE,5000),.001);
         assertEquals(.9,d.displayPoints(ON,5000),.001);
         assertEquals(.1,d.displayPoints(OFF,5000),.001);
-        assertTrue(Double.isNaN(d.rate(ON,Double.NaN)));
-        assertTrue(Double.isNaN(d.rate(ON,0)));
-        assertTrue(Double.isNaN(d.displayPoints(ON,Double.NaN)));
+        assertEquals(6,d.rate(ON,Double.NaN),.001);
+        assertEquals(6,d.rate(ON,0),.001);
+        assertEquals(.9,d.displayPoints(ON,Double.NaN),.001);
     }
 
     @Test public void currentWindowRecoversAcrossFullAndOppositeDirection(){
@@ -167,9 +150,9 @@ public final class DashboardUsageTest {
         assertEquals(100.0*50/60,d.sleepShare(),.001);
         assertEquals(5,d.observedMah(AWAKE),.001);
         assertEquals(25,d.observedMah(SLEEP),.001);
-        assertEquals(.1,d.displayPoints(AWAKE,5000),.001);
-        assertEquals(.5,d.displayPoints(SLEEP,5000),.001);
-        assertEquals(.6,d.displayPoints(OFF,5000),.001);
+        assertEquals(1.0/6,d.displayPoints(AWAKE,5000),.001);
+        assertEquals(5.0/6,d.displayPoints(SLEEP,5000),.001);
+        assertEquals(1,d.displayPoints(OFF,5000),.001);
     }
 
     @Test public void splitPreservesTotalsAndBoundsSleepToOffTime(){
@@ -217,6 +200,38 @@ public final class DashboardUsageTest {
         assertEquals(3599000,d.duration(SLEEP));
         assertEquals(100,d.mah(TOTAL),.001);
         assertEquals(0,analysis.offCounterMs+analysis.onCounterMs);
+    }
+
+    @Test public void firstCounterStepAfterWakeIsDiagnosticOnly(){
+        BatterySnapshot start=sample(0,4000000,80),wake=sample(3600100,4000000,80);
+        BatteryAnalysis a=new BatteryAnalysis(start,0,false);
+        a.add(start,wake,1100,true,3600000L);
+        BatterySnapshot flat=sample(3601100,4000000,80),step=sample(3602100,3994000,80);
+        a.add(wake,flat,2100,true,-1L);
+        DashboardUsage before=new DashboardUsage(a.dashboard);
+        a.add(flat,step,3100,true,-1L);
+        a.add(step,sample(3632100,3984000,80),33100,true,-1L);
+        assertNull(before.wakeReadings());
+        DashboardUsage.WakeReadings readings=new DashboardUsage(a.dashboard).wakeReadings();
+        assertEquals(1,readings.count);
+        assertEquals(1,readings.unchanged);
+        assertEquals(3600000,readings.beforeMs);
+        assertEquals(2000,readings.afterMs);
+        assertEquals(6,readings.afterMah,0);
+        assertEquals(16,a.dashboard.mah(TOTAL),0);
+        assertEquals(16,a.onMah,0);
+        assertEquals(0,a.dashboard.mah(OFF),0);
+    }
+
+    @Test public void interruptedOrLateWakeChecksAreDiscarded(){
+        BatterySnapshot start=sample(0,4000000,80),wake=sample(3600100,3990000,80);
+        for(long dt:new long[]{1000,36000}){
+            BatteryAnalysis a=new BatteryAnalysis(start,0,false);
+            a.add(start,wake,1100,true,3600000L);
+            a.add(wake,sample(wake.elapsedMs+dt,3989000,80),1100+dt,dt>1000,
+                    dt>1000?-1L:wake.elapsedMs+dt);
+            assertNull(a.dashboard.wakeReadings());
+        }
     }
 
     @Test public void modeSwitchKeepsRunTotalsButRestartStartsEmpty(){

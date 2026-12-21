@@ -12,15 +12,19 @@ final class TimeSplit {
         first=valid?a/total:0;
         second=valid?b/total:0;
         unknown=valid?total-a-b:Double.NaN;
-        int start=(int)Math.round(100*first);
-        int end=unknown==0?start:(int)Math.round(100*(1-second));
-        left=valid?label(first,start):"—";
-        right=valid?label(second,100-end):"—";
-        gap=unknown>0?label(unknown/total,end-start):"";
+        double leftPercent=valid?100*a/total:Double.NaN;
+        int start=(int)Math.round(leftPercent);
+        int end=unknown==0?start:(int)Math.round(100*(total-b)/total);
+        left=percent(leftPercent);
+        right=valid?label(100*second,100-end):"—";
+        gap=unknown>0?label(100*unknown/total,end-start):"";
     }
-    private static String label(double part,int rounded){
-        if(rounded==0&&part>0)return "<1%";
-        if(rounded==100&&part<1)return ">99%";
+    static String percent(double value){
+        return value>=0&&value<=100?label(value,(int)Math.round(value)):"—";
+    }
+    private static String label(double value,int rounded){
+        if(rounded==0&&value>0)return "<1%";
+        if(rounded==100&&value<100)return ">99%";
         return String.format(Locale.getDefault(),"%d%%",rounded);
     }
 }

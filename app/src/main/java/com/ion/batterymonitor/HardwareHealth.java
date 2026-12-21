@@ -40,20 +40,45 @@ final class HardwareHealth {
     static int driverMah(double value){
         return ratedMah(value>=500000?value/1000d:value);
     }
+    static int readDesign(java.io.BufferedReader reader,boolean uevent) throws java.io.IOException {
+        String key="POWER_SUPPLY_CHARGE_FULL_DESIGN=";
+        String line;
+        while((line=reader.readLine())!=null){
+            if(uevent && !line.startsWith(key))continue;
+            try{return driverMah(Double.parseDouble((uevent?line.substring(key.length()):line).trim()));}
+            catch(NumberFormatException invalid){return 0;}
+        }
+        return 0;
+    }
+    private static int driverDesign(){
+        // Some drivers publish the rating only in the supply's uevent properties.
+        for(String file:new String[]{"charge_full_design","uevent"}){
+            for(String source:new String[]{"battery","bms","Battery"}){
+                String path="/sys/class/power_supply/"+source+"/"+file;
+                try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(path))){
+                    int value=readDesign(reader,"uevent".equals(file));
+                    if(value>0)return value;
+                }catch(java.io.IOException|SecurityException ignored){}
+            }
+        }
+        return 0;
+    }
+    // Remaining charge divided by state of charge estimates today's full charge, not design.
+    static double gaugeMah(long chargeUah,double percent){
+        if(!(percent>=20 && percent<=100) || chargeUah<=0)return Double.NaN;
+        double estimate=chargeUah/1000d*100/percent;
+        return ratedMah(estimate)>0?estimate:Double.NaN;
+    }
+    static double usageEstimate(){return gauge;}
+    static void observeGauge(long chargeUah,double percent){
+        // Keep a stable denominator. Retry with existing live samples if startup was too low.
+        if(!detectionPending() && !Double.isFinite(gauge))gauge=gaugeMah(chargeUah,percent);
+    }
     static synchronized void detect(android.content.Context context){
         if(automatic>=0)return;
-        int result=0;
-        for(String source:new String[]{"battery","bms"}){
-            String path="/sys/class/power_supply/"+source+"/charge_full_design";
-            try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(path))){
-                String line=reader.readLine();
-                if(line!=null)result=driverMah(Double.parseDouble(line.trim()));
-            }catch(java.io.IOException|SecurityException|NumberFormatException ignored){}
-            if(result>0)break;
-        }
+        int result=driverDesign();
         profile=profileMah(context.getResources());
-        // One sticky snapshot, no additional sampling loop. Only use the charge counter
-        // to distinguish reported units, never as the original rated capacity.
+        // One sticky snapshot for cell units and the last-resort usage estimate.
         try{
             android.content.Intent b=context.registerReceiver(null,
                     new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
@@ -65,7 +90,7 @@ final class HardwareHealth {
                 if(bm!=null && scale>0 && level>=scale*.2 && level<=scale){
                     long raw=bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
                     long q=ChargeCounter.microampHours(raw,100.0*level/scale,ChargeCounter.Unit.UNKNOWN);
-                    if(q>0 && q<=100_000_000)gauge=q/1000d*scale/level;
+                    gauge=gaugeMah(q,100.0*level/scale);
                 }
             }
         }catch(RuntimeException ignored){ /* Optional driver evidence. */ }

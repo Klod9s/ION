@@ -25,7 +25,11 @@ public final class InsightsTest {
         assertTrue(Double.isNaN(t.rate(30)));
         assertThrows(IllegalArgumentException.class,()->ChargeTiming.decode(t.encode(),650000));
         assertThrows(IllegalArgumentException.class,()->ChargeTiming.decode("20:1000;20:2000",60000));
-        assertTrue(Double.isNaN(ChargeTiming.decode("20:5;21:60000;23:180000;24:240000",250000).rate(20)));
+        ChargeTiming sparse=ChargeTiming.decode("20:5;21:60000;23:180000;24:240000",250000);
+        assertTrue(Double.isNaN(sparse.rate(20)));
+        assertEquals(60000,sparse.observedAt(21));
+        assertEquals(-1,sparse.observedAt(22));
+        assertEquals(180000,sparse.observedAt(23));
         assertTrue(Double.isNaN(ChargeTiming.decode("20:5;21:60000;22:180000;23:2000000",2000000).rate(20)));
     }
     @Test public void trendsRespectLocalDatesAndMeasuredTime(){
@@ -66,6 +70,9 @@ public final class InsightsTest {
         assertTrue(Double.isNaN(discharge("Discharging",3600001,200).drainMah(true)));
         assertTrue(Double.isNaN(discharge("Discharging",3600000,Double.NaN).drainMah(true)));
         assertTrue(Double.isNaN(discharge("Charging",3600000,200).drainMah(true)));
+        assertEquals(200,discharge("Charging",3600000,200).screenMah(true),0);
+        assertTrue(Double.isNaN(discharge("Charging",0,200).screenMah(true)));
+        assertTrue(Double.isNaN(discharge("Full",3600000,200).screenMah(true)));
     }
 
     @Test public void screenRatesAndHealthDates(){

@@ -4,11 +4,17 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class DrainDisplayTest {
+    @Test public void coverageDetailsDoNotRoundPartialReadingsToFullOrZero(){
+        assertEquals("<100%",DrainDisplay.coverage(99.98));
+        assertEquals("<1%",DrainDisplay.coverage(.2));
+        assertEquals(String.format("%.0f%%",0d),DrainDisplay.coverage(0));
+        assertEquals("—",DrainDisplay.coverage(Double.NaN));
+    }
     @Test public void screenEstimatesDistinguishMissingSmallAndZeroReadings(){
         java.util.Locale locale=java.util.Locale.getDefault();
-        assertEquals(String.format(locale,"~%.1f%%",16.0),DrainDisplay.estimatedUse(1200,7500));
-        assertEquals(String.format(locale,"~%.2f%%/h",0.4),DrainDisplay.estimatedRate(0.4));
-        assertEquals(String.format(locale,"~%.1f%%",0.0),DrainDisplay.estimatedUse(0,7500));
+        assertEquals(String.format(locale,"%.1f%%",16.0),DrainDisplay.estimatedUse(1200,7500));
+        assertEquals(String.format(locale,"%.2f%%/h",0.4),DrainDisplay.estimatedRate(0.4));
+        assertEquals(String.format(locale,"%.1f%%",0.0),DrainDisplay.estimatedUse(0,7500));
         assertEquals(String.format(locale,"<%.1f%%",0.1),DrainDisplay.estimatedUse(0.5,7500));
         assertEquals(String.format(locale,"<%.2f%%/h",0.01),DrainDisplay.estimatedRate(0.001));
         assertEquals("—",DrainDisplay.estimatedUse(Double.NaN,7500));

@@ -10,10 +10,12 @@ final class BatteryAnalysis {
     long onMs, offMs, onCounterMs, offCounterMs, sleepMs, awakeMs;
     double onMah, offMah, peakWatts = Double.NaN, maxTemp = Double.NaN;
     final DashboardUsage dashboard;
+    final SleepDrain sleepDrain=new SleepDrain();
     boolean counterReliable = true, endpointReliable = true;
     private long lastUptime;
     // A small reverse step must be paid back before any new directional charge.
     private long reboundUah;
+    private long wakeOffMs,wakeDropUah,wakeElapsed;
     private boolean possibleSuspend(long dt,long du){
         return du<0 || du>dt+5 || dt-du>5;
     }
@@ -48,6 +50,17 @@ final class BatteryAnalysis {
     }
     void add(BatterySnapshot a, BatterySnapshot b, long uptime, boolean interactive, long boundaryMs) {
         long dt = b.elapsedMs - a.elapsedMs, du = uptime - lastUptime;
+        // A transition can coincide with a periodic read. Keep the new screen state
+        // and peak readings, but don't break counter continuity for an identical gauge.
+        if(dt==0 && validCounter(a.chargeUah) && a.chargeUah==b.chargeUah
+                && a.percent==b.percent && a.status.equals(b.status)){
+            if(interactive!=lastInteractive || boundaryMs!=-1){
+                sleepDrain.breakWindow();
+                wakeOffMs=0;
+            }
+            advance(a,b,uptime,interactive);
+            return;
+        }
         if (dt > 0 && du >= 0 && du <= dt + 5) {
             long awake = Math.min(dt, du);
             awakeMs += awake; sleepMs += dt - awake;
@@ -79,21 +92,25 @@ final class BatteryAnalysis {
         if (!valid) counterReliable = false;
         // An uninterrupted screen-off discharge can have hours between level broadcasts.
         // Use gauge endpoints for that state only. Keep the tighter health and power guards.
-        boolean idleEndpoints = sameScreen && !interactive && flow<0 && dt>MAX_COUNTER_GAP
+        boolean longDischarge = flow<0 && dt>MAX_COUNTER_GAP
                 && dt<=12*3600000L && delta!=Long.MIN_VALUE && delta<=0
                 && -delta<=30000.0*dt/3600+5000;
+        boolean idleEndpoints = longDischarge && sameScreen && !interactive;
         // A wake broadcast can precede the read by a few milliseconds. Keep that
         // estimate separate from the stricter measured screen counters below.
-        boolean wakeEndpoint=split && !lastInteractive && flow<0 && dt>MAX_COUNTER_GAP
-                && dt<=12*3600000L && delta!=Long.MIN_VALUE && delta<=0
-                && -delta<=30000.0*dt/3600+5000;
+        boolean wakeEndpoint=longDischarge && split && !lastInteractive;
         // Minor gauge drift does not invalidate a net endpoint measurement.
         // Health qualification and screen allocation retain their original strict direction guards.
         boolean endpoint=dt>0&&dt<=MAX_COUNTER_GAP&&delta!=Long.MIN_VALUE
                 && Math.abs((double)delta)<=30000.0*dt/3600.0+5000
                 && flow*delta>=-5000;
         if(!endpoint&&!idleEndpoints&&!wakeEndpoint)endpointReliable=false;
-        boolean usable=valid||idleEndpoints||wakeEndpoint;
+        // A missing display event does not invalidate the suspend clock. The awake
+        // portion and the interval's charge cannot be assigned to either screen state.
+        long suspended=onMs==oldOn && offMs==oldOff && du>=0 && dt-du>5 ? dt-du : 0;
+        boolean gapEndpoints=longDischarge && suspended>=dt*.5
+                && SessionMode.direction(a.status)<0 && b.percent<=a.percent;
+        boolean usable=valid||idleEndpoints||wakeEndpoint||gapEndpoints;
         boolean recovering=reboundUah>0;
         double measured=Double.NaN;
         if (endpoint && flow!=0 && flow*delta<0) {
@@ -107,7 +124,34 @@ final class BatteryAnalysis {
             // Lost continuity. Start fresh at the next pair of plausible endpoints.
             reboundUah=0;
         }
-        dashboard.add(dt,onMs-oldOn,offMs-oldOff,du,b.percent-a.percent,measured);
+        long off=offMs-oldOff;
+        dashboard.add(dt,onMs-oldOn,off,du,b.percent-a.percent,measured,sleepDrain.currentMa());
+        if(suspended>0){
+            offMs+=suspended;
+            dashboard.recordUnclassifiedSuspend(suspended);
+        }
+        // Learn only from the raw counter across known screen-off time, never the split estimate.
+        if(flow<0 && !recovering && off==dt && du>=0 && du<=dt && Double.isFinite(measured)){
+            sleepDrain.append(off,dt-du,-delta);
+            if(interactive)sleepDrain.breakWindow();
+        }else sleepDrain.breakWindow();
+        // Follow unchanged screen-on readings until the first step or 30 s.
+        // A counter step here may include real screen use. Never move charge.
+        if(wakeOffMs>0){
+            long sinceWake=b.elapsedMs-wakeElapsed;
+            if(!sameScreen || !interactive || !valid || recovering || flow>=0 || sinceWake>35000){
+                wakeOffMs=0;
+            }else if(delta<0 || sinceWake>=30000){
+                dashboard.recordWake(wakeOffMs,wakeDropUah,sinceWake,-delta);
+                wakeOffMs=0;
+            }
+        }
+        if(flow<0 && !recovering && split && interactive && off>=60000
+                && dt-off<=500 && Double.isFinite(measured)){
+            wakeOffMs=off;
+            wakeDropUah=-delta;
+            wakeElapsed=b.elapsedMs;
+        }
         // A rebound may span apps or screen states. Its recovery is never exclusive.
         if(recovering){valid=false;idleEndpoints=false;wakeEndpoint=false;}
         if (idleEndpoints || (valid && sameScreen) || ((valid || wakeEndpoint) && split && boundaryMs == b.elapsedMs)
@@ -116,6 +160,9 @@ final class BatteryAnalysis {
             if (split && boundaryMs == a.elapsedMs ? interactive : lastInteractive) { onMah += mah; onCounterMs += dt; }
             else { offMah += mah; offCounterMs += dt; }
         }
+        advance(a,b,uptime,interactive);
+    }
+    private void advance(BatterySnapshot a,BatterySnapshot b,long uptime,boolean interactive){
         if (!CalibrationAccounting.sameScaleAndSign(a.calibration,b.calibration)) peakWatts=Double.NaN;
         lastUptime = uptime; lastInteractive = interactive; observePeak(b);
     }

@@ -8,6 +8,31 @@ public final class AccountingRegressionTest {
     private static BatterySnapshot sample(long t,long q,String mode){
         return new BatterySnapshot(t,-360000,q,50,-360,4,30,mode,"test","µA · Manual");
     }
+    @Test public void simultaneousLockKeepsHealthAndMovesTheNextIntervalOffScreen(){
+        BatterySnapshot start=new BatterySnapshot(0,6000,1000000,20,6000,4,30,"Charging","test","mA");
+        BatterySnapshot mid=new BatterySnapshot(300000,6000,1500000,30,6000,4,30,"Charging","test","mA");
+        BatterySnapshot end=new BatterySnapshot(600000,6000,2000000,40,6000,4,30,"Charging","test","mA");
+        BatteryAnalysis a=new BatteryAnalysis(start,0,true);
+        a.add(start,mid,300000,true,-1L);
+        a.add(mid,mid,300000,false,300000L);
+        a.add(mid,end,600000,false,-1L);
+        assertTrue(a.endpointReliable);
+        assertEquals(5000,BatteryAnalysis.capacity(start.percent,end.percent,start.chargeUah,
+                end.chargeUah,end.elapsedMs,a.counterReliable),0);
+        assertEquals(300000,a.onMs);
+        assertEquals(300000,a.offMs);
+        assertEquals(500,a.onMah,0);
+        assertEquals(500,a.offMah,0);
+        assertEquals(1000,a.dashboard.gainedMah(),0);
+    }
+    @Test public void sameTimeWithConflictingCountersStillBreaksContinuity(){
+        BatterySnapshot first=sample(1000,4000000,"Discharging");
+        BatteryAnalysis a=new BatteryAnalysis(first,1000,true);
+        a.add(first,sample(1000,3999000,"Discharging"),1000,false,1000L);
+        assertFalse(a.endpointReliable);
+        assertFalse(a.counterReliable);
+        assertEquals(0,a.dashboard.duration(DashboardUsage.TOTAL));
+    }
     @Test public void reboundCannotChargeTheNextAppForRecovery(){
         for(int direction:new int[]{1,-1}){
             String mode=direction>0?"Charging":"Discharging";
@@ -47,9 +72,29 @@ public final class AccountingRegressionTest {
         BatteryAnalysis a=new BatteryAnalysis(first,1000,true);
         assertFalse(a.canSampleInterval(first,last,11000,true,-1));
         a.add(first,last,11000,true,-1L);
-        assertEquals(20000,a.sleepMs);assertEquals(0,a.onMs+a.offMs);
-        assertEquals(0,a.onCounterMs);
+        assertEquals(20000,a.sleepMs);assertEquals(20000,a.offMs);
+        assertEquals(0,a.onMs);
+        assertEquals(0,a.onCounterMs+a.offCounterMs);
         assertEquals(3,a.dashboard.usedMah(),0);
+    }
+    @Test public void honorExportRecoversOnlySuspendInHistoryAndReport(){
+        long duration=39990751,on=9213571,off=26833503;
+        SessionSummary session=new SessionSummary(1,"Discharging","Stopped",0,duration,9210512,1196.54,4.34,"test");
+        SessionEntry e=new SessionEntry(session,"",45,17,Double.NaN,on,off,26064108,13926643,
+                8950595,12146430,1237,43,7.91648,38,Double.NaN,null,null,4468410,22365093);
+        assertEquals(26064108,e.offSleepMs,0);
+        assertEquals(4468410,e.offAwakeMs,0);
+        assertEquals(30532518,e.offMs,0);
+        assertEquals(244662,duration-e.onMs-e.offMs,0);
+        assertEquals(43,e.drainMah(false),0);
+        assertTrue(Double.isNaN(e.counterChange));
+        DrainSummary report=new DrainSummary();
+        report.add(duration,45,17,on,off,8950595,12146430,1237,43,duration,
+                new ScreenOffTime(duration,duration,on,off,13926643,26064108,4468410,22365093));
+        assertEquals(e.offMs,report.screen(false),0);
+        assertEquals(e.offSleepMs,report.sleep(),0);
+        assertEquals(e.offSleepPercent(),report.sleepPercent(),.001);
+        assertEquals(2.52,report.levelRate(),.005);
     }
     @Test public void lateStopCannotMakeAnotherAppExclusive(){
         DrainWindows w=new DrainWindows(3,5000);

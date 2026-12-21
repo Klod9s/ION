@@ -18,6 +18,8 @@ public final class ChargeTiming {
         if(last>=0)times[level]=elapsed;
         last=level;encoded=null;
     }
+    /** Elapsed milliseconds at an observed crossing, or -1 for an unobserved level. */
+    public long observedAt(int level){return times[level];}
     public double rate(int start){
         if(start<0||start>=100)return Double.NaN;
         int end=Math.min(100,start+10);

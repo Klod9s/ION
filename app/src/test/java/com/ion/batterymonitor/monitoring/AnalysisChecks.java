@@ -20,7 +20,7 @@ public final class AnalysisChecks {
         x.add(a,b,61000,true,false);
         x.add(b,c,71000,false,true);
         x.add(c,d,81000,false,false);
-        check(x.onMs==60000&&x.offMs==60000);
+        check(x.onMs==60000&&x.offMs==110000);
         check(x.onMah==10&&x.offMah==5);
         check(x.onCounterMs==60000&&x.offCounterMs==60000);
         check(x.sleepMs==100000&&x.awakeMs==80000);

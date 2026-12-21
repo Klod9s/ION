@@ -1,15 +1,11 @@
 package com.ion.batterymonitor;
 
-import android.content.Context;
-import android.view.ContextThemeWrapper;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import androidx.test.platform.app.InstrumentationRegistry;
-import java.util.concurrent.FutureTask;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
@@ -146,47 +142,41 @@ public final class MonitorUiTest {
         }
     }
 
-    @Test
-    public void usagePairsUseBothEdgesAndStackWhenCrowded() throws Exception {
-        // Propagate layout assertion failures to JUnit without crashing the UI thread.
-        FutureTask<Void> check=new FutureTask<>(this::checkUsagePairs,null);
-        InstrumentationRegistry.getInstrumentation().runOnMainSync(check);
-        check.get();
-    }
-
-    private void checkUsagePairs(){
-        Context context=new ContextThemeWrapper(InstrumentationRegistry.getInstrumentation().getTargetContext(),
-                R.style.Theme_ION_Signature);
-        UsagePanel cards=new UsagePanel(context,new TextView(context));
-        LinearLayout top=(LinearLayout)cards.getChildAt(0),screen=(LinearLayout)cards.getChildAt(1);
-        LinearLayout split=(LinearLayout)top.getChildAt(1);
-        View[] pairs={split.getChildAt(1),split.getChildAt(3),
-                ((LinearLayout)top.getChildAt(0)).getChildAt(2),
-                ((LinearLayout)screen.getChildAt(0)).getChildAt(2),
-                ((LinearLayout)screen.getChildAt(1)).getChildAt(2)};
-        for(int index=0;index<pairs.length;index++){
-            LinearLayout row=(LinearLayout)pairs[index];
-            TextView left=(TextView)row.getChildAt(0),right=(TextView)row.getChildAt(1);
-            assertEquals(index<2?DrainDisplay.percent(0):ReadingFormat.counterChange(0),left.getText().toString());
-            assertEquals(index<2?ReadingFormat.counterChange(0):ReadingFormat.time(0),right.getText().toString());
-            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            int gap=MinimalStyle.dp(context,8);
-            int textWidth=(int)Math.ceil(android.text.Layout.getDesiredWidth(left.getText(),left.getPaint()))
-                    +(int)Math.ceil(android.text.Layout.getDesiredWidth(right.getText(),right.getPaint()));
-            for(int width:new int[]{textWidth+gap*3,textWidth,textWidth+gap*3}){
-                row.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-                row.layout(0,0,width,row.getMeasuredHeight());
-                if(width==textWidth){
-                    assertEquals(LinearLayout.VERTICAL,row.getOrientation());
-                    assertTrue(right.getTop()>=left.getBottom());
-                }else{
-                    assertEquals(LinearLayout.HORIZONTAL,row.getOrientation());
-                    assertEquals(0,left.getLeft());
-                    assertEquals(width,right.getRight());
-                    assertTrue(right.getPaddingStart()>=gap);
+    @Test public void usagePairsUseBothEdgesAndStackWhenCrowded(){
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(activity->{
+                UsagePanel cards=new UsagePanel(activity,new TextView(activity));
+                LinearLayout top=(LinearLayout)cards.getChildAt(0),screen=(LinearLayout)cards.getChildAt(1);
+                LinearLayout split=(LinearLayout)top.getChildAt(1);
+                View[] pairs={split.getChildAt(1),split.getChildAt(3),
+                        ((LinearLayout)top.getChildAt(0)).getChildAt(2),
+                        ((LinearLayout)screen.getChildAt(0)).getChildAt(2),
+                        ((LinearLayout)screen.getChildAt(1)).getChildAt(2)};
+                for(int index=0;index<pairs.length;index++){
+                    LinearLayout row=(LinearLayout)pairs[index];
+                    TextView left=(TextView)row.getChildAt(0),right=(TextView)row.getChildAt(1);
+                    assertEquals(index<2?DrainDisplay.percent(0):ReadingFormat.counterChange(0),left.getText().toString());
+                    assertEquals(index<2?ReadingFormat.counterChange(0):ReadingFormat.time(0),right.getText().toString());
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                    int gap=MinimalStyle.dp(activity,8);
+                    int textWidth=(int)Math.ceil(android.text.Layout.getDesiredWidth(left.getText(),left.getPaint()))
+                            +(int)Math.ceil(android.text.Layout.getDesiredWidth(right.getText(),right.getPaint()));
+                    for(int width:new int[]{textWidth+gap*3,textWidth,textWidth+gap*3}){
+                        row.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+                        row.layout(0,0,width,row.getMeasuredHeight());
+                        if(width==textWidth){
+                            assertEquals(LinearLayout.VERTICAL,row.getOrientation());
+                            assertTrue(right.getTop()>=left.getBottom());
+                        }else{
+                            assertEquals(LinearLayout.HORIZONTAL,row.getOrientation());
+                            assertEquals(0,left.getLeft());
+                            assertEquals(width,right.getRight());
+                            assertTrue(right.getPaddingStart()>=gap);
+                        }
+                    }
                 }
-            }
+            });
         }
     }
 

@@ -22,7 +22,7 @@ public final class BatteryUsageTest {
         assertEquals(100,d.sleepPercent(),.0001);
     }
 
-    @Test public void sleepIsWeightedByScreenOffTimeAndSkipsUnclassifiedIntervals(){
+    @Test public void sleepIsWeightedByScreenOffTimeAndRecoversOnlyProvenSuspend(){
         DrainSummary d=new DrainSummary();
         d.add(2*HOUR,90,80,HOUR,HOUR,0,0,0,0,5*HOUR/4,3*HOUR/4);
         assertEquals(75,d.sleepPercent(),0);
@@ -30,11 +30,11 @@ public final class BatteryUsageTest {
         // The second row has another hour of unknown screen state, all suspended.
         ScreenOffTime recorded=new ScreenOffTime(4*HOUR,4*HOUR,0,3*HOUR,2*HOUR,2*HOUR,2*HOUR,HOUR);
         d.add(4*HOUR,80,75,0,3*HOUR,0,0,0,0,4*HOUR,recorded);
-        assertEquals(7*HOUR/4,d.sleep());
-        assertEquals(43.75,d.sleepPercent(),0);
+        assertEquals(11*HOUR/4,d.sleep());
+        assertEquals(55,d.sleepPercent(),0);
         d.add(2*HOUR,75,70,0,HOUR,0,0,0,0,HOUR,HOUR);
         assertTrue(Double.isNaN(d.sleepPercent()));
-        assertEquals(7*HOUR/4,d.sleep());
+        assertEquals(11*HOUR/4,d.sleep());
     }
 
     @Test public void unknownSleepIsNotZero(){
@@ -82,6 +82,29 @@ public final class BatteryUsageTest {
         assertEquals(5000,report(d,60,0).capacity,0);
         assertEquals(5100,report(d,60,5100).capacity,0);
         assertEquals(4900,report(d,60,5100,4900).capacity,0);
+    }
+
+    @Test public void gaugeFillsScreenCardsOnlyWhenStrongerCapacitySourcesAreMissing(){
+        DrainSummary summary=new DrainSummary();
+        HealthReport unknown=new HealthReport(0,new double[0]);
+        BatteryUsage usage=new BatteryUsage(summary,summary,summary,null,93,unknown,5772);
+        assertEquals("Gauge estimate",usage.capacitySource);
+        assertTrue(Double.isNaN(unknown.retention));
+        DashboardUsage live=new DashboardUsage("Discharging");
+        live.add(150000,150000,0,150000,0,5);
+        live.add(1830000,0,1830000,130000,0,37);
+        assertEquals(0,live.displayPoints(DashboardUsage.TOTAL,usage.capacity),0);
+        assertEquals(.087,live.displayPoints(DashboardUsage.ON,usage.capacity),.001);
+        assertEquals(.641,live.displayPoints(DashboardUsage.OFF,usage.capacity),.001);
+        assertEquals(2.08,live.rate(DashboardUsage.ON,usage.capacity),.01);
+        assertEquals(1.26,live.rate(DashboardUsage.OFF,usage.capacity),.01);
+        live.add(60000,0,60000,0,-1,0);
+        assertEquals(5.0/42,live.displayPoints(DashboardUsage.ON,usage.capacity),.001);
+        assertEquals(37.0/42,live.displayPoints(DashboardUsage.OFF,usage.capacity),.001);
+        summary.observeCapacity(HOUR,80,60,4000000,3000000);
+        assertEquals(5000,new BatteryUsage(summary,summary,summary,null,93,unknown,5772).capacity,0);
+        HealthReport rated=new HealthReport(6000,new double[0]);
+        assertEquals(6000,new BatteryUsage(summary,summary,summary,null,93,rated,5772).capacity,0);
     }
 
     @Test public void uninterruptedIdleEndpointsDoNotRelaxHealthOrMixedIntervals() {

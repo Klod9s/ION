@@ -93,7 +93,7 @@ public final class BatteryUsageActivity extends Activity {
         body.addView(text("Loading…",14,false));
         String uid=getIntent().getStringExtra(UID);
         if(!apps) {
-            engine.batteryUsage(HardwareHealth.designFor(this),report->{
+            engine.batteryUsage(HardwareHealth.designFor(this),HardwareHealth.usageEstimate(),report->{
                 if(!valid(ticket))return;
                 refresh.setEnabled(true);
                 body.removeAllViews();
@@ -139,12 +139,15 @@ public final class BatteryUsageActivity extends Activity {
             split(box,on,off,data.duration());
             table(box,"","Screen on","Screen off",false);
             table(box,"Duration",time(on),time(off),true);
-            table(box,"Battery used",DrainDisplay.estimatedUse(data.charge(true),report.capacity),
-                    DrainDisplay.estimatedUse(data.charge(false),report.capacity),true);
+            double scale=report.screenScale(data);
+            table(box,"Battery used",DrainDisplay.estimatedUse(data.charge(true),scale),
+                    DrainDisplay.estimatedUse(data.charge(false),scale),true);
             table(box,"Per hour",DrainDisplay.estimatedRate(report.screenRate(data,true)),
                     DrainDisplay.estimatedRate(report.screenRate(data,false)),true);
             if(data.duration()>on+off)metric(box,"Unknown time",time(data.duration()-on-off));
-            metric(box,"Deep sleep",time(data.sleep())+format(data.sleepPercent(),"  ·  %.0f%%",""));
+            double sleepPercent=data.sleepPercent();
+            metric(box,"Deep sleep",time(data.sleep())+
+                    (Double.isFinite(sleepPercent)?"  ·  "+TimeSplit.percent(sleepPercent):""));
         } else {
             box.addView(text(range==0?"Turn on monitoring while unplugged.":"No discharge sessions in this period.",14,false));
         }
@@ -209,7 +212,7 @@ public final class BatteryUsageActivity extends Activity {
                 +"\n\nEquivalent cycles count each 100 percentage points of recorded discharge."
                 +"\n\nOvernight idle averages measured screen-off current for discharges entirely between 9 PM and 9 AM with at least 90% screen off and three measured hours covering at least half the screen-off time."
                 +"\n\n"+trends.idleSessions()+" qualifying sessions · "+time(trends.idleTime())+" measured"));
-        metric(chart,"Equivalent cycles",format(trends.equivalentCycles(),"~%.2f","—"));
+        metric(chart,"Equivalent cycles",format(trends.equivalentCycles(),"%.2f","—"));
         metric(chart,"Overnight idle",ReadingFormat.current(trends.idleCurrent()));
         new MinimalStyle.Builder(this).setTitle("Battery trends").setView(scroll)
                 .setPositiveButton(android.R.string.ok,null).show();
@@ -230,10 +233,14 @@ public final class BatteryUsageActivity extends Activity {
         if(data.count()==0)return guide+"\n\n"+capacity;
         return period+"\nAverage drain  "+ReadingFormat.levelRate(data.levelRate())
                 +"\n\n"+guide
-                +"\n\nThe total uses battery level changes and can exceed 100% across charges. The columns estimate battery use (~) from measured charge and battery capacity. The hourly rate uses measured time only. Missing readings and rounding can make the columns differ from the total. A dash means unavailable."
+                +"\n\nThe total uses battery level changes and can exceed 100% across charges. "
+                +(Double.isFinite(data.dischargeReference())
+                        ?"The columns divide the battery level drop in proportion to the charge recorded in each screen state."
+                        :"The columns estimate battery use from measured charge and battery capacity. Missing readings and rounding can make them differ from the total.")
+                +" Hourly rates use measured time only. A dash means unavailable."
                 +"\n\n"+screenInfo("Screen on",data,true)
                 +"\n\n"+screenInfo("Screen off",data,false)
-                +"\n\n"+capacity;
+                +(Double.isFinite(data.dischargeReference())?"":"\n\n"+capacity);
     }
 
     private static String screenInfo(String label,DrainSummary data,boolean on){

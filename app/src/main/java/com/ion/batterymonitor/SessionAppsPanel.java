@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.provider.Settings;
 import android.graphics.Typeface;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
 import com.ion.batterymonitor.monitoring.*;
 import java.util.*;
@@ -153,30 +154,55 @@ final class SessionAppsPanel extends LinearLayout {
         catch(RuntimeException missing){addView(text("Usage Access unavailable",false));}
     }
     private void append(LinearLayout list,List<Entry> rows,int start,double total,boolean backgroundAvailable){
-        int end=Math.min(rows.size(),start+12);
+        boolean compact=session!=null && host instanceof SessionAnalysisActivity;
+        int end=Math.min(rows.size(),start+(compact?5:12));
         for(int i=start;i<end;i++){
             Entry r=rows.get(i);LinearLayout line=new LinearLayout(host);line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setPadding(dp(9),dp(8),dp(9),dp(8));line.setMinimumHeight(dp(68));
-            line.setBackground(MinimalStyle.ripple(host,MinimalStyle.card(host),6));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(4);
+            int inset=compact?0:dp(9);
+            line.setPadding(inset,dp(8),inset,dp(8));line.setMinimumHeight(dp(compact?56:68));
+            line.setBackground(MinimalStyle.ripple(host,compact?null:MinimalStyle.card(host),6));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=compact?0:dp(4);
             TextView name=text(r.name,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             AppIcons.add(line,r.name,name);
             LinearLayout times=new LinearLayout(host);times.setOrientation(VERTICAL);times.addView(name);
             String foreground=r.activity==null?"—":ReadingFormat.time(r.activity.foreground());
             String background=r.activity==null||!backgroundAvailable?"—":ReadingFormat.time(r.activity.background());
-            times.addView(text("Foreground: "+foreground,false));times.addView(text("Background: "+background,false));
+            double percent=DrainDisplay.share(r.mah,total);
+            if(!compact){
+                times.addView(text("Foreground: "+foreground,false));times.addView(text("Background: "+background,false));
+            }else if(Double.isFinite(percent)){
+                LayoutParams track=new LayoutParams(-1,dp(5));track.topMargin=dp(6);
+                times.addView(shareBar(percent),track);
+            }else if(!Double.isFinite(r.mah)){
+                boolean service=backgroundAvailable && r.activity!=null && r.activity.foreground()==0 && r.activity.background()>0;
+                times.addView(text(service?"Background · "+background:"Foreground · "+foreground,false));
+            }
             line.addView(times,new LayoutParams(0,-2,1));
             LinearLayout drain=new LinearLayout(host);drain.setOrientation(VERTICAL);drain.setGravity(Gravity.END);
             drain.setPadding(dp(8),0,0,0);
-            TextView share=text(DrainDisplay.format(r.mah,total,true),true);share.setGravity(Gravity.END);
-            TextView charge=text(DrainDisplay.format(r.mah,total,false),false);charge.setGravity(Gravity.END);
-            drain.addView(share);drain.addView(charge);
-            line.addView(drain);
+            TextView share=text(DrainDisplay.estimatedPercent(percent),true);share.setGravity(Gravity.END);
+            TextView charge=text(DrainDisplay.charge(r.mah),false);charge.setGravity(Gravity.END);
+            if(!compact || Double.isFinite(percent))drain.addView(share);
+            drain.addView(charge);
+            if(compact)drain.setMinimumWidth(dp(92));
+            if(!compact || Double.isFinite(r.mah))line.addView(drain);
             line.setOnClickListener(v->new MinimalStyle.Builder(host).setTitle(name.getText())
                     .setMessage(appInfo(r,foreground,background))
                     .setPositiveButton(android.R.string.ok,null).show());
             list.addView(line,lp);
         }
         if(end<rows.size())list.addView(button("Show more",()->{list.removeViewAt(list.getChildCount()-1);append(list,rows,end,total,backgroundAvailable);}));
+    }
+
+    private View shareBar(double percent){
+        LinearLayout track=new LinearLayout(host);
+        track.setBackground(MinimalStyle.solid(host,palette.line,0,4));
+        track.setWeightSum(100);
+        if(percent>0){
+            View fill=new View(host);
+            fill.setBackground(MinimalStyle.solid(host,palette.accent,0,4));
+            track.addView(fill,new LayoutParams(0,-1,(float)Math.min(100,percent)));
+        }
+        return track;
     }
 }

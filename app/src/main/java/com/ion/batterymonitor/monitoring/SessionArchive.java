@@ -23,7 +23,7 @@ final class SessionArchive {
     static void write(SQLiteDatabase db,OutputStream out,boolean csv)throws IOException,JSONException{
         BoundedOutput sink=new BoundedOutput(out);
         sink.text(csv?SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
-        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms")+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
+        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?"":",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT)+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
             int count=0;
             while(c.moveToNext()){
                 if(++count>MAX_ROWS)throw new IOException("Archive limit exceeded");
@@ -42,6 +42,13 @@ final class SessionArchive {
                     if(!c.isNull(FIELDS.length+3))row.put("charge_times",c.getString(FIELDS.length+3));
                     if(!c.isNull(FIELDS.length+4))row.put("off_awake_ms",c.getLong(FIELDS.length+4));
                     if(!c.isNull(FIELDS.length+5))row.put("off_sleep_ms",c.getLong(FIELDS.length+5));
+                    for(int i=0;i<MonitorCharge.FIELDS.length;i++){
+                        int column=FIELDS.length+6+i;
+                        if(c.isNull(column))continue;
+                        String key=MonitorCharge.FIELDS[i];
+                        if(key.endsWith("_ms"))row.put(key,c.getLong(column));
+                        else row.put(key,c.getDouble(column));
+                    }
                     if(count>1)sink.text(",");
                     sink.text(row.toString());
                 }
@@ -125,6 +132,7 @@ final class SessionArchive {
                                     &&!field.equals("end_wall")&&!field.equals("duration_ms")&&!field.equals("mode"))v.remove(field);
                             v.remove("charge_curve");v.remove("charge_times");
                             v.remove("off_awake_ms");v.remove("off_sleep_ms");
+                            for(String field:MonitorCharge.FIELDS)v.remove(field);
                         }
                         reader.endArray();
                         break;
@@ -169,7 +177,8 @@ final class SessionArchive {
                 case NUMBER:row.put(key,reader.nextDouble());break;
                 case STRING:row.put(key,reader.nextString());break;
                 default:
-                    if(key.equals("usage_origin")||key.equals("charge_curve")||key.equals("charge_times")
+                    if(java.util.Arrays.asList(MonitorCharge.FIELDS).contains(key)
+                            ||key.equals("usage_origin")||key.equals("charge_curve")||key.equals("charge_times")
                             ||key.equals("level_ms")||key.equals("off_awake_ms")||key.equals("off_sleep_ms"))throw bad();
                     reader.skipValue();
             }
@@ -229,6 +238,27 @@ final class SessionArchive {
         if(!Double.isFinite(d)||Math.abs(d)>9e15||d!=Math.rint(d))throw bad();
         return ((Number)value).longValue();
     }
+    private static void restoreMonitorCharge(JSONObject row,ContentValues v,long levelMs)throws JSONException{
+        boolean present=false;
+        for(String key:MonitorCharge.FIELDS){
+            if(!row.has(key))continue;
+            present=true;
+            Object value=row.get(key);
+            if(!(value instanceof Number))throw bad();
+            if(key.endsWith("_ms"))v.put(key,whole(value));
+            else v.put(key,((Number)value).doubleValue());
+        }
+        if(!present)return;
+        for(String key:MonitorCharge.FIELDS)if(!v.containsKey(key))throw bad();
+        Long on=v.getAsLong("on_ms"),off=v.getAsLong("off_ms");
+        Long onRaw=v.getAsLong("on_counter_ms"),offRaw=v.getAsLong("off_counter_ms");
+        MonitorCharge m=new MonitorCharge(v.getAsLong("monitor_counter_ms"),v.getAsLong("monitor_on_counter_ms"),
+                v.getAsLong("monitor_off_counter_ms"),v.getAsLong("monitor_level_ms"),
+                v.getAsDouble("monitor_mah"),v.getAsDouble("monitor_on_mah"),v.getAsDouble("monitor_off_mah"));
+        if(SessionMode.direction(v.getAsString("mode"))==0 || on==null || off==null
+                || onRaw==null || offRaw==null || m.onCovered<onRaw || m.offCovered<offRaw
+                || !m.valid(levelMs,on,off))throw bad();
+    }
     private static ContentValues validate(JSONObject row)throws JSONException{
         ContentValues v=new ContentValues();
         for(int i=0;i<FIELDS.length;i++){
@@ -282,6 +312,7 @@ final class SessionArchive {
             if(levelMs<0||levelMs>duration||levelMs<covered)throw bad();
         }else if(awake!=null&&sleep!=null&&awake+sleep>=covered)levelMs=awake+sleep;
         v.put("level_ms",levelMs);
+        restoreMonitorCharge(row,v,levelMs);
         Double capacity=v.getAsDouble("capacity_mah");
         if(capacity!=null){
             if(!"Charging".equals(v.getAsString("mode"))||"Interrupted".equals(v.getAsString("state")))throw bad();

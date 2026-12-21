@@ -170,18 +170,28 @@ public final class MonitoringEngine {
             context.stopService(new android.content.Intent(context,BatteryMonitorService.class));
         });
     }
-    public void event(long screenEventMs) {
+    public void event(long screenEventMs) { event(screenEventMs, null); }
+    /** Keep a screen broadcast pending until its transition sample is stored. */
+    public void event(long screenEventMs, Runnable finished) {
         worker.execute(() -> {
-            if (!recording && listener == null) return;
-            if (screenEventMs >= 0) {
-                // Multiple transitions before a sample have no reliable split.
-                screenBoundary = screenBoundary == -1 ? screenEventMs : -2;
-                // A single prompt screen-off sample may close the previous awake interval.
-                // SessionStore validates actual elapsed/uptime and boundary before integration.
-                if(screenBoundary==-2){intervalValid=false;plannedDelay=-1;}
-                reader.pauseEvidence();
+            try {
+                if (!recording && listener == null) return;
+                boolean screen = screenEventMs >= 0;
+                if (screen) {
+                    // Multiple transitions before a sample have no reliable split.
+                    screenBoundary = screenBoundary == -1 ? screenEventMs : -2;
+                    // A single prompt screen-off sample may close the previous awake interval.
+                    // SessionStore validates actual elapsed/uptime and boundary before integration.
+                    if(screenBoundary==-2){intervalValid=false;plannedDelay=-1;}
+                    reader.pauseEvidence();
+                }
+                // A transition must be sampled immediately: the device can suspend
+                // before a coalesced read runs, and the boundary would then be lost
+                // when the screen wakes again.
+                reschedule(true, screen);
+            } finally {
+                if (finished != null) finished.run();
             }
-            reschedule(true);
         });
     }
     public void setUnit(CurrentCalibration.Unit u) {
@@ -206,25 +216,26 @@ public final class MonitoringEngine {
     }
     /** Reuse Battery usage capacity selection without reading any sensors or checkpointing a session. */
     public void monitorCapacity(int design,java.util.function.DoubleConsumer callback){
-        monitorCapacity(null,design,callback);
+        // Monitor applies its gauge fallback at render time so history can still qualify later.
+        monitorCapacity(null,design,Double.NaN,callback);
     }
-    public void monitorCapacity(SessionSummary session,int design,java.util.function.DoubleConsumer callback){
+    public void monitorCapacity(SessionSummary session,int design,double gaugeMah,java.util.function.DoubleConsumer callback){
         worker.execute(()->{
             double capacity=Double.NaN;
             try{
                 ensureStore();
                 if(session==null || store.localUsage(session)
                         || context.getSharedPreferences("ui",Context.MODE_PRIVATE).getBoolean("include_restored",false))
-                    capacity=store.batteryUsage(Double.NaN,design).capacity;
+                    capacity=store.batteryUsage(Double.NaN,design,gaugeMah).capacity;
             }catch(RuntimeException e){Log.w("IonMonitor","Capacity unavailable",e);}
             double result=capacity;
             main.post(()->callback.accept(result));
         });
     }
     public void batteryUsage(Consumer<BatteryUsage> callback) {
-        batteryUsage(-1,callback);
+        batteryUsage(-1,Double.NaN,callback);
     }
-    public void batteryUsage(int designOverride,Consumer<BatteryUsage> callback) {
+    public void batteryUsage(int designOverride,double gaugeMah,Consumer<BatteryUsage> callback) {
         worker.execute(() -> {
             try {
                 ensureStore();
@@ -237,7 +248,7 @@ public final class MonitoringEngine {
                         level=current>=0 && current<=100 ? current : Double.NaN;
                     } catch (RuntimeException unavailable) { level=Double.NaN; }
                 }
-                BatteryUsage report = store.batteryUsage(level,design);
+                BatteryUsage report = store.batteryUsage(level,design,gaugeMah);
                 main.post(() -> callback.accept(report));
             } catch (RuntimeException e) {
                 Log.w("IonMonitor","Battery usage unavailable",e);
@@ -406,12 +417,13 @@ public final class MonitoringEngine {
     private long delay(boolean interactive) {
         return SamplingPolicy.delay(listener != null, recording, interactive, latest != null && "Charging".equals(latest.status));
     }
-    private void reschedule(boolean readNow) {
+    private void reschedule(boolean readNow) { reschedule(readNow, false); }
+    private void reschedule(boolean readNow, boolean immediate) {
         if (pending != null) { pending.cancel(false); pending = null; }
         if (readNow && (recording || listener != null)) {
             // Coalesce near-simultaneous lifecycle and battery events.
             long age = latest == null ? Long.MAX_VALUE : android.os.SystemClock.elapsedRealtime()-latest.elapsedMs;
-            if (age >= 500) sample();
+            if (immediate || age >= 500) sample();
             else pending = worker.schedule(this::sample,500-Math.max(0,age),TimeUnit.MILLISECONDS);
         } else { intervalValid = false; scheduleNext(); }
     }
@@ -426,14 +438,15 @@ public final class MonitoringEngine {
                 try {
                     boolean started=store.accept(s,intervalValid ? plannedDelay : -1, android.os.SystemClock.uptimeMillis(),
                             interactive,screenBoundary);
+                    // Publish the new session even when Monitor is detached, before notifying the UI.
+                    projectedMinutes = store.projectedMinutes();
+                    if(started || listener!=null)workerRun.snapshot=store.dashboard();
                     if(started){
                         Run run=workerRun;
                         main.post(()->{
                             if(currentRun==run&&recordingVisible&&recordingObserver!=null)recordingObserver.run();
                         });
                     }
-                    projectedMinutes = store.projectedMinutes();
-                    if(listener!=null)workerRun.snapshot=store.dashboard();
                     screenBoundary = -1;
                     try { alerts.observe(s); } catch (RuntimeException e) { Log.w("IonMonitor","Battery alert unavailable",e); }
                     if (!interactive) store.checkpoint();

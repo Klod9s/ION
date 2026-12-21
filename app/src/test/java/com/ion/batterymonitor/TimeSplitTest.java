@@ -26,6 +26,24 @@ public final class TimeSplitTest {
         assertEquals(pct(100),new TimeSplit(100,100,0).left);
         assertEquals(pct(0),new TimeSplit(100,100,0).right);
     }
+    @Test public void overnightSleepShareKeepsTheAwakeRemainderVisible(){
+        TimeSplit overnight=new TimeSplit(31017678,30880911,136767);
+        assertEquals(">99%",TimeSplit.percent(100.0*30880911/31017678));
+        assertEquals(">99%",overnight.left);
+        assertEquals("<1%",overnight.right);
+        assertEquals(pct(99),TimeSplit.percent(99.49));
+        assertEquals(">99%",TimeSplit.percent(99.5));
+        assertEquals(pct(100),TimeSplit.percent(100));
+        assertEquals("<1%",TimeSplit.percent(.49));
+        assertEquals(pct(0),TimeSplit.percent(0));
+        assertEquals("—",TimeSplit.percent(Double.NaN));
+    }
+    @Test public void halfPointRoundingAgreesWithStandaloneSleepLabels(){
+        TimeSplit split=new TimeSplit(200,29,171);
+        assertEquals(pct(15),split.left);
+        assertEquals(TimeSplit.percent(14.5),split.left);
+        assertEquals(pct(85),split.right);
+    }
     @Test public void absentOrImpossibleDurationsAreNotZeroPercent(){
         assertEquals("—",new TimeSplit(0,0,0).left);
         assertEquals("—",new TimeSplit(10,8,3).right);

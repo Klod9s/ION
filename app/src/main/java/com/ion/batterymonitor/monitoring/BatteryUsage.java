@@ -9,6 +9,10 @@ public final class BatteryUsage {
 
     BatteryUsage(DrainSummary recent, DrainSummary day, DrainSummary week, SessionSummary session,
                  double level, HealthReport health) {
+        this(recent,day,week,session,level,health,Double.NaN);
+    }
+    BatteryUsage(DrainSummary recent, DrainSummary day, DrainSummary week, SessionSummary session,
+                 double level, HealthReport health, double gaugeMah) {
         this.recent=recent;
         this.day=day;
         this.week=week;
@@ -20,9 +24,12 @@ public final class BatteryUsage {
         } else if (health.designMah>=500 && health.designMah<=30000) {
             capacity=health.designMah;
             capacitySource="Design capacity";
-        } else {
+        } else if (Double.isFinite(week.dischargeCapacity())) {
             capacity=week.dischargeCapacity();
             capacitySource="Discharge estimate";
+        } else {
+            capacity=gaugeMah>=500 && gaugeMah<=30000 ? gaugeMah : Double.NaN;
+            capacitySource="Gauge estimate";
         }
     }
 
@@ -39,7 +46,13 @@ public final class BatteryUsage {
     }
 
     public double screenRate(DrainSummary summary,boolean on){
-        return capacity>0 ? 100*summary.screenRate(on)/capacity : Double.NaN;
+        double scale=screenScale(summary);
+        return scale>0 ? 100*summary.screenRate(on)/scale : Double.NaN;
+    }
+
+    public double screenScale(DrainSummary summary){
+        double reference=summary.dischargeReference();
+        return Double.isFinite(reference)?reference:capacity;
     }
 
     public long remaining(int row,boolean full) {

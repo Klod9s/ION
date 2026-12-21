@@ -7,6 +7,7 @@ public final class DrainSummary {
     private boolean hasSleep;
     double drop, onMah, offMah;
     private double capacityPoints, capacityCharge;
+    private double endpointMah=Double.NaN;
 
     // Fallback for runtime only. Never contribute discharge endpoints to Health.
     void observeCapacity(long durationMs,double start,double end,double startQ,double endQ) {
@@ -35,14 +36,21 @@ public final class DrainSummary {
     }
 
     void add(long ms,double start,double end,long onMs,long offMs,long onCounterMs,long offCounterMs,
-             double onCharge,double offCharge,long measuredMs,ScreenOffTime split) {
+              double onCharge,double offCharge,long measuredMs,ScreenOffTime split) {
+        add(ms,start,end,onMs,offMs,onCounterMs,offCounterMs,onCharge,offCharge,measuredMs,split,Double.NaN);
+    }
+
+    void add(long ms,double start,double end,long onMs,long offMs,long onCounterMs,long offCounterMs,
+             double onCharge,double offCharge,long measuredMs,ScreenOffTime split,double totalMah) {
         if (ms <= 0) return;
         count++;
+        endpointMah=totalMah;
         duration += ms;
         if (measuredMs>0 && measuredMs<=ms && Double.isFinite(start) && Double.isFinite(end) && start >= end && end >= 0 && start <= 100) {
             drop += start - end;
             levelMs += measuredMs;
         }
+        offMs+=split.recoveredMs;
         if (onMs >= 0 && offMs >= 0 && onMs + offMs <= ms) {
             on += onMs;
             off += offMs;
@@ -63,6 +71,10 @@ public final class DrainSummary {
     }
 
     public double levelRate() { return levelMs > 0 ? drop * 3600000 / levelMs : Double.NaN; }
+    public double dischargeReference(){
+        // Don't spread one session's level drop across another session's readings.
+        return count==1?DischargeScale.reference(duration,levelMs,onCovered+offCovered,drop,onMah+offMah,endpointMah):Double.NaN;
+    }
     public double screenRate(boolean interactive) {
         long covered = interactive ? onCovered : offCovered;
         return covered > 0 ? (interactive ? onMah : offMah) * 3600000 / covered : Double.NaN;

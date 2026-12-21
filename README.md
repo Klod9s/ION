@@ -20,7 +20,7 @@ If a setup reminder appears, tap **Unrestricted** to help ION keep recording wit
 
 Tap **×** to hide either reminder, even if your phone keeps reporting a restriction. This leaves Android settings unchanged. To bring back dismissed reminders, open **Settings → Restore setup reminders**.
 
-In **Settings**, choose **Signature**, **Light** or **Dark**. You can turn off the animated logo in Signature. A **~** beside current or power means ION is checking the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
+In **Settings**, choose **Signature**, **Light** or **Dark**. You can turn off the animated logo in Signature. Current and power are provisional while ION checks the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
 
 ## What can I check?
 

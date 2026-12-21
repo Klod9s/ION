@@ -154,7 +154,7 @@ public final class SignatureThemeTest {
         assertTrue(strip.isShown());
         assertEquals(LinearLayout.HORIZONTAL,strip.getOrientation());
         assertEquals(3,strip.getChildCount());
-        String[] names={"ION","Light","Dark"};
+        String[] names={"Signature","Light","Dark"};
         for(int i=0;i<names.length;i++){
             TextView choice=(TextView)strip.getChildAt(i);
             assertEquals(names[i],choice.getText().toString());

@@ -29,7 +29,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import com.ion.batterymonitor.monitoring.BatteryMonitorService;
-import com.ion.batterymonitor.monitoring.CalibrationAccounting;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
 import com.ion.batterymonitor.monitoring.SessionSummary;
 import com.ion.batterymonitor.monitoring.SessionEntry;
@@ -68,8 +67,8 @@ public final class MainActivity extends Activity {
     private boolean hardwareAttempted;
     private boolean hardwarePending;
     private TextView average,averageLabel;
-    private double lastRate=Double.NaN,monitorCapacity=Double.NaN;
-    private int capacityGeneration,capacityDirection=Integer.MIN_VALUE,capacityStage;
+    private double lastRate=Double.NaN;
+    private final MonitorCapacity monitorCapacity=new MonitorCapacity();
     private TextView projection,percent,state,current,watts,voltage,temp;
     private Button unitButton;
     private MonitoringSwitch monitoring;
@@ -304,9 +303,7 @@ public final class MainActivity extends Activity {
                     getSharedPreferences("ui",MODE_PRIVATE).edit()
                             .putString("cell_mode",CellCapacity.Mode.values()[index].name()).apply();
                     cells.setText("Battery cells: "+modes[index]);
-                    capacityGeneration++;
-                    capacityDirection=Integer.MIN_VALUE;
-                    monitorCapacity=Double.NaN;
+                    monitorCapacity.reset();
                     syncHardwareHealth();
                 }).setNegativeButton(android.R.string.cancel,null).show());
         Button accessMode=setting("Access mode",R.drawable.nav_settings,v->
@@ -409,7 +406,8 @@ public final class MainActivity extends Activity {
                 HardwareHealth.detect(getApplicationContext());
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
-                    capacityDirection=Integer.MIN_VALUE;
+                    monitorCapacity.reset();
+                    if(observing)renderUsage(engine.dashboard());
                     if(active&&selectedTab==2)refreshHealth();
                     else syncHardwareHealth();
                 });
@@ -815,11 +813,8 @@ public final class MainActivity extends Activity {
         boolean live=active && selectedTab==0;
         if(live==observing)return;
         observing=live;
-        capacityGeneration++;
-        capacityDirection=Integer.MIN_VALUE;
-        capacityStage=0;
         if(live){
-            monitorCapacity=Double.NaN;
+            monitorCapacity.reset();
             currentGraph.reset(android.os.SystemClock.elapsedRealtime());
             engine.attach(observer);
         }else engine.detach(observer);
@@ -1064,7 +1059,7 @@ public final class MainActivity extends Activity {
         details.addView(signature?sectionTitle("HOW METRICS WORK"):aboutTitle("HOW METRICS WORK",13));
         aboutMetric(details,"Current & Power","Positive current means the battery is charging. Negative current means it’s discharging. Power shows the same flow in watts.");
         aboutMetric(details,"Battery Drain","Compare screen-on and screen-off drain to see how quickly your battery runs down during a session.");
-        aboutMetric(details,"Hourly Estimates","ION uses charge readings and battery capacity to estimate the rate per hour. A dash means there is too little data.");
+        aboutMetric(details,"Hourly Estimates","ION splits the battery level drop in proportion to the charge recorded in each screen state. Short sessions or significant gaps use battery capacity instead. A dash means there is too little data.");
         details.addView(new android.widget.Space(this),new LinearLayout.LayoutParams(-1,dp(12)));
         aboutRow(details,"Metric Calculation Guide","Power (W) = current (A) × voltage (V). Divide milliamps by 1,000 to get amps.\n\nA drop from 80% to 74% over two hours averages 3 percentage points per hour.");
 
@@ -1513,7 +1508,7 @@ public final class MainActivity extends Activity {
     }
     private void addThemePicker(){
         int[] modes={MinimalStyle.SIGNATURE,MinimalStyle.LIGHT,MinimalStyle.DARK};
-        String[] labels={"ION","Light","Dark"};
+        String[] labels={"Signature","Light","Dark"};
         int selected=MinimalStyle.choice(this);
         LinearLayout strip=new LinearLayout(this);
         strip.setId(R.id.ion_theme_picker);
@@ -1561,7 +1556,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton(android.R.string.ok,null).show();
     }
     private void showUnitInfo(){
-        String message="Automatic checks current against voltage, battery level and changes in remaining charge. A ~ marks provisional current and power. Keep Monitor open for at least 10 seconds. Fast charging may need a rise in battery level to confirm the unit. Near full, ambiguous readings can stay blank. You can also choose the unit manually.";
+        String message="Automatic checks current against voltage, battery level and changes in remaining charge. Current and power are provisional during this check. Keep Monitor open for at least 10 seconds. Fast charging may need a rise in battery level to confirm the unit. Near full, ambiguous readings can stay blank. You can also choose the unit manually.";
         BatterySnapshot s=lastSnapshot;
         if(s!=null){
             String unavailable=getString(R.string.sensor_unavailable);
@@ -1860,26 +1855,24 @@ public final class MainActivity extends Activity {
     private static boolean same(double a,double b){return Double.doubleToLongBits(a)==Double.doubleToLongBits(b);}
     private void renderUsage(DashboardUsage data){
         // A capacity lookup is tied to visible sessions, never to the one-second timer.
-        if(observing && data.duration(DashboardUsage.TOTAL)>0){
+        if(data.duration(DashboardUsage.TOTAL)==0){
+            monitorCapacity.reset();
+        }else if(observing){
             int stage=data.capacityStage();
-            if(capacityDirection!=data.direction || (!Double.isFinite(monitorCapacity) && stage>capacityStage)){
-                capacityDirection=data.direction;
-                capacityStage=stage;
-                int ticket=++capacityGeneration;
-                engine.monitorCapacity(HardwareHealth.designFor(this),capacity->{
-                    if(!observing || ticket!=capacityGeneration)return;
-                    monitorCapacity=capacity;
+            double gauge=HardwareHealth.usageEstimate();
+            if(monitorCapacity.needsLookup(data.direction,stage,gauge)){
+                int design=HardwareHealth.designFor(this);
+                int ticket=monitorCapacity.begin(data.direction,stage,gauge,design);
+                engine.monitorCapacity(design,capacity->{
+                    if(!observing || !monitorCapacity.complete(ticket,capacity))return;
                     renderUsage(engine.dashboard());
                 });
             }
-        }else if(data.duration(DashboardUsage.TOTAL)==0 && capacityDirection!=Integer.MIN_VALUE){
-            capacityGeneration++;
-            capacityDirection=Integer.MIN_VALUE;
-            capacityStage=0;
         }
-        usagePanel.update(data,monitorCapacity);
+        double capacity=monitorCapacity.value();
+        usagePanel.update(data,capacity,monitorCapacity.usesGauge());
         changedText(averageLabel,data.direction>0?"Average charge":data.direction<0?"Average usage":"Average flow");
-        double rate=data.duration(DashboardUsage.TOTAL)==0?0:data.overallRate(monitorCapacity);
+        double rate=data.duration(DashboardUsage.TOTAL)==0?0:data.overallRate(capacity);
         if(!same(lastRate,rate)){
             lastRate=rate;
             changedText(average,ReadingFormat.levelRate(rate));
@@ -1890,6 +1883,7 @@ public final class MainActivity extends Activity {
         BatterySnapshot old=renderedTab==selectedTab&&addSample?renderedSnapshot:null;
         renderedTab=selectedTab;renderedSnapshot=s;
         if(selectedTab!=0)return;
+        HardwareHealth.observeGauge(s.chargeUah,s.percent);
         if(old==null||old.chargeUah!=s.chargeUah)changedText(counterValue,s.chargeUah==CurrentCalibration.MISSING?"—":fmt(s.chargeUah/1000.0,"%.0f mAh"));
         if(old==null||!same(old.percent,s.percent))showBatteryLevel(s.percent);
         if(old==null||!old.status.equals(s.status))showBatteryStatus(s.status);
@@ -1901,12 +1895,10 @@ public final class MainActivity extends Activity {
             if(eta>0)projection.setText(getString("Charging".equals(s.status)?R.string.time_to_full:R.string.time_left,
                     ReadingFormat.time(eta*60000L)));
         }
-        boolean scaleChanged=old==null || !old.calibration.equals(s.calibration);
-        boolean checking=!CalibrationAccounting.trusted(s.calibration);
-        if(scaleChanged || !same(old.milliamps,s.milliamps))
-            changedText(current,(checking && Double.isFinite(s.milliamps)?"~":"")+ReadingFormat.current(s.milliamps));
-        if(scaleChanged || !same(old.watts,s.watts))
-            changedText(watts,(checking && Double.isFinite(s.watts)?"~":"")+ReadingFormat.power(s.watts));
+        if(old==null || !same(old.milliamps,s.milliamps))
+            changedText(current,ReadingFormat.current(s.milliamps));
+        if(old==null || !same(old.watts,s.watts))
+            changedText(watts,ReadingFormat.power(s.watts));
         if(old==null||!same(old.volts,s.volts))changedText(voltage,ReadingFormat.voltage(s.volts));
         if(old==null||!same(old.celsius,s.celsius))changedText(temp,fmt(s.celsius,"%.1f °C"));
 

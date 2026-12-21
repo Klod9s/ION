@@ -11,7 +11,7 @@
             <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
     </queries>
-    <application android:name=".monitoring.IonApplication" android:label="@string/ion_name" android:theme="@style/Theme.ION" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@drawable/ion_launcher" android:supportsRtl="true">
+    <application android:name=".monitoring.IonApplication" android:label="ION" android:theme="@style/Theme.ION" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@drawable/ion_launcher" android:supportsRtl="true">
         <activity android:name=".InsightsActivity" android:exported="false"/>
         <activity android:name=".BatteryUsageActivity" android:exported="false"/>
         <activity android:name=".SessionAnalysisActivity" android:exported="false"/>
@@ -21,7 +21,7 @@
         <service android:name=".monitoring.BatteryMonitorService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started continuous battery session monitoring with visible stop control"/>
         </service>
-        <service android:name=".monitoring.MonitorTile" android:label="@string/ion_name" android:icon="@drawable/ic_ion"
+        <service android:name=".monitoring.MonitorTile" android:label="ION" android:icon="@drawable/ic_ion"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
         </service>
