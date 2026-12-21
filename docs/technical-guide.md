@@ -72,11 +72,29 @@ App percentages use all retained eligible screen-on drain, including unassigned 
 - **Sessions** supports pinning a finished session as A and selecting another to compare. Charging sessions show speed by level using observed crossings. Each ten-point band needs three consecutive steps or more. Skipped levels or gaps over 15 minutes break the estimate. Pre-upgrade sessions have no historical crossing times. A comparison shows bands available in both records.
 - **Health** lists dated capacity estimates. A qualified charge spans at least 20 points and 10 minutes with plausible monotonic counter readings. Health uses the median of the newest 20 qualifying charges. Estimated wear appears after three estimates with a design capacity and retention at or below 100%. Confidence describes repeatability. The gauge can still be biased.
 
+### Capacity confidence and charging wear
+
+**Health** divides the range of qualified estimates by their median. One or two charges show Learning. Three or four with a spread up to 10% show Moderate. Five or more within the same spread show High. Larger spreads show Low once three charges qualify. The label describes repeatability. Incorrect design capacity or a biased gauge can still affect health. When ten charges qualify, the capacity trend compares the median of the newest five with the preceding five. The change is relative to that earlier median and can be positive or negative.
+
+**Charging wear** shows recorded charge equivalents, the fraction of the gain above 80%, elapsed time from 80% and peak battery temperature. A charge from 40% to 90% adds 0.50 full charge equivalents. Ten of the 50 points were above 80%, giving a 20% share. Time starts at the recorded 80% crossing or the first observation if already at or above 80%. It ends at the last level observation. Missing crossings stay unavailable. This does not measure time plugged in after charging ends.
+
+The **28-day** summary weights the share by recorded gain. It excludes missing, stationary and reversed levels. It follows the same finished-session and restored-history settings as Battery trends. Charge equivalents are separate from system cycle counts and discharge totals. 80% is a comparison point. These observations cannot establish how much permanent wear a particular charge caused.
+
+### Home screen widget
+
+The widget shows a timestamped battery level, signed battery-side power and temperature. Missing readings and unverified power display a dash. It shares existing Monitor and recording samples, normally at most once a minute, plus charging status changes. Adding the widget and tapping refresh request a separate snapshot on the existing worker. The launcher has no scheduled update interval. There is no timer, new foreground service or wake lock. Tap the body to open ION.
+
 ### History, backup and alerts
 
 - JSON v1 keeps finished sessions, anonymous drain windows, optional crossing times and optional screen-off awake and sleep counters. The 10,000-session and 12 MiB limits apply. Restore streams and validates entries in a transaction. Repeated restore keeps existing identifiers. Android usage events, package names and preferences are excluded.
 - **Settings → Include restored history in estimates** is off by default. Same-installation sessions count automatically. Enable the switch only when all restored sessions belong to this battery. It includes foreign and legacy backups in health, trends and discharge estimates. It never enables local app matching for those sessions. Pre-v6 databases cannot distinguish earlier imports.
 - **Settings → Battery alerts** provides independent charge target, low battery and temperature alerts. The charge target uses a dedicated alarm channel for up to 60 seconds. Low battery requires confirmed discharge. Monitoring and notification access are required. Android can delay delivery. Add ION's Quick Settings tile to start with confirmation or stop monitoring.
+
+### Unusual drain
+
+Enable **Settings → Battery alerts → Unusual battery drain** to compare directly measured current with the phone’s own history. ION examines up to 20 recent local, completed or stopped discharges over 28 days. Each screen state needs at least three sessions with 15 minutes in that state, positive drain and at least 90% counter coverage. The alert settings show the number of usable sessions for each state. Foreign history stays excluded even when enabled for other estimates.
+
+ION checks non-overlapping windows at the first available sample after 30 minutes. It weights the median current for each screen state by its measured time. A warning requires at least 90% coverage, a drop of at least two percentage points and average current at least double the baseline and at least 50 mA higher. Windows over 12 hours are ignored. Monitoring never wakes the device for this check. A delivered alert suppresses repeats until a new discharge. Turning the feature or monitoring off dismisses it. This comparison cannot tell whether a demanding game or unexpected background activity caused the change.
 
 ### Quick device checks
 
@@ -108,7 +126,7 @@ Available battery, BMS and USB values use standard Linux power-supply units. Dri
 
 ## Build and test
 
-Use Android SDK 37, Gradle 9.6.0, Android Gradle Plugin 9.5.1 and JDK 25. Set `sdk.dir` in your local `local.properties` if needed. This checkout includes the wrapper properties only. If the launcher is missing, use an installed Gradle 9.6.0 to run `gradle wrapper --gradle-version 9.6.0` once.
+Use Android SDK 37, Gradle 9.6.0, Android Gradle Plugin 9.5.1 and JDK 25. Set `sdk.dir` in your local `local.properties` if needed. Use the included Gradle wrapper.
 
 From the project root in PowerShell, run the local checks and builds:
 
@@ -125,7 +143,7 @@ adb devices
 
 Open `app/build/reports/androidTests/connected/debug/index.html` to review device test results.
 
-ION 1.1.0 (version code 6) enables R8 optimization and resource shrinking for release builds. The assembleRelease task produces an unsigned release APK. Use Android Studio’s **Generate Signed Bundle / APK** with your release key before distribution. Keep the matching mapping file from `app/build/outputs/mapping/release/mapping.txt` for crash reports. Monitoring works offline. ION uses Internet permission to check public GitHub releases from About. Automatic checks are off by default. When enabled, opening About checks at most once every six hours after success, with a 15-minute retry delay after failure. Manual checks bypass the delay. Stable builds show newer stable releases with an APK attached. View release opens GitHub for manual installation. No battery data is sent. Use **Settings → Access mode** to change modes without reinstalling.
+ION 1.2.0 (version code 7) enables R8 optimization and resource shrinking for release builds. The assembleRelease task produces an unsigned release APK. Use Android Studio’s **Generate Signed Bundle / APK** with your release key before distribution. Keep the matching mapping file from `app/build/outputs/mapping/release/mapping.txt` for crash reports. Monitoring works offline. ION uses Internet permission to check public GitHub releases from About. Automatic checks are off by default. When enabled, opening About checks at most once every six hours after success, with a 15-minute retry delay after failure. Manual checks bypass the delay. Stable builds show newer stable releases with an APK attached. View release opens GitHub for manual installation. No battery data is sent. Use **Settings → Access mode** to change modes without reinstalling.
 
 ## Architecture
 

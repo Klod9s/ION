@@ -173,11 +173,31 @@ public final class SessionAnalysisActivity extends Activity {
         section("Battery breakdown",()->info("Battery breakdown",breakdown.info()),true,c->c.addView(breakdown.content));
         if(total!=null)resolveCapacity(e,total,totalView,breakdown);
 
+        if(charging)showWear(e);
         int ticket=generation;
         SessionAppsPanel apps=new SessionAppsPanel(this,session,()->ticket==generation&&!isFinishing()&&!isDestroyed());
         String appTitle=getString(R.string.app_activity);
         section(appTitle,()->info(appTitle,apps.reportInfo()),true,c->c.addView(apps));
         section("Battery readings",()->readingInfo(e),false,c->readings(c,e));
+    }
+    private void showWear(SessionEntry e){
+        ChargeWear wear=ChargeWear.forSession(e);
+        section("Charging wear",()->info("Charging wear",
+                "Every 100 percentage points gained equals one full charge equivalent. For example, 40% to 90% adds 0.50 equivalents. The last 10 points are above 80%, or 20% of that gain.\n\nHeat and time at high charge can contribute to aging. Time starts at the observed 80% crossing or the start of a charge already above it. A missed crossing shows a dash. A single session cannot reveal permanent capacity loss. See Health for estimated wear and Battery trends for 28 days of charging habits."),true,c->{
+            if(wear.count()==0){
+                c.addView(text("No measurable gain in battery level yet.",13,palette.muted,false));
+                return;
+            }
+            row(c,"Full charge equivalents",fmt(wear.fullCharges(),"%.2f"));
+            row(c,"Share added above 80%",fmt(wear.highShare(),"%.1f%%"));
+            row(c,"Time from 80%",time(ChargeWear.timeFrom80(e)));
+            row(c,"Peak battery temperature",fmt(e.maxTemp,"%.1f °C"));
+            String note=wear.highPoints()>0
+                    ?fmt(wear.highPoints(),"%.1f percentage points added above 80%.")
+                    :"All recorded gain was at or below 80%.";
+            if(e.summary.levelMs<e.summary.duration)note+=" Based on the observed part of the session.";
+            c.addView(text(note+" These are wear factors. Capacity loss is estimated separately in Health.",12,palette.muted,false));
+        });
     }
     private void readings(LinearLayout energy,SessionEntry e){
         SessionSummary session=e.summary;
@@ -284,6 +304,10 @@ public final class SessionAnalysisActivity extends Activity {
         if("Charging".equals(a.summary.mode)&&"Charging".equals(b.summary.mode)){
             pair(metrics,"Charging speed",chargeRate(a),chargeRate(b));
             pair(metrics,"Estimated capacity",fmt(HardwareHealth.cells(this).capacity(a.capacity),"%.0f mAh"),fmt(HardwareHealth.cells(this).capacity(b.capacity),"%.0f mAh"));
+            ChargeWear wa=ChargeWear.forSession(a),wb=ChargeWear.forSession(b);
+            pair(metrics,"Full charge equivalents",fmt(wa.fullCharges(),"%.2f"),fmt(wb.fullCharges(),"%.2f"));
+            pair(metrics,"Share added above 80%",fmt(wa.highShare(),"%.1f%%"),fmt(wb.highShare(),"%.1f%%"));
+            pair(metrics,"Time from 80%",time(ChargeWear.timeFrom80(a)),time(ChargeWear.timeFrom80(b)));
             ChargeTiming ta=a.timing(),tb=b.timing();
             for(int i=0;i<100;i+=10){
                 if(Double.isFinite(ta.rate(i))&&Double.isFinite(tb.rate(i)))

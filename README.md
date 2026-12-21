@@ -4,11 +4,11 @@ ION is a free, open-source battery monitor for Android 8.0 and newer. See how fa
 
 [Download ION](https://github.com/Klod9s/ION/releases) · [Release notes](RELEASE_NOTES.md) · [Report a problem](https://github.com/Klod9s/ION/issues/new)
 
-## Upgrading from v1.0.0
+## Upgrading to v1.2.0
 
-Stop recording and choose **Sessions → More → Export sessions** to save a JSON backup. Install the signed v1.1.0 APK over your existing app. The update keeps your history and manual current setting. Automatic calibration starts fresh once.
+Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. The database and backup format are unchanged from v1.1.0.
 
-The update changes how ION stores screen-off time. Older builds may be unable to open the upgraded database. Older sessions show a dash when ION lacks enough data to separate awake time from deep sleep.
+If you’re coming from v1.0.0, automatic calibration restarts once. The database upgrades from version 8 to 10. Older builds may be unable to open it afterward.
 
 ## Record your first session
 
@@ -22,6 +22,12 @@ Tap **×** to hide either reminder, even if your phone keeps reporting a restric
 
 In **Settings**, choose **ION**, **Light** or **Dark**. The yellow ION theme is the default for new installs. Turn off **Animate logo** if you prefer a still logo. Current and power are provisional while ION checks the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
 
+## Home screen widget
+
+Long-press your home screen, open **Widgets** and add **ION**. Tap the refresh icon for a single reading or tap the card to open ION. The date and time show when ION took the reading. Power shows a dash until ION knows the current unit. Open Monitor to let it calibrate.
+
+The widget uses readings from Monitor or active recording. With both off, the last reading stays visible until you refresh. Adding a widget never starts a recording.
+
 ## What can I check?
 
 | Question | Where to look |
@@ -30,6 +36,8 @@ In **Settings**, choose **ION**, **Light** or **Dark**. The yellow ION theme is 
 | How has drain changed? | Open **Health → Battery usage → Battery trends · 28 days** and tap a day or week to compare average drain and peak temperature. |
 | How do I read the two bars in **Battery breakdown**? | The first bar splits the session into screen-on and screen-off time. The second splits screen-off time into deep sleep and awake time. Tap ⓘ beside **Battery readings** to see sample coverage. |
 | Is my battery wearing out? | Open **Health** after a few charges. ION needs at least 10 minutes and a gain of 20 percentage points, such as 30% to 50%, for a charge to count. |
+| How reliable is my estimate? | **Health** shows how closely your qualifying charges agree. After ten charges, it also compares the latest five capacity estimates with the previous five. |
+| How often do I top up above 80%? | Open a charging session and look under **Charging wear**. **Battery trends** summarizes your recorded charging habits over 28 days. |
 | Did changing a setting help? | In **Sessions**, swipe left on one recording to pin it, then tap another to compare. |
 
 If your phone has two batteries in series, leave **Settings → Battery cells** on **Auto** first. If the capacity looks halved, choose **Dual-cell (series)** and enter the advertised total under **Health → Design capacity**. **Single-cell** keeps the original readings.
@@ -40,6 +48,7 @@ Open **Settings → Battery alerts** and choose the alerts you want. **Keep moni
 
 - **Charge target** plays an alarm for up to a minute. Tap **Stop alarm** or unplug your charger to silence it. ION can’t stop charging for you.
 - **Low battery** and **high temperature** each send a notification when you reach your chosen limit.
+- **Unusual battery drain** is off by default. It learns your typical screen-on and screen-off drain separately from recent sessions. With enough data, ION can alert you once per discharge when the average drain over at least 30 minutes reaches twice your usual rate.
 
 ## Save or restore your history
 

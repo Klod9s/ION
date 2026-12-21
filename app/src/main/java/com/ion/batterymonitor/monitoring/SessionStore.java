@@ -184,6 +184,28 @@ final class SessionStore extends SQLiteOpenHelper {
             while(c.moveToPrevious())history.observe(c.getLong(0),c.getLong(1),c.getLong(2),c.getDouble(3));
         }
     }
+    DrainWatch drainHistory(){
+        DrainWatch result=new DrainWatch();
+        if(origin==null)return result;
+        long now=System.currentTimeMillis();
+        String sql="SELECT on_ms,on_counter_ms,on_mah,off_ms,off_counter_ms,off_mah FROM sessions "
+                +"WHERE usage_origin=? AND mode='Discharging' AND state IN ('Stopped','Completed') "
+                +"AND start_wall>=? AND end_wall BETWEEN start_wall AND ? "
+                +"AND ABS(end_wall-start_wall-duration_ms)<60000 AND duration_ms>=900000 "
+                +"AND start_level>end_level ORDER BY start_wall DESC,_id DESC LIMIT "+DrainWatch.LIMIT;
+        try(Cursor c=getReadableDatabase().rawQuery(sql,new String[]{origin,Long.toString(now-28*86400000L),Long.toString(now)})){
+            while(c.moveToNext()){
+                result.learn(true,c.getLong(0),c.getLong(1),number(c,2));
+                result.learn(false,c.getLong(3),c.getLong(4),number(c,5));
+            }
+        }
+        return result;
+    }
+    boolean unusualDrain(DrainWatch watch){
+        return analysis!=null && "Discharging".equals(mode) &&
+                watch.evaluate(previous.elapsedMs,previous.percent,analysis.onCounterMs,analysis.offCounterMs,
+                        analysis.onMah,analysis.offMah);
+    }
     long projectedMinutes() {
         return previous == null ? -1 : SessionProjection.minutes(mode, startLevel, previous.percent,
                 previous.elapsedMs - startElapsed);
@@ -407,6 +429,8 @@ final class SessionStore extends SQLiteOpenHelper {
                     +"AND ABS(end_wall-start_wall-duration_ms)<60000 AND state IN ('Stopped','Completed')"+filter;
             try(Cursor c=db.rawQuery(sql,new String[]{Long.toString(history.since()),Long.toString(now)})){
                 while(c.moveToNext()){
+                    if("Charging".equals(c.getString(2)) && c.getLong(1)>c.getLong(0))
+                        history.charging().add(number(c,3),number(c,4),c.getLong(5));
                     boolean discharge="Discharging".equals(c.getString(2));
                     history.add(c.getLong(0),c.getLong(1),discharge?number(c,3)-number(c,4):Double.NaN,
                             c.getLong(5),number(c,6),discharge?c.getLong(7):0,c.getLong(8),number(c,9));

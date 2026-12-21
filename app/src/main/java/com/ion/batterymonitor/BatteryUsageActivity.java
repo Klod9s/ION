@@ -17,6 +17,7 @@ import android.widget.TextView;
 import com.ion.batterymonitor.monitoring.BatteryUsage;
 import com.ion.batterymonitor.monitoring.DrainSummary;
 import com.ion.batterymonitor.monitoring.UsageTrends;
+import com.ion.batterymonitor.monitoring.ChargeWear;
 import com.ion.batterymonitor.monitoring.MonitoringEngine;
 import com.ion.batterymonitor.monitoring.SessionSummary;
 import java.util.Locale;
@@ -214,6 +215,14 @@ public final class BatteryUsageActivity extends Activity {
                 +"\n\n"+trends.idleSessions()+" qualifying sessions · "+time(trends.idleTime())+" measured"));
         metric(chart,"Equivalent cycles",format(trends.equivalentCycles(),"%.2f","—"));
         metric(chart,"Overnight idle",ReadingFormat.current(trends.idleCurrent()));
+        ChargeWear wear=trends.charging();
+        if(wear.count()>0){
+            chart.addView(MinimalStyle.heading(this,"Charging habits · 28 days",
+                    "Every 100 percentage points gained adds one full charge equivalent. The share above 80% uses only the part of each recorded gain above that level. High charge and heat can contribute to aging. These figures describe exposure and cannot measure permanent damage."));
+            metric(chart,"Full charge equivalents",format(wear.fullCharges(),"%.2f","—"));
+            metric(chart,"Charge added above 80%",format(wear.highShare(),"%.1f%%","—"));
+            metric(chart,"Ended above 80%",wear.highFinishes()+" of "+wear.count());
+        }
         new MinimalStyle.Builder(this).setTitle("Battery trends").setView(scroll)
                 .setPositiveButton(android.R.string.ok,null).show();
     }

@@ -30,7 +30,11 @@
     <string name="alert_low">Battery level is low.</string>
     <string name="alert_hot">Battery temperature is above your limit.</string>
     <string name="alerts_title">Battery alerts</string>
-    <string name="alerts_explain">Charge target plays a repeating alarm for up to 60 seconds when charging reaches your chosen percentage. Low battery alerts you at or below your limit while discharging. High temperature alerts you at or above your limit in °C.\n\nMonitoring and notifications must be on. Alerts do not stop charging.</string>
+    <string name="drain_title">Unusual battery drain</string>
+    <string name="drain_hint">Alert once per discharge if drain reaches twice your usual rate over 30 minutes or more. Learns from at least 3 past sessions for each screen state used. Requires monitoring and reliable charge readings.</string>
+    <string name="drain_history">Qualifying sessions · Screen on %1$d · Screen off %2$d</string>
+    <string name="drain_detail">%1$.0f mA average over %3$d min. Usually %2$.0f mA for similar screen use.</string>
+    <string name="alerts_explain">Charge target plays a repeating alarm for up to 60 seconds when charging reaches your chosen percentage. Low battery alerts you at or below your limit while discharging. High temperature alerts you at or above your limit in °C.\n\nUnusual drain compares battery use with recent sessions on this phone. Monitoring and notifications must be on. Alerts do not stop charging.</string>
     <string name="alert_high_hint">Charge target</string>
     <string name="alert_low_hint">Low battery</string>
     <string name="alert_hot_hint">High battery temperature</string>
@@ -72,4 +76,9 @@
     <string name="dismiss_battery">Dismiss battery use reminder</string>
     <string name="dismiss_usage">Dismiss Usage Access reminder</string>
     <string name="restore_setup_reminders">Restore setup reminders</string>
+    <string name="widget_description">Battery level, power and temperature. Updates during monitoring or when you tap refresh.</string>
+    <string name="widget_refresh">Refresh battery readings</string>
+    <string name="widget_placeholder">—</string>
+    <string name="widget_values">%1$s  ·  %2$s</string>
+    <string name="widget_time">ION  ·  %1$s</string>
 </resources>

@@ -18,6 +18,8 @@ public final class UsageTrends {
         public double peak(){return peak;}
     }
     private final Period[] days=new Period[7],weeks=new Period[4];
+    private final ChargeWear charging=new ChargeWear();
+    public ChargeWear charging(){return charging;}
     private final Calendar clock=Calendar.getInstance();
     private long idleMs;
     private double idleMah;

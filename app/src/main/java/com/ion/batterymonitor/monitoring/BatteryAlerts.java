@@ -20,6 +20,8 @@ final class BatteryAlerts {
     private final SharedPreferences prefs;
     private final AlertPolicy policy=new AlertPolicy();
     private boolean wasCharging;
+    private DrainWatch drain;
+    private static final int DRAIN_ID=208;
     private int lastHigh=-1,lastLow=-1,lastHot=-1;
     private static final String TARGET_CHANNEL="ion_charge_target";
     private static final int TARGET_ID=200+AlertPolicy.HIGH;
@@ -36,7 +38,39 @@ final class BatteryAlerts {
             android.util.Log.w("IonMonitor","Could not dismiss charge alarm",e);
         }
     }
-    void reset(){policy.reset();}
+    void reset(){policy.reset();clearDrain();}
+    void clearDrain(){
+        drain=null;
+        if(manager!=null)try{manager.cancel(DRAIN_ID);}
+        catch(RuntimeException e){android.util.Log.w("IonMonitor","Cannot clear drain alert",e);}
+    }
+    void checkDrain(BatterySnapshot s,SessionStore store,boolean started){
+        if(started || !"Discharging".equals(s.status)){
+            if(drain!=null)clearDrain();
+            if(!"Discharging".equals(s.status))return;
+        }
+        if(manager==null || !prefs.getBoolean("drain",false)){
+            if(drain!=null)clearDrain();
+            return;
+        }
+        if(drain==null){
+            // If storage is temporarily unavailable, wait for the next session before learning again.
+            drain=new DrainWatch();
+            drain=store.drainHistory();
+        }
+        if(!store.unusualDrain(drain) || !manager.areNotificationsEnabled())return;
+        NotificationChannel channel=manager.getNotificationChannel(CHANNEL);
+        if(channel!=null && channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+        if(channel==null)manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Battery alerts",NotificationManager.IMPORTANCE_HIGH));
+        PendingIntent open=PendingIntent.getActivity(context,3,new Intent(context,MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        String detail=context.getString(R.string.drain_detail,drain.actualMa,drain.usualMa,drain.elapsed/60000);
+        manager.notify(DRAIN_ID,new Notification.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_ion)
+                .setContentTitle(context.getString(R.string.drain_title)).setContentText(detail)
+                .setStyle(new Notification.BigTextStyle().bigText(detail)).setContentIntent(open)
+                .setAutoCancel(true).setTimeoutAfter(3600000L).build());
+        drain.delivered();
+    }
     void targetChanged(int high){
         // A sample may have observed the new preference before this worker task.
         if(high==lastHigh)return;

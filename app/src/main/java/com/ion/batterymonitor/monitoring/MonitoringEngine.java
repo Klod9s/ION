@@ -29,6 +29,7 @@ public final class MonitoringEngine {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final PowerManager power;
     private final Application context;
+    private final BatteryWidget.Publisher widget=new BatteryWidget.Publisher();
     private BatteryReader reader;
     private BatteryAlerts alerts;
     private SessionStore store;
@@ -75,6 +76,15 @@ public final class MonitoringEngine {
         worker.setRemoveOnCancelPolicy(true);
         worker.execute(() -> { reader = new BatteryReader(context); alerts = new BatteryAlerts(context); });
     }
+    void refreshWidget(Runnable finished){
+        worker.execute(()->{
+            try{
+                // Keep a manual widget refresh out of the recorder's calibration windows.
+                if(widget.detect(context))widget.publish(context,new BatteryReader(context).read(),true);
+            }catch(RuntimeException e){Log.w("IonMonitor","Widget refresh unavailable",e);}
+            finally{finished.run();}
+        });
+    }
     private void ensureStore() {
         if (store == null) {
             SessionStore candidate = new SessionStore(context);
@@ -109,6 +119,16 @@ public final class MonitoringEngine {
             if(!recording)reschedule(false);
         });
     }
+    public void drainSettingChanged(){worker.execute(()->alerts.clearDrain());}
+    public void drainHistory(java.util.function.BiConsumer<Integer,Integer> callback){
+        worker.execute(()->{
+            try{
+                ensureStore();
+                DrainWatch history=store.drainHistory();
+                main.post(()->callback.accept(history.count(true),history.count(false)));
+            }catch(RuntimeException e){Log.w("IonMonitor","Drain history unavailable",e);}
+        });
+    }
     public void chargeTargetChanged(int target){
         worker.execute(()->alerts.targetChanged(target));
     }
@@ -119,7 +139,7 @@ public final class MonitoringEngine {
         final long generation=++recordingGeneration;
         worker.execute(() -> {
             activeGeneration=generation;
-            if(!enabled)BatteryAlerts.silenceTarget(context);
+            if(!enabled){BatteryAlerts.silenceTarget(context);alerts.clearDrain();}
             if (recording == enabled) {refreshTile();return;}
             try {
                 if (enabled) { intervalValid=false; workerRun=run; ensureStore(); alerts.reset(); screenBoundary=-1; }
@@ -157,6 +177,7 @@ public final class MonitoringEngine {
     /** Worker-only cleanup. A stale failure must not stop a newer recording request. */
     private void failRecording(long generation){
         BatteryAlerts.silenceTarget(context);
+        alerts.clearDrain();
         recording=false;intervalValid=false;plannedDelay=-1;screenBoundary=-1;
         if(store!=null){
             SessionStore failed=store;store=null;
@@ -449,12 +470,16 @@ public final class MonitoringEngine {
                     }
                     screenBoundary = -1;
                     try { alerts.observe(s); } catch (RuntimeException e) { Log.w("IonMonitor","Battery alert unavailable",e); }
+                    try { alerts.checkDrain(s,store,started); }
+                    catch(RuntimeException e){Log.w("IonMonitor","Drain alert unavailable",e);}
                     if (!interactive) store.checkpoint();
                 } catch (RuntimeException storageError) {
                     Log.e("IonMonitor","Recording stopped after storage error",storageError);
                     failRecording(activeGeneration);
                 }
             }
+            try{widget.publish(context,s,false);}
+            catch(RuntimeException e){Log.w("IonMonitor","Widget update unavailable",e);}
             Consumer<BatterySnapshot> target = listener;
             if (target != null) publish(target,s);
             intervalValid = interactive;

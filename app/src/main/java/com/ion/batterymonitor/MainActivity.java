@@ -248,7 +248,7 @@ public final class MainActivity extends Activity {
         LinearLayout healthHeading=tabHeader("HEALTH");
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_setting_info,"Battery health information",
                 v->new MinimalStyle.Builder(this).setTitle("Battery health")
-                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nION estimates current capacity from up to 20 qualifying charges. The health percentage compares that estimate with the battery’s original rated capacity.\n\nION checks the battery driver and Android power profile for design capacity. A manual value overrides automatic detection. Full capacity and hardware health also require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.")
+                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nION estimates current capacity from up to 20 qualifying charges. The health percentage compares that estimate with the battery’s original rated capacity.\n\nConfidence starts after three charges. A spread within 10% of the median gives moderate confidence, rising to high after five charges. Wider spreads give low confidence.\n\nION checks the battery driver and Android power profile for design capacity. A manual value overrides automatic detection. Full capacity and hardware health also require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.")
                         .setPositiveButton(android.R.string.ok,null).show()));
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_action_refresh,getString(R.string.refresh_health),v->{refreshHealth();if(AccessMode.root(this))refreshHardwareHealth();}));
         LinearLayout health=panel("Battery health");
@@ -1295,11 +1295,32 @@ public final class MainActivity extends Activity {
         AlertControl low=new AlertControl(fields,R.string.alert_low_hint,"%",5,40,20,prefs.getInt("low",0));
         divider(fields);
         AlertControl hot=new AlertControl(fields,R.string.alert_hot_hint," °C",35,60,45,prefs.getInt("hot",0));
+        divider(fields);
+        android.widget.Switch drain=new android.widget.Switch(this);
+        drain.setText(R.string.drain_title);
+        drain.setTextColor(fg);
+        drain.setTextSize(14);
+        drain.setSwitchPadding(dp(8));
+        drain.setMinHeight(dp(48));
+        styleSwitch(drain);
+        boolean wasEnabled=prefs.getBoolean("drain",false);
+        drain.setChecked(wasEnabled);
+        fields.addView(drain);
+        fields.addView(text(getString(R.string.drain_hint),12,muted));
+        TextView learned=text("",13,accent);
+        learned.setPadding(0,dp(8),0,dp(8));
+        fields.addView(learned);
+        engine.drainHistory((on,off)->{
+            if(!isFinishing()&&!isDestroyed())
+                learned.setText(getString(R.string.drain_history,on,off));
+        });
         new MinimalStyle.Builder(this).setTitle(R.string.alerts_title).setView(scroll)
                 .setPositiveButton("Save",(d,w)->{
                     int target=high.value();
                     boolean changed=target!=prefs.getInt("high",0);
-                    prefs.edit().putInt("high",target).putInt("low",low.value()).putInt("hot",hot.value()).apply();
+                    prefs.edit().putInt("high",target).putInt("low",low.value()).putInt("hot",hot.value())
+                            .putBoolean("drain",drain.isChecked()).apply();
+                    if(wasEnabled!=drain.isChecked())engine.drainSettingChanged();
                     if(changed)engine.chargeTargetChanged(target);
                 })
                 .setNegativeButton(android.R.string.cancel,null).show();
@@ -1464,9 +1485,18 @@ public final class MainActivity extends Activity {
         confidenceValue.setText(report==null?"—":fmt(report.count,"%.0f"));
         boolean showRange=report!=null&&report.count>1;
         rangeValue.setVisibility(showRange?View.VISIBLE:View.GONE);
-        if(showRange)rangeValue.setText(String.format(Locale.getDefault(),"Range  %.0f–%.0f mAh",report.min,report.max));
-        healthText.setText(report==null?getString(R.string.health_unavailable):report.count==0?
-                getString(R.string.health_need_charge):report.designMah<=0?getString(R.string.health_need_design,report.confidence):report.confidence);
+        if(showRange)rangeValue.setText(String.format(Locale.getDefault(),"%.0f–%.0f mAh · %.1f%% spread",
+                report.min,report.max,report.spreadPercent()));
+        if(report==null)healthText.setText(R.string.health_unavailable);
+        else if(report.count==0)healthText.setText(R.string.health_need_charge);
+        else{
+            String evidence="Capacity confidence · "+report.confidenceBand();
+            if(report.count<3)evidence+="\n"+report.count+" of 3 qualifying charges";
+            else if(report.spreadPercent()>10)evidence+="\nCapacity readings vary by more than 10%.";
+            else if(report.count<5)evidence+="\n"+report.count+" of 5 consistent charges";
+            else evidence+="\n"+report.count+" consistent charges";
+            healthText.setText(report.designMah<=0?getString(R.string.health_need_design,evidence):evidence);
+        }
         while(capacityHistory.getChildCount()>1)capacityHistory.removeViewAt(capacityHistory.getChildCount()-1);
         boolean hasEstimates=report!=null&&report.count>0;
         capacityHistory.setVisibility(hasEstimates?View.VISIBLE:View.GONE);
@@ -1480,7 +1510,11 @@ public final class MainActivity extends Activity {
         if(report.count>=3&&report.designMah>0&&Double.isFinite(report.retention)&&report.retention<=100){
             capacityHistory.addView(text(fmt(100-report.retention,"Estimated wear  %.1f%%"),14,fg));
         }
-        capacityHistory.addView(text("Confidence reflects repeatability, not verified battery wear.",12,muted));
+        if(Double.isFinite(report.capacityChange())){
+            capacityHistory.addView(text(fmt(report.capacityChange(),"Median capacity change  %+.1f%%"),14,fg));
+            capacityHistory.addView(text("Latest five qualifying charges compared with the previous five. Temperature and charging conditions can affect the result.",12,muted));
+        }
+        capacityHistory.addView(text("Confidence reflects how closely readings agree. A consistent estimate can still differ from actual capacity.",12,muted));
         for(int i=0;i<report.count;i++){
             LinearLayout row=new LinearLayout(this);row.setPadding(0,dp(8),0,dp(8));
             String date=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)

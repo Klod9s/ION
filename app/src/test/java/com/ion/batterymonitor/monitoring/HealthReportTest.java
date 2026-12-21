@@ -25,4 +25,19 @@ public final class HealthReportTest {
         HealthReport r=new HealthReport(5000,new double[]{4000,5000,6000,5000,5000});
         assertEquals("Limited confidence",r.confidence);
     }
+    @Test public void confidenceDependsOnSpreadAndCountAcrossCellModes(){
+        HealthReport early=new HealthReport(0,new double[]{2500,2500});
+        assertEquals("Learning",early.confidenceBand());
+        assertTrue(Double.isNaN(early.capacityChange()));
+        assertEquals("Moderate",new HealthReport(0,new double[]{2375,2500,2625}).confidenceBand());
+        HealthReport good=new HealthReport(0,new double[]{2375,2500,2500,2500,2625});
+        assertEquals("High",good.confidenceBand());
+        assertEquals(10,good.forDisplay(5000,2).spreadPercent(),0);
+        assertEquals("Low",new HealthReport(0,new double[]{2375,2500,2500,2500,2626}).confidenceBand());
+    }
+    @Test public void comparesTwoIndependentMediansWithNewestFirst(){
+        HealthReport r=new HealthReport(5000,new double[]{4900,4800,4800,4800,4700,4900,5000,5000,5000,5100,2000});
+        assertEquals(-4,r.capacityChange(),0);
+        assertEquals(-4,r.forDisplay(10000,2).capacityChange(),0);
+    }
 }
