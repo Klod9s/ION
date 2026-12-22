@@ -592,7 +592,8 @@ public final class MainActivity extends Activity {
         boolean browse=ids.isEmpty();
         List<String> keys=new ArrayList<>();
         if(browse){keys.add("");keys.add(CHARGING_GROUP);keys.add(DISCHARGING_GROUP);}
-        keys.addAll(customGroups());if(!browse)keys.add("");
+        if(!browse)keys.add("");
+        keys.addAll(customGroups());
         String common=null;
         for(String id:ids){String name=customGroup(id);if(common==null)common=name;else if(!common.equalsIgnoreCase(name)){common=null;break;}}
         final String current=browse?selectedGroup:common;
@@ -601,18 +602,25 @@ public final class MainActivity extends Activity {
         TextView heading=text(browse?"Session groups":"Move to group",20,fg);heading.setTypeface(null,Typeface.BOLD);
         heading.setPadding(dp(12),dp(6),dp(12),dp(14));body.addView(heading);
         AlertDialog dialog=new MinimalStyle.Builder(this).setView(scroll).create();
-        for(String key:keys){
+        for(int i=0;i<keys.size();i++){
+            String key=keys.get(i);
+            if((browse&&(i==1||i==3))||(!browse&&i==1))groupPickerDivider(body);
             int count=0;for(SessionEntry e:visibleHistory())if(!browse&&key.isEmpty()?customGroup(e.summary.uid).isEmpty():matchesGroup(e,key))count++;
             LinearLayout row=groupChoice(key.isEmpty()?(browse?"All":"Ungrouped"):groupTitle(key),count,key.equalsIgnoreCase(current));
             row.setOnClickListener(v->{dialog.dismiss();if(browse)selectGroup(key);else moveGroup(ids,key);});body.addView(row);
         }
-        divider(body);
+        groupPickerDivider(body);
         LinearLayout create=groupChoice("New group",null,false);
         create.setOnClickListener(v->{dialog.dismiss();editGroup(null,browse?pins.snapshot():ids);});body.addView(create);
         if(browse&&!selectedGroup.isEmpty()&&!selectedGroup.startsWith("@")){
             LinearLayout edit=groupChoice("Edit group",null,false);edit.setOnClickListener(v->{dialog.dismiss();editGroup(selectedGroup,java.util.Collections.emptyList());});body.addView(edit);
         }
         dialog.setOnShowListener(v->MinimalStyle.decorate(dialog,false));dialog.show();
+    }
+    private void groupPickerDivider(LinearLayout body){
+        View line=new View(this);line.setBackgroundColor(palette.line);
+        LinearLayout.LayoutParams rule=new LinearLayout.LayoutParams(-1,dp(1));
+        rule.setMargins(dp(12),dp(6),dp(12),dp(6));body.addView(line,rule);
     }
     private void moveGroup(List<String> ids,String key){
         SharedPreferences.Editor change=groupMeta().edit();
