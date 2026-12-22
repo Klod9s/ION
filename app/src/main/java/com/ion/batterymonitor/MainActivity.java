@@ -629,7 +629,8 @@ public final class MainActivity extends Activity {
             if(!any){showMessage("Select at least one session.");return;}
             SharedPreferences.Editor change=groupMeta().edit();
             if(existing!=null)for(java.util.Map.Entry<String,?> entry:groupMeta().getAll().entrySet())
-                if(existing.equalsIgnoreCase(String.valueOf(entry.getValue())))change.remove(entry.getKey());
+                if(existing.equalsIgnoreCase(String.valueOf(entry.getValue())))change.putString(entry.getKey(),value);
+            if(existing!=null)for(int i=0;i<rows.size();i++)if(!checked[i]&&existing.equalsIgnoreCase(customGroup(rows.get(i).summary.uid)))change.remove(rows.get(i).summary.uid);
             for(int i=0;i<rows.size();i++)if(checked[i])change.putString(rows.get(i).summary.uid,value);
             change.apply();dialog.dismiss();selectGroup(value);
         });
@@ -702,6 +703,7 @@ public final class MainActivity extends Activity {
         List<String> ids=new ArrayList<>(pendingDeletes);
         pendingDeletes.clear();
         engine.deleteSessions(ids,ok->{
+            if(ok){SharedPreferences.Editor edit=groupMeta().edit();for(String id:ids)edit.remove(id);edit.apply();}
             if(!active)return;
             if(!ok)showMessage(getString(R.string.session_delete_failed));
             if(selectedTab==1)refreshHistory();
@@ -1015,10 +1017,12 @@ public final class MainActivity extends Activity {
         new MinimalStyle.Builder(this).setTitle("Export sessions")
                 .setItems(new String[]{groupTitle(group),"All sessions"},(d,i)->{
                     if(i==1){pickArchive(code);return;}
-                    ArrayList<String> ids=new ArrayList<>();
-                    for(SessionEntry e:visibleHistory())if(matchesGroup(e,group)&&!"Recording".equals(e.summary.state))ids.add(e.summary.uid);
-                    if(ids.isEmpty()){showMessage("No finished sessions in this group.");return;}
-                    pickArchive(code,ids,groupTitle(group));
+                    engine.groupIds(group,ids->{
+                        if(!active||isFinishing()||isDestroyed())return;
+                        if(ids==null){showMessage("Couldn’t read group.");return;}
+                        if(ids.isEmpty()){showMessage("No finished sessions in this group.");return;}
+                        pickArchive(code,new ArrayList<>(ids),groupTitle(group));
+                    });
                 }).setNegativeButton("Cancel",null).show();
     }
     private void pickArchive(int code){pickArchive(code,null,"sessions");}
@@ -1761,7 +1765,8 @@ public final class MainActivity extends Activity {
             int saved=0;
             for(SessionEntry entry:rows)if(!"Recording".equals(entry.summary.state))saved++;
             sessionCount.setText(saved+" SAVED");
-            canPin=saved>=2;
+            int allSaved=0;for(SessionEntry entry:all)if(!"Recording".equals(entry.summary.state))allSaved++;
+            canPin=allSaved>=2;
             if(selectedGroup.isEmpty()&&!customGroups().isEmpty()){
                 renderGroupSections(rows);
             }else{
