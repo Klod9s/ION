@@ -498,7 +498,15 @@ public final class MainActivity extends Activity {
         if(second!=null)intent.putExtra(SessionAnalysisActivity.SECOND,second);
         startActivity(intent);
     }
-    private int compareColor(){return signature?0xffb0b0b0:palette.bg==Color.WHITE?0xff686868:0xffb0b0b0;}
+    private int compareColor(){
+        if(!signature)return palette.bg==Color.WHITE?0xff686868:0xffb0b0b0;
+        float[] hsv=new float[3];
+        Color.colorToHSV(accent,hsv);
+        hsv[0]=(hsv[0]+240f)%360f;
+        hsv[1]=Math.max(.70f,hsv[1]);
+        hsv[2]=Math.max(.95f,hsv[2]);
+        return Color.HSVToColor(hsv);
+    }
     private void clearPin(){pins.clear();renderHistoryCards();}
     private void pin(String id){if(pendingDeletes.contains(id))return;pins.toggle(id);renderHistoryCards();}
     private void comparePins(){
