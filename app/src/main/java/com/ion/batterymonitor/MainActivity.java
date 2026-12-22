@@ -1837,7 +1837,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(8);history.addView(header,params);
             if(open){
                 int count=Math.min(remaining,items.size());
-                for(int i=0;i<count;i++)addSessionCard(items.get(i));
+                for(int i=0;i<count;i++)addSessionCard(items.get(i),true);
                 remaining-=count;more|=count<items.size();
             }
         }
@@ -1856,6 +1856,9 @@ public final class MainActivity extends Activity {
         history.addView(more);
     }
     private void addSessionCard(SessionEntry entry){
+        addSessionCard(entry,false);
+    }
+    private void addSessionCard(SessionEntry entry,boolean nested){
         SessionSummary summary=entry.summary;
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(MinimalStyle.ripple(this,MinimalStyle.card(this),6));
@@ -1926,6 +1929,7 @@ public final class MainActivity extends Activity {
         card.setOnClickListener(v->sessionDetails(entry));card.setFocusable(true);
         if(!"Recording".equals(summary.state))card.setOnLongClickListener(v->{pin(summary.uid);return true;});
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
+        if(nested)lp.setMarginStart(dp(16));
         history.addView("Recording".equals(summary.state)?card:new SwipeRow(card,entry),lp);
     }
 
