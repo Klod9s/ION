@@ -361,6 +361,9 @@ public final class MonitoringEngine {
         });
     }
     public void archive(android.net.Uri uri,boolean restore,boolean csv,Consumer<String> callback){
+        archive(uri,restore,csv,null,callback);
+    }
+    public void archive(android.net.Uri uri,boolean restore,boolean csv,java.util.Set<String> ids,Consumer<String> callback){
         if(!archiveBusy.compareAndSet(false,true)){
             main.post(()->callback.accept("Another archive operation is running."));return;
         }
@@ -395,7 +398,7 @@ public final class MonitoringEngine {
                     ensureStore();
                     staged=java.io.File.createTempFile("ion-export-",".tmp",context.getCacheDir());
                     try(java.io.OutputStream out=new java.io.BufferedOutputStream(new java.io.FileOutputStream(staged))){
-                        store.exportTo(out,csv);
+                        store.exportTo(out,csv,ids);
                     }
                     java.io.File file=staged;
                     archiveIo.execute(()->{
