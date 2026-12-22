@@ -77,9 +77,11 @@ public final class MainActivity extends Activity {
     private Button unitButton;
     private MonitoringSwitch monitoring;
     private TextView healthText,cycleText,retentionValue,capacityEstimate,designValue,confidenceValue,rangeValue;
-    private LinearLayout capacityHistory,pinBanner;
-    private String pinnedUid;
-    private boolean canPin;
+    private LinearLayout capacityHistory,pinDock;
+    private TextView clearPinsAction,sessionHint;
+    private View importAction,moreAction;
+    private android.widget.ImageButton compareAction,groupAction;
+    private final SessionPins pins=new SessionPins();
     private List<SessionEntry> displayedSessions=java.util.Collections.emptyList();
     private Button usageButton,access,restoreReminders;
     private SetupReminders setupBanner;
@@ -353,52 +355,34 @@ public final class MainActivity extends Activity {
         addAbout();
         content=body(1);
         LinearLayout toolbar=tabHeader("SESSIONS");
-        sessionCount=text("—",10,signature?0xffe3e1d9:muted);
-        sessionCount.setTypeface(Typeface.DEFAULT_BOLD);
-        sessionCount.setLetterSpacing(signature?.08f:.06f);
-        if(signature){
-            sessionCount.setSingleLine(true);
-            sessionCount.setPadding(dp(12),dp(7),dp(12),dp(7));
-            sessionCount.setBackground(MinimalStyle.solid(this,0xff20201e,palette.line,50));
-            // Leave enough room for the title at large font sizes and in split screen.
-            if(config.screenWidthDp/config.fontScale>=348){
-                LinearLayout.LayoutParams countParams=new LinearLayout.LayoutParams(-2,-2);
-                countParams.setMarginEnd(dp(4));
-                toolbar.addView(sessionCount,countParams);
-            }else content.addView(sessionCount,new LinearLayout.LayoutParams(-2,-2));
-        }else{
-            TextView hint=text("Tap to open · Swipe for actions",11,muted);
-            hint.setPadding(0,dp(8),0,dp(4));
-            content.addView(hint);
-            content.addView(sessionCount);
-        }
-        View importAction=signature?sessionHeaderIcon(R.drawable.ic_import,"Import sessions",v->importSessions())
+        sessionCount=text("—",10,muted);
+        importAction=signature?sessionHeaderIcon(R.drawable.ic_import,"Import sessions",v->importSessions())
                 :sessionAction("Import",v->importSessions());
-        View moreAction=signature?sessionHeaderIcon(R.drawable.ic_session_more,"More options",this::showSessionMenu)
+        moreAction=signature?sessionHeaderIcon(R.drawable.ic_session_more,"More options",this::showSessionMenu)
                 :sessionAction("More",this::showSessionMenu);
-        importAction.setId(R.id.ion_session_import);
-        moreAction.setId(R.id.ion_session_more);
-        toolbar.addView(importAction);
-        toolbar.addView(moreAction);
-        groupPicker=sessionAction("All sessions",v->chooseGroup(null));
-        groupPicker.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        groupPicker.setPadding(dp(12),0,dp(12),0);
-        content.addView(groupPicker,new LinearLayout.LayoutParams(-1,dp(44)));
-        pinBanner=new LinearLayout(this);
-        pinBanner.setGravity(Gravity.CENTER_VERTICAL);
-        pinBanner.setMinimumHeight(dp(40));
-        pinBanner.setBackground(signature?MinimalStyle.highlight(this):MinimalStyle.solid(this,palette.surface,palette.line,10));
-        pinBanner.setPadding(dp(12),0,dp(4),0);
-        pinBanner.setVisibility(View.GONE);
-        pinBanner.addView(text("Pinned as A · swipe or tap another to compare",13,accent),new LinearLayout.LayoutParams(0,-2,1));
-        TextView cancelPin=aboutTitle("Cancel",13);
-        cancelPin.setPadding(dp(12),dp(10),dp(12),dp(10));
-        cancelPin.setFocusable(true);
-        cancelPin.setOnClickListener(v->clearPin());
-        pinBanner.addView(cancelPin);
-        LinearLayout.LayoutParams bannerParams=new LinearLayout.LayoutParams(-1,-2);
-        bannerParams.setMargins(0,dp(4),0,dp(4));
-        content.addView(pinBanner,bannerParams);
+        importAction.setId(R.id.ion_session_import);moreAction.setId(R.id.ion_session_more);
+        toolbar.addView(importAction);toolbar.addView(moreAction);
+        clearPinsAction=sessionAction("Clear (0)",v->clearPin());
+        clearPinsAction.setVisibility(View.GONE);toolbar.addView(clearPinsAction);
+        LinearLayout filter=new LinearLayout(this);filter.setGravity(Gravity.CENTER_VERTICAL);filter.setMinimumHeight(dp(44));
+        groupPicker=text("All",14,accent);groupPicker.setTypeface(null,Typeface.BOLD);
+        groupPicker.setSingleLine(true);groupPicker.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        groupPicker.setGravity(Gravity.CENTER_VERTICAL);
+        filter.addView(groupPicker,new LinearLayout.LayoutParams(0,-2,1));
+        sessionHint=text("Tap to open · Swipe for actions",11,muted);
+        sessionHint.setPadding(dp(8),0,0,0);sessionHint.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        filter.addView(sessionHint,new LinearLayout.LayoutParams(-2,-2));
+        filter.setFocusable(true);filter.setOnClickListener(v->chooseGroups(java.util.Collections.emptyList()));
+        content.addView(filter,new LinearLayout.LayoutParams(-1,-2));
+        pinDock=new LinearLayout(this);pinDock.setGravity(Gravity.CENTER_VERTICAL);
+        pinDock.setPadding(dp(16),0,dp(16),dp(12));pinDock.setClipChildren(false);
+        compareAction=pinButton(R.drawable.ic_session_compare,"Compare",v->comparePins());
+        groupAction=pinButton(R.drawable.ic_session_group,"Group",v->chooseGroups(pins.snapshot()));
+        pinDock.addView(compareAction,new LinearLayout.LayoutParams(dp(60),dp(60)));
+        pinDock.addView(new android.widget.Space(this),new LinearLayout.LayoutParams(0,0,1));
+        pinDock.addView(groupAction,new LinearLayout.LayoutParams(dp(60),dp(60)));
+        FrameLayout.LayoutParams dockParams=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        frame.addView(pinDock,dockParams);pinDock.setVisibility(View.GONE);
         history=new LinearLayout(this);history.setOrientation(LinearLayout.VERTICAL);
         content.addView(history,new LinearLayout.LayoutParams(-1,-2));
         if(getLastNonConfigurationInstance() instanceof PendingUndo){
@@ -406,7 +390,7 @@ public final class MainActivity extends Activity {
             pendingDeletes.addAll(undo.ids);
             showUndo(undo.deadline);
         }
-        if(saved!=null){pinnedUid=saved.getString("pin_uid");selectedGroup=saved.getString("session_group","");
+        if(saved!=null){ArrayList<String> restoredPins=saved.getStringArrayList("pins");if(restoredPins!=null)for(String id:restoredPins)pins.toggle(id);selectedGroup=saved.getString("session_group","");
             exportIds=saved.getStringArrayList("export_ids");
             ArrayList<String> expanded=saved.getStringArrayList("expanded_groups");if(expanded!=null)expandedGroups.addAll(expanded); }
         showTab(saved==null?0:Math.max(0,Math.min(tabs.length-1,saved.getInt("tab",0))),false);
@@ -506,11 +490,7 @@ public final class MainActivity extends Activity {
         popup.showAsDropDown(anchor,0,0,android.view.Gravity.END);
     }
     private void sessionDetails(SessionEntry entry){
-        if(pinnedUid!=null){
-            if(pinnedUid.equals(entry.summary.uid)){clearPin();return;}
-            if("Recording".equals(entry.summary.state)){showMessage("Choose a finished session.");return;}
-            String first=pinnedUid;clearPin();openAnalysis(first,entry.summary.uid);return;
-        }
+        if(pins.size()>0){if(!"Recording".equals(entry.summary.state))pin(entry.summary.uid);return;}
         openAnalysis(entry.summary.uid,null);
     }
     private void openAnalysis(String first,String second){
@@ -518,20 +498,45 @@ public final class MainActivity extends Activity {
         if(second!=null)intent.putExtra(SessionAnalysisActivity.SECOND,second);
         startActivity(intent);
     }
-    private void clearPin(){pinnedUid=null;renderHistoryCards();}
-    private void pin(String id){pinnedUid=id;renderHistoryCards();}
+    private int compareColor(){return signature?0xffb0b0b0:palette.bg==Color.WHITE?0xff686868:0xffb0b0b0;}
+    private void clearPin(){pins.clear();renderHistoryCards();}
+    private void pin(String id){pins.toggle(id);renderHistoryCards();}
+    private void comparePins(){
+        if(!pins.canCompare())return;
+        List<String> ids=pins.snapshot();openAnalysis(ids.get(0),ids.get(1));
+    }
+    private android.widget.ImageButton pinButton(int icon,String label,View.OnClickListener action){
+        android.widget.ImageButton button=sessionIcon(icon,label,action);button.setStateListAnimator(null);button.setBackgroundTintList(null);
+        return button;
+    }
+    private void stylePinButton(android.widget.ImageButton b,boolean primary){
+        int ink=primary?palette.bg:b.isEnabled()?accent:muted;
+        b.setColorFilter(ink);b.setPadding(dp(12),dp(12),dp(12),dp(12));
+        b.setBackground(MinimalStyle.ripple(this,MinimalStyle.solid(this,primary?accent:palette.surface,primary?0:palette.line,30),30));
+        b.setElevation(dp(b.isEnabled()?5:2));
+    }
+    private void updatePins(){
+        boolean selected=pins.size()>0;
+        importAction.setVisibility(selected?View.GONE:View.VISIBLE);moreAction.setVisibility(selected?View.GONE:View.VISIBLE);
+        clearPinsAction.setText("Clear ("+pins.size()+")");clearPinsAction.setVisibility(selected?View.VISIBLE:View.GONE);
+        sessionHint.setVisibility(selected?View.GONE:View.VISIBLE);
+        boolean dock=selected&&selectedTab==1;
+        pinDock.setVisibility(dock?View.VISIBLE:View.GONE);
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)pinDock.getLayoutParams();
+        int bottom=pendingDeletes.isEmpty()?0:dp(64);
+        if(lp.bottomMargin!=bottom){lp.bottomMargin=bottom;pinDock.setLayoutParams(lp);}
+        body(1).setPadding(dp(18),dp(8),dp(18),dp(28)+(dock?dp(72):0)+(pendingDeletes.isEmpty()?0:dp(64)));
+        compareAction.setEnabled(pins.canCompare());compareAction.setContentDescription(pins.canCompare()?"Compare pinned sessions":"Compare requires exactly two pins");
+        stylePinButton(compareAction,false);stylePinButton(groupAction,true);
+    }
     private void cardMenu(View anchor,SessionEntry entry){
         if("Recording".equals(entry.summary.state)){
-            sessionPopup(anchor,new String[]{"View details"},-1,i->openAnalysis(entry.summary.uid,null));
-            return;
+            sessionPopup(anchor,new String[]{"View details"},-1,i->openAnalysis(entry.summary.uid,null));return;
         }
-        sessionPopup(anchor,new String[]{"View details",pinnedUid==null?"Compare with…":"Compare as B","Move to group","Delete"},3,i->{
+        sessionPopup(anchor,new String[]{"View details","Pin","Move to group","Delete"},3,i->{
             if(i==0)openAnalysis(entry.summary.uid,null);
-            else if(i==1){
-                if(pinnedUid!=null)sessionDetails(entry);
-                else compareFrom(entry.summary);
-            }
-            else if(i==2)chooseGroup(entry.summary.uid);
+            else if(i==1)pin(entry.summary.uid);
+            else if(i==2)chooseGroups(java.util.Collections.singletonList(entry.summary.uid));
             else queueDelete(java.util.Collections.singletonList(entry.summary.uid));
         });
     }
@@ -563,32 +568,50 @@ public final class MainActivity extends Activity {
         selectedGroup=group;visibleSessions=PAGE_SIZE;renderHistoryCards();
         pages[1].scrollTo(0,0);
     }
-    private void chooseGroup(String uid){
-        boolean browse=uid==null;
-        List<String> keys=new ArrayList<>(), titles=new ArrayList<>();
-        keys.add("");
-        if(browse){keys.add(CHARGING_GROUP);keys.add(DISCHARGING_GROUP);}
-        keys.addAll(customGroups());
+    private LinearLayout groupChoice(String title,Integer count,boolean active){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(52));
+        row.setPadding(dp(12),dp(8),dp(12),dp(8));row.setFocusable(true);
+        row.setBackground(MinimalStyle.ripple(this,MinimalStyle.solid(this,active?palette.selection:Color.TRANSPARENT,active?accent:0,6),6));
+        TextView label=text(title,15,active||count==null?accent:fg);label.setTypeface(null,active||count==null?Typeface.BOLD:Typeface.NORMAL);
+        label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setCompoundDrawablesRelativeWithIntrinsicBounds(count==null?R.drawable.ic_profile_add:0,0,count==null?0:R.drawable.ic_builder_done,0);
+        label.setCompoundDrawableTintList(ColorStateList.valueOf(active||count==null?accent:Color.TRANSPARENT));label.setCompoundDrawablePadding(dp(10));
+        row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        if(count!=null){TextView total=text(String.valueOf(count),13,active?accent:muted);total.setGravity(Gravity.CENTER);total.setMinWidth(dp(32));row.addView(total);}
+        return row;
+    }
+    private void chooseGroups(List<String> ids){
+        boolean browse=ids.isEmpty();
+        List<String> keys=new ArrayList<>();
+        if(browse){keys.add("");keys.add(CHARGING_GROUP);keys.add(DISCHARGING_GROUP);}
+        keys.addAll(customGroups());if(!browse)keys.add("");
+        String common=null;
+        for(String id:ids){String name=customGroup(id);if(common==null)common=name;else if(!common.equalsIgnoreCase(name)){common=null;break;}}
+        final String current=browse?selectedGroup:common;
+        ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(12),dp(12),dp(12),dp(12));scroll.addView(body);
+        TextView heading=text(browse?"Session groups":"Move to group",20,fg);heading.setTypeface(null,Typeface.BOLD);
+        heading.setPadding(dp(12),dp(6),dp(12),dp(14));body.addView(heading);
+        AlertDialog dialog=new MinimalStyle.Builder(this).setView(scroll).create();
         for(String key:keys){
             int count=0;for(SessionEntry e:visibleHistory())if(!browse&&key.isEmpty()?customGroup(e.summary.uid).isEmpty():matchesGroup(e,key))count++;
-            titles.add(!browse&&key.isEmpty()?"Ungrouped":groupTitle(key)+"  ·  "+count);
+            LinearLayout row=groupChoice(key.isEmpty()?(browse?"All":"Ungrouped"):groupTitle(key),count,key.equalsIgnoreCase(current));
+            row.setOnClickListener(v->{dialog.dismiss();if(browse)selectGroup(key);else moveGroup(ids,key);});body.addView(row);
         }
-        titles.add("New group");
-        boolean edit=browse&&!selectedGroup.isEmpty()&&!selectedGroup.startsWith("@");
-        if(edit)titles.add("Edit group");
-        new MinimalStyle.Builder(this).setTitle(browse?"Session groups":"Move to group")
-                .setItems(titles.toArray(new String[0]),(d,i)->{
-                    if(i<keys.size()){
-                        String key=keys.get(i);
-                        if(!browse){SharedPreferences.Editor change=groupMeta().edit();
-                            if(key.isEmpty())change.remove(uid);else change.putString(uid,key);
-                            change.apply();}
-                        selectGroup(key);
-                    }else if(i==keys.size())editGroup(null,uid);
-                    else editGroup(selectedGroup,null);
-                }).setNegativeButton("Cancel",null).show();
+        divider(body);
+        LinearLayout create=groupChoice("New group",null,false);
+        create.setOnClickListener(v->{dialog.dismiss();editGroup(null,browse?pins.snapshot():ids);});body.addView(create);
+        if(browse&&!selectedGroup.isEmpty()&&!selectedGroup.startsWith("@")){
+            LinearLayout edit=groupChoice("Edit group",null,false);edit.setOnClickListener(v->{dialog.dismiss();editGroup(selectedGroup,java.util.Collections.emptyList());});body.addView(edit);
+        }
+        dialog.setOnShowListener(v->MinimalStyle.decorate(dialog,false));dialog.show();
     }
-    private void editGroup(String existing,String uid){
+    private void moveGroup(List<String> ids,String key){
+        SharedPreferences.Editor change=groupMeta().edit();
+        for(String id:ids){if(key.isEmpty())change.remove(id);else change.putString(id,key);}
+        change.apply();pins.clear();if(!key.isEmpty())expandedGroups.add(key);selectGroup(key);
+    }
+    private void editGroup(String existing,List<String> ids){
         List<SessionEntry> rows=new ArrayList<>();
         for(SessionEntry e:visibleHistory())if(!"Recording".equals(e.summary.state))rows.add(e);
         if(rows.isEmpty()){showMessage("Save a session first.");return;}
@@ -601,11 +624,12 @@ public final class MainActivity extends Activity {
         String[] labels=new String[rows.size()];boolean[] checked=new boolean[rows.size()];
         for(int i=0;i<rows.size();i++){
             SessionSummary item=rows.get(i).summary;labels[i]=item.label();
-            checked[i]=uid!=null?uid.equals(item.uid):existing!=null&&existing.equalsIgnoreCase(customGroup(item.uid));
+            checked[i]=!ids.isEmpty()?ids.contains(item.uid):existing!=null&&existing.equalsIgnoreCase(customGroup(item.uid));
         }
         MinimalStyle.Builder builder=new MinimalStyle.Builder(this);
-        builder.setCustomTitle(header).setMultiChoiceItems(labels,checked,(d,i,value)->checked[i]=value)
-                .setPositiveButton("Save",null).setNegativeButton("Cancel",null);
+        if(ids.isEmpty())builder.setCustomTitle(header).setMultiChoiceItems(labels,checked,(d,i,value)->checked[i]=value);
+        else {header.addView(text(ids.size()+" selected sessions",12,muted));builder.setView(header);}
+        builder.setPositiveButton("Save",null).setNegativeButton("Cancel",null);
         if(existing!=null)builder.setNeutralButton("Ungroup all",(d,w)->{
             new MinimalStyle.Builder(this).setTitle("Remove group?").setMessage("All sessions will be kept.")
                 .setPositiveButton("Ungroup",(confirm,which)->{
@@ -625,6 +649,7 @@ public final class MainActivity extends Activity {
                 name.setError("Choose a different group name");return;
             }
             if(customGroups().contains(value)&&!value.equalsIgnoreCase(existing)){name.setError("Group already exists");return;}
+            if(!ids.isEmpty()){moveGroup(ids,value);dialog.dismiss();return;}
             boolean any=false;for(boolean item:checked)any|=item;
             if(!any){showMessage("Select at least one session.");return;}
             SharedPreferences.Editor change=groupMeta().edit();
@@ -632,7 +657,7 @@ public final class MainActivity extends Activity {
                 if(existing.equalsIgnoreCase(String.valueOf(entry.getValue())))change.putString(entry.getKey(),value);
             if(existing!=null)for(int i=0;i<rows.size();i++)if(!checked[i]&&existing.equalsIgnoreCase(customGroup(rows.get(i).summary.uid)))change.remove(rows.get(i).summary.uid);
             for(int i=0;i<rows.size();i++)if(checked[i])change.putString(rows.get(i).summary.uid,value);
-            change.apply();dialog.dismiss();selectGroup(value);
+            change.apply();dialog.dismiss();pins.clear();expandedGroups.add(value);selectGroup(value);
         });
     }
     private void compareFrom(SessionSummary first){
@@ -682,7 +707,7 @@ public final class MainActivity extends Activity {
     }
     private void queueDelete(java.util.Collection<String> ids){
         pendingDeletes.addAll(ids);
-        if(pendingDeletes.contains(pinnedUid))pinnedUid=null;
+        pins.remove(pendingDeletes);
         showUndo(android.os.SystemClock.uptimeMillis()+5500);
     }
     private void showUndo(long deadline){
@@ -866,6 +891,7 @@ public final class MainActivity extends Activity {
             indicators[i].setBackgroundColor(chosen?accent:android.graphics.Color.TRANSPARENT);
             ((View)tabs[i].getParent()).setSelected(chosen);
         }
+        if(pinDock!=null)updatePins();
         updateLiveReadings();
         if(lastSnapshot!=null)renderValues(lastSnapshot,false);
         if(refresh&&active){
@@ -878,7 +904,7 @@ public final class MainActivity extends Activity {
     @Override public Object onRetainNonConfigurationInstance(){
         return pendingDeletes.isEmpty()?null:new PendingUndo(pendingDeletes,undoDeadline);
     }
-    @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putString("pin_uid",pinnedUid);state.putString("session_group",selectedGroup);state.putStringArrayList("export_ids",exportIds);state.putStringArrayList("expanded_groups",new ArrayList<>(expandedGroups));super.onSaveInstanceState(state);}
+    @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putStringArrayList("pins",new ArrayList<>(pins.snapshot()));state.putString("session_group",selectedGroup);state.putStringArrayList("export_ids",exportIds);state.putStringArrayList("expanded_groups",new ArrayList<>(expandedGroups));super.onSaveInstanceState(state);}
     private LinearLayout metricRow(){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBaselineAligned(false);
@@ -1739,8 +1765,8 @@ public final class MainActivity extends Activity {
         engine.history(rows->{
             if(!active||generation!=historyGeneration)return;
             displayedSessions=rows==null?java.util.Collections.emptyList():rows;
-            if(pinnedUid!=null){boolean found=false;for(SessionEntry entry:displayedSessions)if(pinnedUid.equals(entry.summary.uid)&&!"Recording".equals(entry.summary.state))found=true;if(!found)pinnedUid=null;}
-            if(rows==null){history.removeAllViews();pinBanner.setVisibility(View.GONE);groupPicker.setText("Session groups");sessionCount.setText("—");history.addView(text("History unavailable",13,muted));return;}
+            if(rows!=null){java.util.Set<String> available=new java.util.HashSet<>();for(SessionEntry e:rows)if(!"Recording".equals(e.summary.state))available.add(e.summary.uid);pins.retain(available);}
+            if(rows==null){history.removeAllViews();updatePins();groupPicker.setText("Session groups");sessionCount.setText("—");history.addView(text("History unavailable",13,muted));return;}
             renderHistoryCards();
         });
     }
@@ -1749,10 +1775,8 @@ public final class MainActivity extends Activity {
             if(!selectedGroup.isEmpty()&&!selectedGroup.startsWith("@")&&!customGroups().contains(selectedGroup))selectedGroup="";
             List<SessionEntry> rows=new ArrayList<>();
             for(SessionEntry entry:all)if(matchesGroup(entry,selectedGroup))rows.add(entry);
-            groupPicker.setText(groupTitle(selectedGroup)+"  ·  "+rows.size()+"  ▾");
-            int allSaved=0;for(SessionEntry entry:all)if(!"Recording".equals(entry.summary.state))allSaved++;
-            canPin=allSaved>=2;
-            history.removeAllViews();pinBanner.setVisibility(pinnedUid!=null?View.VISIBLE:View.GONE);
+            groupPicker.setText((selectedGroup.isEmpty()?"All":groupTitle(selectedGroup))+"  ·  "+rows.size());
+            history.removeAllViews();updatePins();
             if(rows.isEmpty()){
                 sessionCount.setText("0 SAVED");
                 TextView empty=text(selectedGroup.isEmpty()?"Turn on monitoring to see sessions here.":"No sessions in this group.",14,muted);
@@ -1823,19 +1847,24 @@ public final class MainActivity extends Activity {
             heading.setText(line);
         }
         title.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        boolean pinned=summary.uid.equals(pinnedUid);
+        String pinBadge=pins.badge(summary.uid);
+        boolean pinned=pinBadge!=null;
+        int pinFill="A".equals(pinBadge)?accent:compareColor();
+        int pinInk=palette.bg;
         if(pinned){
             title.setMinimumHeight(dp(44));
-            heading.setTextColor(Color.WHITE);
-            TextView badge=aboutTitle("A",14);
-            badge.setTextColor(signature?palette.onAccent:Color.WHITE);
+            heading.setText(date+"  ·  "+time);heading.setTextColor(pinInk);
+            TextView badge=aboutTitle(pinBadge,14);
+            badge.setTextColor(pinFill);
             badge.setGravity(Gravity.CENTER);
-            badge.setBackground(signature?MinimalStyle.solid(this,accent,0,8):MinimalStyle.solid(this,Color.BLACK,Color.WHITE,8));
+            badge.setBackground(MinimalStyle.solid(this,pinInk,0,8));
             LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(dp(26),dp(26));
             badgeParams.rightMargin=dp(7);
             title.addView(badge,badgeParams);
-            card.setBackground(signature?MinimalStyle.highlight(this):MinimalStyle.solid(this,Color.BLACK,Color.WHITE,6));
+            card.setBackground(MinimalStyle.solid(this,pinFill,pinFill,signature?16:6));
             card.setPadding(dp(18),dp(4),dp(8),dp(10));
+        }else if(pins.size()>0){
+            title.setMinimumHeight(dp(44));
         }else if(signature){
             title.addView(sessionHeaderIcon(R.drawable.ic_session_more,"Session options",v->cardMenu(v,entry)));
         }else{
@@ -1848,11 +1877,11 @@ public final class MainActivity extends Activity {
             title.addView(more,new LinearLayout.LayoutParams(-2,dp(44)));
         }
         card.addView(title);
-        int secondary=pinned?(signature?0xffe8e5d9:0xffd0d0d0):muted;
+        int secondary=pinned?pinInk:muted;
         LinearLayout stats=new LinearLayout(this);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(0,0,dp(10),0);
-        TextView levels=text(entry.levels,16,pinned?Color.WHITE:fg);
+        TextView levels=text(entry.levels,16,pinned?pinInk:fg);
         levels.setTypeface(Typeface.DEFAULT_BOLD);
         levels.setFontFeatureSettings("tnum");
         stats.addView(levels,new LinearLayout.LayoutParams(0,-2,1));
@@ -1864,12 +1893,13 @@ public final class MainActivity extends Activity {
         mode.setPadding(0,dp(3),0,dp(2));
         card.addView(mode);
         if(entry.startLevel>=0&&entry.startLevel<=100&&entry.endLevel>=0&&entry.endLevel<=100){
-            LevelRange range=new LevelRange(entry.startLevel,entry.endLevel,pinned);
+            LevelRange range=new LevelRange(entry.startLevel,entry.endLevel,pinned,pinFill);
             LinearLayout.LayoutParams rangeParams=new LinearLayout.LayoutParams(-1,dp(8));
             rangeParams.setMargins(0,dp(6),dp(10),0);
             card.addView(range,rangeParams);
         }
         card.setOnClickListener(v->sessionDetails(entry));card.setFocusable(true);
+        if(!"Recording".equals(summary.state))card.setOnLongClickListener(v->{pin(summary.uid);return true;});
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
         history.addView("Recording".equals(summary.state)?card:new SwipeRow(card,entry),lp);
     }
@@ -1879,13 +1909,13 @@ public final class MainActivity extends Activity {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float start,end;
         private final int track,ink,surface;
-        LevelRange(double start,double end,boolean pinned){
+        LevelRange(double start,double end,boolean pinned,int pinFill){
             super(MainActivity.this);
             this.start=(float)start/100f;
             this.end=(float)end/100f;
-            track=pinned?(signature?0xff625e43:0xff555555):palette.line;
-            ink=signature?accent:pinned?Color.WHITE:fg;
-            surface=pinned?(signature?palette.selection:Color.BLACK):palette.surface;
+            track=pinned?palette.bg:palette.line;
+            ink=pinned?palette.bg:signature?accent:fg;
+            surface=pinned?pinFill:palette.surface;
             paint.setStrokeCap(Paint.Cap.ROUND);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
@@ -1954,7 +1984,6 @@ public final class MainActivity extends Activity {
             return false;
         }
         private void slide(float dx){
-            if(dx<0&&!canPin&&pinnedUid==null)dx=0;
             card.setTranslationX(dx);
             invalidate();
         }
@@ -1966,10 +1995,9 @@ public final class MainActivity extends Activity {
         }
         private void drawAction(Canvas canvas,float dx){
             boolean deleting=dx>0;
-            boolean unpin=entry.summary.uid.equals(pinnedUid);
-            boolean compare=pinnedUid!=null&&!unpin;
-            int ink=deleting?DELETE_RED:signature?(compare?palette.onAccent:accent):compare?Color.BLACK:Color.WHITE;
-            paint.setColor(deleting?0xff3a1b22:signature?(compare?accent:palette.selection):compare?Color.WHITE:Color.BLACK);
+            boolean unpin=pins.contains(entry.summary.uid);
+            int ink=deleting?DELETE_RED:palette.bg;
+            paint.setColor(deleting?0xff3a1b22:unpin?fg:pins.size()==0?accent:compareColor());
             int radius=dp(signature?16:6);
             canvas.drawRoundRect(0,0,getWidth(),getHeight(),radius,radius,paint);
             canvas.save();
@@ -1987,16 +2015,9 @@ public final class MainActivity extends Activity {
                 trash.draw(canvas);
                 canvas.drawText("Delete",left+size+dp(8),baseline,paint);
             }else{
-                String label=unpin?"Unpin":compare?"Compare as B":"Pin as A";
+                String label=unpin?"Unpin":"Pin";
                 float x=getWidth()-dp(18)-paint.measureText(label);
                 canvas.drawText(label,x,baseline,paint);
-                if(!unpin){
-                    float size=dp(24),left=x-dp(8)-size;
-                    canvas.drawRoundRect(left,cy-size/2,left+size,cy+size/2,dp(8),dp(8),paint);
-                    paint.setColor(compare?(signature?accent:Color.WHITE):(signature?palette.onAccent:0xff0d121a));
-                    String letter=compare?"B":"A";
-                    canvas.drawText(letter,left+(size-paint.measureText(letter))/2,baseline,paint);
-                }
             }
             canvas.restore();
         }
@@ -2014,8 +2035,7 @@ public final class MainActivity extends Activity {
                 float dx=card.getTranslationX();
                 if(action==MotionEvent.ACTION_UP&&getWidth()>0&&Math.abs(dx)>=getWidth()*.4f){
                     if(dx>0)queueDelete(java.util.Collections.singletonList(entry.summary.uid));
-                    else if(pinnedUid==null)pin(entry.summary.uid);
-                    else sessionDetails(entry);
+                    else pin(entry.summary.uid);
                 }else{
                     card.animate().translationX(0).setDuration(150).setUpdateListener(a->invalidate()).start();
                 }
