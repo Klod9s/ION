@@ -329,6 +329,12 @@ public final class MonitoringEngine {
             main.post(()->callback.accept(result));
         });
     }
+    public void groupIds(String group,Consumer<List<String>> callback){
+        worker.execute(()->{
+            try{ensureStore();List<String> ids=store.groupIds(group);main.post(()->callback.accept(ids));}
+            catch(RuntimeException e){Log.e("IonMonitor","Cannot read group",e);main.post(()->callback.accept(null));}
+        });
+    }
     public void finishedIds(Consumer<List<String>> callback){
         worker.execute(()->{
             try{
