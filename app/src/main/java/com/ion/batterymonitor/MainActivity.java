@@ -55,7 +55,9 @@ public final class MainActivity extends Activity {
     private boolean active, startAfterPermission;
     private MonitoringEngine engine;
     private LinearLayout content,history;
-    private TextView sessionCount;
+    private TextView sessionCount, groupPicker;
+    private String selectedGroup="";
+    private static final String CHARGING_GROUP="@charging", DISCHARGING_GROUP="@discharging";
     private int historyGeneration;
     private static final int PAGE_SIZE=20;
     private int visibleSessions=PAGE_SIZE;
@@ -376,6 +378,10 @@ public final class MainActivity extends Activity {
         moreAction.setId(R.id.ion_session_more);
         toolbar.addView(importAction);
         toolbar.addView(moreAction);
+        groupPicker=sessionAction("All sessions",v->chooseGroup(null));
+        groupPicker.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        groupPicker.setPadding(dp(12),0,dp(12),0);
+        content.addView(groupPicker,new LinearLayout.LayoutParams(-1,dp(44)));
         pinBanner=new LinearLayout(this);
         pinBanner.setGravity(Gravity.CENTER_VERTICAL);
         pinBanner.setMinimumHeight(dp(40));
@@ -515,13 +521,113 @@ public final class MainActivity extends Activity {
             sessionPopup(anchor,new String[]{"View details"},-1,i->openAnalysis(entry.summary.uid,null));
             return;
         }
-        sessionPopup(anchor,new String[]{"View details",pinnedUid==null?"Compare with…":"Compare as B","Delete"},2,i->{
+        sessionPopup(anchor,new String[]{"View details",pinnedUid==null?"Compare with…":"Compare as B","Move to group","Delete"},3,i->{
             if(i==0)openAnalysis(entry.summary.uid,null);
             else if(i==1){
                 if(pinnedUid!=null)sessionDetails(entry);
                 else compareFrom(entry.summary);
             }
+            else if(i==2)chooseGroup(entry.summary.uid);
             else queueDelete(java.util.Collections.singletonList(entry.summary.uid));
+        });
+    }
+    private SharedPreferences groupMeta(){
+        return getSharedPreferences("session_groups",MODE_PRIVATE);
+    }
+    private String customGroup(String uid){return groupMeta().getString(uid,"");}
+    private java.util.SortedSet<String> customGroups(){
+        java.util.SortedSet<String> names=new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for(SessionEntry e:visibleHistory()){
+            String name=customGroup(e.summary.uid);
+            if(!name.isEmpty())names.add(name);
+        }
+        return names;
+    }
+    private boolean matchesGroup(SessionEntry e,String group){
+        if(group.isEmpty())return true;
+        if(CHARGING_GROUP.equals(group))return "Charging".equals(e.summary.mode)||"Full".equals(e.summary.mode)||e.summary.plug!=null;
+        if(DISCHARGING_GROUP.equals(group))return "Discharging".equals(e.summary.mode)&&e.summary.plug==null;
+        return group.equalsIgnoreCase(customGroup(e.summary.uid));
+    }
+    private String groupTitle(String group){
+        if(group.isEmpty())return "All sessions";
+        if(CHARGING_GROUP.equals(group))return "Charging";
+        if(DISCHARGING_GROUP.equals(group))return "Discharging";
+        return group;
+    }
+    private void selectGroup(String group){
+        selectedGroup=group;visibleSessions=PAGE_SIZE;renderHistoryCards();
+        pages[1].scrollTo(0,0);
+    }
+    private void chooseGroup(String uid){
+        boolean browse=uid==null;
+        List<String> keys=new ArrayList<>(), titles=new ArrayList<>();
+        keys.add("");
+        if(browse){keys.add(CHARGING_GROUP);keys.add(DISCHARGING_GROUP);}
+        keys.addAll(customGroups());
+        for(String key:keys){
+            int count=0;for(SessionEntry e:visibleHistory())if(matchesGroup(e,key))count++;
+            titles.add(!browse&&key.isEmpty()?"Ungrouped":groupTitle(key)+"  ·  "+count);
+        }
+        titles.add("New group");
+        boolean edit=browse&&!selectedGroup.isEmpty()&&!selectedGroup.startsWith("@");
+        if(edit)titles.add("Edit group");
+        new MinimalStyle.Builder(this).setTitle(browse?"Session groups":"Move to group")
+                .setItems(titles.toArray(new String[0]),(d,i)->{
+                    if(i<keys.size()){
+                        String key=keys.get(i);
+                        if(!browse){SharedPreferences.Editor change=groupMeta().edit();
+                            if(key.isEmpty())change.remove(uid);else change.putString(uid,key);
+                            change.apply();}
+                        selectGroup(key);
+                    }else if(i==keys.size())editGroup(null,uid);
+                    else editGroup(selectedGroup,null);
+                }).setNegativeButton("Cancel",null).show();
+    }
+    private void editGroup(String existing,String uid){
+        List<SessionEntry> rows=new ArrayList<>();
+        for(SessionEntry e:visibleHistory())if(!"Recording".equals(e.summary.state))rows.add(e);
+        if(rows.isEmpty()){showMessage("Save a session first.");return;}
+        EditText name=new EditText(this);name.setSingleLine(true);name.setHint("Group name");
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(48)});
+        if(existing!=null)name.setText(existing);
+        LinearLayout header=new LinearLayout(this);header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(20),dp(12),dp(20),dp(8));
+        header.addView(text(existing==null?"New group":"Edit group",18,fg));header.addView(name);
+        String[] labels=new String[rows.size()];boolean[] checked=new boolean[rows.size()];
+        for(int i=0;i<rows.size();i++){
+            SessionSummary item=rows.get(i).summary;labels[i]=item.label();
+            checked[i]=uid!=null?uid.equals(item.uid):existing!=null&&existing.equalsIgnoreCase(customGroup(item.uid));
+        }
+        MinimalStyle.Builder builder=new MinimalStyle.Builder(this);
+        builder.setCustomTitle(header).setMultiChoiceItems(labels,checked,(d,i,value)->checked[i]=value)
+                .setPositiveButton("Save",null).setNegativeButton("Cancel",null);
+        if(existing!=null)builder.setNeutralButton("Ungroup all",(d,w)->{
+            new MinimalStyle.Builder(this).setTitle("Remove group?").setMessage("All sessions will be kept.")
+                .setPositiveButton("Ungroup",(confirm,which)->{
+                    SharedPreferences.Editor change=groupMeta().edit();
+                    for(java.util.Map.Entry<String,?> entry:groupMeta().getAll().entrySet())
+                        if(existing.equalsIgnoreCase(String.valueOf(entry.getValue())))change.remove(entry.getKey());
+                    change.apply();selectGroup("");
+                }).setNegativeButton("Cancel",null).show();
+        });
+        AlertDialog dialog=builder.show();
+        if(dialog.getWindow()!=null)dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=name.getText().toString().trim();
+            if(value.isEmpty()||value.startsWith("@")||value.equalsIgnoreCase("All")||value.equalsIgnoreCase("All sessions")
+                    ||value.equalsIgnoreCase("Charging")||value.equalsIgnoreCase("Discharging")||value.equalsIgnoreCase("Ungrouped")
+                    ||value.equalsIgnoreCase("New group")||value.equalsIgnoreCase("Edit group")){
+                name.setError("Choose a different group name");return;
+            }
+            if(customGroups().contains(value)&&!value.equalsIgnoreCase(existing)){name.setError("Group already exists");return;}
+            boolean any=false;for(boolean item:checked)any|=item;
+            if(!any){showMessage("Select at least one session.");return;}
+            SharedPreferences.Editor change=groupMeta().edit();
+            if(existing!=null)for(java.util.Map.Entry<String,?> entry:groupMeta().getAll().entrySet())
+                if(existing.equalsIgnoreCase(String.valueOf(entry.getValue())))change.remove(entry.getKey());
+            for(int i=0;i<rows.size();i++)if(checked[i])change.putString(rows.get(i).summary.uid,value);
+            change.apply();dialog.dismiss();selectGroup(value);
         });
     }
     private void compareFrom(SessionSummary first){
@@ -1616,11 +1722,16 @@ public final class MainActivity extends Activity {
         });
     }
     private void renderHistoryCards(){
-            List<SessionEntry> rows=visibleHistory();
+            List<SessionEntry> all=visibleHistory();
+            if(!selectedGroup.isEmpty()&&!selectedGroup.startsWith("@")&&!customGroups().contains(selectedGroup))selectedGroup="";
+            List<SessionEntry> rows=new ArrayList<>();
+            for(SessionEntry entry:all)if(matchesGroup(entry,selectedGroup))rows.add(entry);
+            groupPicker.setText(groupTitle(selectedGroup)+"  ·  "+rows.size()+"  ▾");
+            canPin=false;
             history.removeAllViews();pinBanner.setVisibility(pinnedUid!=null?View.VISIBLE:View.GONE);
             if(rows.isEmpty()){
                 sessionCount.setText("0 SAVED");
-                TextView empty=text("Turn on monitoring to see sessions here.",14,muted);
+                TextView empty=text(selectedGroup.isEmpty()?"Turn on monitoring to see sessions here.":"No sessions in this group.",14,muted);
                 empty.setPadding(dp(16),dp(18),dp(16),dp(18));
                 empty.setBackground(MinimalStyle.card(this));
                 LinearLayout.LayoutParams emptyParams=new LinearLayout.LayoutParams(-1,-2);
@@ -1699,6 +1810,7 @@ public final class MainActivity extends Activity {
         stats.addView(text(ReadingFormat.time(summary.duration),13,secondary));
         card.addView(stats);
         String status="Completed".equals(summary.state)?summary.mode:summary.mode+" · "+summary.state;
+        String group=customGroup(summary.uid);if(!group.isEmpty())status+=" · "+group;
         TextView mode=text(status,12,"Recording".equals(summary.state)?accent:secondary);
         mode.setPadding(0,dp(3),0,dp(2));
         card.addView(mode);
