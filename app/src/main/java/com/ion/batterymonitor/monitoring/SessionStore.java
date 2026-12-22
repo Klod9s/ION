@@ -359,6 +359,18 @@ final class SessionStore extends SQLiteOpenHelper {
         }
         return result;
     }
+    List<String> groupIds(String group){
+        List<String> ids=new ArrayList<>();
+        java.util.Map<String,?> membership=groups.getAll();
+        try(Cursor rows=getReadableDatabase().rawQuery("SELECT uid,mode,charging_ms FROM sessions WHERE state<>'Recording'",null)){
+            while(rows.moveToNext()){
+                String uid=rows.getString(0),mode=rows.getString(1);
+                boolean charging="Charging".equals(mode)||"Full".equals(mode)||!rows.isNull(2);
+                if("@charging".equals(group)?charging:"@discharging".equals(group)?"Discharging".equals(mode)&&!charging:group.equalsIgnoreCase(String.valueOf(membership.get(uid))))ids.add(uid);
+            }
+        }
+        return ids;
+    }
     List<String> finishedIds(){
         List<String> ids=new ArrayList<>();
         try(Cursor rows=getReadableDatabase().rawQuery("SELECT uid FROM sessions WHERE state<>?",new String[]{"Recording"})){
