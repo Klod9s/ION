@@ -2028,11 +2028,16 @@ public final class MainActivity extends Activity {
             if(dx!=0)drawAction(canvas,dx);
             super.dispatchDraw(canvas);
         }
+        private int blendUnpinGray(){
+            // Neutral gray strip, like ONYX Signature's muted unpin treatment.
+            return 0xff555555;
+        }
         private void drawAction(Canvas canvas,float dx){
             boolean deleting=dx>0;
             boolean unpin=pins.contains(entry.summary.uid);
-            int ink=deleting?DELETE_RED:palette.bg;
-            paint.setColor(deleting?0xff3a1b22:unpin?fg:pins.size()==0?accent:compareColor());
+            int ink=deleting?DELETE_RED:signature&&unpin?muted:palette.bg;
+            int unpinFill=signature?blendUnpinGray():fg;
+            paint.setColor(deleting?0xff3a1b22:unpin?unpinFill:pins.size()==0?accent:compareColor());
             int radius=dp(signature?16:6);
             canvas.drawRoundRect(0,0,getWidth(),getHeight(),radius,radius,paint);
             canvas.save();
