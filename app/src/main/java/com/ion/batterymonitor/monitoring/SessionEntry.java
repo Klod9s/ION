@@ -117,6 +117,32 @@ public final class SessionEntry {
         return SessionMode.direction(summary.mode)*monitor.total;
     }
 
+    // Presentation only. Use the same observed span for charge and time, never the
+    // entire plugged-in duration or the subset covered by power samples.
+    public double counterCurrentMa(){
+        long ms=rateTime();
+        if(!directional() || ms<60000 || ms>summary.levelMs || summary.levelMs>summary.duration)
+            return Double.NaN;
+        double mah=SessionMode.direction(summary.mode)*counterChange;
+        // Endpoints across a pause can include idle drift. Only fully covered
+        // active counter intervals can replace missing or mismatched endpoints.
+        if(ms!=summary.levelMs || !Double.isFinite(mah))
+            mah=monitor!=null && monitor.covered==ms?monitor.total:Double.NaN;
+        double ma=mah*3600000.0/ms;
+        return ma>0 && ma<=30000?ma:Double.NaN;
+    }
+
+    public double averageCurrentMa(){
+        double ma=counterCurrentMa();
+        if(Double.isFinite(ma))return ma;
+        return directional() && summary.covered>0 && summary.covered<=summary.samplingDuration()
+                ?summary.mah*3600000.0/summary.covered:Double.NaN;
+    }
+
+    public boolean limitedSampling(){
+        return directional() && summary.covered<summary.samplingDuration()*0.5;
+    }
+
     public long projectedMinutes() {
         // Live Monitor uses the current uninterrupted run. Never extrapolate a paused connection.
         if(summary.plug!=null && summary.plug.sampleMs!=summary.levelMs)return -1;

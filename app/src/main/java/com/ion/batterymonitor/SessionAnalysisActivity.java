@@ -73,7 +73,7 @@ public final class SessionAnalysisActivity extends Activity {
     static String fmt(double v,String f){return Double.isFinite(v)?String.format(Locale.getDefault(),f,v):"—";}
     private static double ratio(double a,double b){return Double.isFinite(a)&&Double.isFinite(b)&&b>0?a/b:Double.NaN;}
     private static double avg(SessionEntry e){return ratio(e.summary.wh*3600000,e.summary.covered);}
-    private static String coverage(SessionEntry e){return fmt(ratio(e.summary.covered*100.0,e.summary.samplingDuration()),"%.0f%%");}
+    private static String coverage(SessionEntry e){return fmt(ratio(e.summary.covered*100.0,e.summary.samplingDuration()),"%.1f%%");}
     private static String rate(double mah,double ms){return fmt(ratio(mah*3600000,ms),"%.1f mA");}
     private void section(String title,Runnable info,boolean expanded,java.util.function.Consumer<LinearLayout> populate){
         LinearLayout shell=card(title);
@@ -211,13 +211,12 @@ public final class SessionAnalysisActivity extends Activity {
         if(e.directional()){
             LinearLayout average=gridRow(energy);
             metric(average,"Average power",ReadingFormat.power(avg(e)));
-            metric(average,"Average current",rate(session.mah,session.covered));
+            metric(average,"Average current",ReadingFormat.current(e.averageCurrentMa()));
             LinearLayout peaks=gridRow(energy);
             metric(peaks,"Peak power",ReadingFormat.power(e.peakW));
             metric(peaks,"Peak temperature",fmt(e.maxTemp,"%.1f °C"));
-            LinearLayout measured=gridRow(energy);
-            metric(measured,"Sampled charge",ReadingFormat.counterChange(session.covered>0?session.mah:Double.NaN));
-            metric(measured,"Measured energy",fmt(session.covered>0?session.wh:Double.NaN,"%.3f Wh"));
+            if(e.limitedSampling())
+                energy.addView(text("Limited sampling · "+coverage(e)+" power sample coverage",12,palette.muted,false));
         }else{
             LinearLayout readings=gridRow(energy);
             metric(readings,"Peak temperature",fmt(e.maxTemp,"%.1f °C"));
@@ -281,16 +280,27 @@ public final class SessionAnalysisActivity extends Activity {
             content.addView(MinimalStyle.heading(this,"Sample coverage",null));
             content.addView(new TimeSplitBar(this,new TimeSplit(s.samplingDuration(),s.covered,gap),"Measured","Unmeasured"),
                     new LinearLayout.LayoutParams(-1,-2));
+            row(content,"Sample coverage",coverage(e));
             row(content,"Measured",time(s.covered));
             row(content,"Unmeasured",time(gap));
             row(content,"Sampled charge",fmt(s.covered>0?s.mah:Double.NaN,"%.2f mAh"));
-            content.addView(text("Average power, current, sampled charge and energy use only valid samples. Scheduled sampling pauses when the screen turns off.",14,palette.muted,false));
+            row(content,"Measured energy",fmt(s.covered>0?s.wh:Double.NaN,"%.3f Wh"));
+            String source=Double.isFinite(e.counterCurrentMa())
+                    ?"Average current uses the charge counter over "+time(e.rateTime())+" of observed "+("Charging".equals(s.mode)?"charging.":"discharge.")
+                    :Double.isFinite(e.averageCurrentMa())?"Average current uses only the sampled intervals because the counter was unavailable or unreliable."
+                    :"There are no reliable readings for average current.";
+            content.addView(text(source+" Power, sampled charge and measured energy cover only valid samples. Scheduled power sampling pauses while the screen is off. Limited sampling means less than half the time was sampled.",14,palette.muted,false));
         }
         if(s.plug!=null)content.addView(text("Charging time follows the phone’s status. Speed uses only intervals with charging readings at both ends. Time at full and pauses are excluded. Health uses the largest qualifying uninterrupted charge.",14,palette.muted,false));
         row(content,"Counter change",ReadingFormat.counterChange(e.counterChange));
         content.addView(text("The total uses the net counter change or, if unavailable, Monitor’s fully covered counter readings. Est. uses the level change and battery capacity. A partial total ends at the last observation.",14,palette.muted,false));
         new MinimalStyle.Builder(this).setTitle("Battery readings").setView(scroll).setPositiveButton(android.R.string.ok,null).show();
     }
+    private static String currentSource(SessionEntry e){
+        if(Double.isFinite(e.counterCurrentMa()))return "Charge counter";
+        return Double.isFinite(e.averageCurrentMa())?"Power samples":"—";
+    }
+
     private void pair(LinearLayout c,String label,String a,String b){
         c.addView(text(label,12,palette.muted,false));
         LinearLayout values=new LinearLayout(this);values.setPadding(0,dp(3),0,dp(10));
@@ -338,7 +348,8 @@ public final class SessionAnalysisActivity extends Activity {
         }
         pair(metrics,"Sample coverage",coverage(a),coverage(b));
         pair(metrics,"Average power",fmt(avg(a),"%.2f W"),fmt(avg(b),"%.2f W"));
-        pair(metrics,"Average current",rate(a.summary.mah,a.summary.covered),rate(b.summary.mah,b.summary.covered));
+        pair(metrics,"Average current",ReadingFormat.current(a.averageCurrentMa()),ReadingFormat.current(b.averageCurrentMa()));
+        pair(metrics,"Current source",currentSource(a),currentSource(b));
         pair(metrics,"Counter change",ReadingFormat.counterChange(a.counterChange),ReadingFormat.counterChange(b.counterChange));
         pair(metrics,"Screen on",time(a.onMs),time(b.onMs));pair(metrics,"Screen off",time(a.offMs),time(b.offMs));
         pair(metrics,"Screen-on current",rate(a.screenMah(true),a.screenCovered(true)),rate(b.screenMah(true),b.screenCovered(true)));

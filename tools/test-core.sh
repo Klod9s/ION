@@ -15,3 +15,7 @@ javac --release 11 -cp "$out" -d "$out" \
     "$monitor/UsageTimeline.java" "$monitor/AppUsage.java" "$monitor/DrainWindows.java" \
     app/src/test/java/com/ion/batterymonitor/monitoring/AnalysisChecks.java
 java -cp "$out" com.ion.batterymonitor.monitoring.AnalysisChecks
+javac --release 11 -cp "$out" -d "$out" \
+    "$monitor/SessionEntry.java" "$monitor/SessionSummary.java" "$monitor/ChargeCurve.java" "$monitor/ScreenOffTime.java" \
+    app/src/test/java/com/ion/batterymonitor/monitoring/SessionCurrentChecks.java
+java -cp "$out" com.ion.batterymonitor.monitoring.SessionCurrentChecks
