@@ -380,7 +380,10 @@ final class SessionStore extends SQLiteOpenHelper {
         return getWritableDatabase().delete("sessions","uid=? AND state<>?",new String[]{uid,"Recording"})==1;
     }
     void exportTo(java.io.OutputStream output,boolean csv) throws java.io.IOException,org.json.JSONException {
-        checkpoint(); SessionArchive.write(getReadableDatabase(),output,csv);
+        exportTo(output,csv,null);
+    }
+    void exportTo(java.io.OutputStream output,boolean csv,java.util.Set<String> ids) throws java.io.IOException,org.json.JSONException {
+        checkpoint(); SessionArchive.write(getReadableDatabase(),output,csv,ids);
     }
     int restoreFrom(java.io.InputStream input) throws java.io.IOException,org.json.JSONException {
         windowCount=-1;
