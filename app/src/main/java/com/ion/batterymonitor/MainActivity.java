@@ -570,7 +570,7 @@ public final class MainActivity extends Activity {
         if(browse){keys.add(CHARGING_GROUP);keys.add(DISCHARGING_GROUP);}
         keys.addAll(customGroups());
         for(String key:keys){
-            int count=0;for(SessionEntry e:visibleHistory())if(matchesGroup(e,key))count++;
+            int count=0;for(SessionEntry e:visibleHistory())if(!browse&&key.isEmpty()?customGroup(e.summary.uid).isEmpty():matchesGroup(e,key))count++;
             titles.add(!browse&&key.isEmpty()?"Ungrouped":groupTitle(key)+"  ·  "+count);
         }
         titles.add("New group");
@@ -1740,7 +1740,7 @@ public final class MainActivity extends Activity {
             if(!active||generation!=historyGeneration)return;
             displayedSessions=rows==null?java.util.Collections.emptyList():rows;
             if(pinnedUid!=null){boolean found=false;for(SessionEntry entry:displayedSessions)if(pinnedUid.equals(entry.summary.uid)&&!"Recording".equals(entry.summary.state))found=true;if(!found)pinnedUid=null;}
-            if(rows==null){history.removeAllViews();pinBanner.setVisibility(View.GONE);sessionCount.setText("—");history.addView(text("History unavailable",13,muted));return;}
+            if(rows==null){history.removeAllViews();pinBanner.setVisibility(View.GONE);groupPicker.setText("Session groups");sessionCount.setText("—");history.addView(text("History unavailable",13,muted));return;}
             renderHistoryCards();
         });
     }
@@ -1750,7 +1750,8 @@ public final class MainActivity extends Activity {
             List<SessionEntry> rows=new ArrayList<>();
             for(SessionEntry entry:all)if(matchesGroup(entry,selectedGroup))rows.add(entry);
             groupPicker.setText(groupTitle(selectedGroup)+"  ·  "+rows.size()+"  ▾");
-            canPin=false;
+            int allSaved=0;for(SessionEntry entry:all)if(!"Recording".equals(entry.summary.state))allSaved++;
+            canPin=allSaved>=2;
             history.removeAllViews();pinBanner.setVisibility(pinnedUid!=null?View.VISIBLE:View.GONE);
             if(rows.isEmpty()){
                 sessionCount.setText("0 SAVED");
@@ -1765,8 +1766,6 @@ public final class MainActivity extends Activity {
             int saved=0;
             for(SessionEntry entry:rows)if(!"Recording".equals(entry.summary.state))saved++;
             sessionCount.setText(saved+" SAVED");
-            int allSaved=0;for(SessionEntry entry:all)if(!"Recording".equals(entry.summary.state))allSaved++;
-            canPin=allSaved>=2;
             if(selectedGroup.isEmpty()&&!customGroups().isEmpty()){
                 renderGroupSections(rows);
             }else{
