@@ -16,6 +16,7 @@ final class SessionStore extends SQLiteOpenHelper {
     private static final int VERSION = 12;
     private final android.content.SharedPreferences preferences;
     private final String origin;
+    private final android.content.SharedPreferences groups;
     private long id = -1, startWall, startElapsed, lastWall, covered, lastSaved, startQ;
     private double startLevel, mah, wh;
     private long closingElapsed=-1;
@@ -36,7 +37,7 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     DashboardUsage dashboard(){return analysis==null?null:new DashboardUsage(analysis.dashboard);}
     SessionStore(Context c) { this(c,"ion_sessions.db"); }
-    SessionStore(Context c,String name) { super(c,name,null,VERSION); origin=installationOrigin(c);preferences=c.getSharedPreferences("ui",Context.MODE_PRIVATE);setWriteAheadLoggingEnabled(true); }
+    SessionStore(Context c,String name) { super(c,name,null,VERSION); origin=installationOrigin(c);preferences=c.getSharedPreferences("ui",Context.MODE_PRIVATE);groups=c.getSharedPreferences("session_groups",Context.MODE_PRIVATE);setWriteAheadLoggingEnabled(true); }
     private static synchronized String installationOrigin(Context context){
         android.content.SharedPreferences prefs=context.getSharedPreferences("archive_origin",Context.MODE_PRIVATE);
         String saved=prefs.getString("token",null);
@@ -383,11 +384,15 @@ final class SessionStore extends SQLiteOpenHelper {
         exportTo(output,csv,null);
     }
     void exportTo(java.io.OutputStream output,boolean csv,java.util.Set<String> ids) throws java.io.IOException,org.json.JSONException {
-        checkpoint(); SessionArchive.write(getReadableDatabase(),output,csv,ids);
+        checkpoint(); SessionArchive.write(getReadableDatabase(),output,csv,ids,groups.getAll());
     }
     int restoreFrom(java.io.InputStream input) throws java.io.IOException,org.json.JSONException {
         windowCount=-1;
-        return SessionArchive.restore(getWritableDatabase(),input);
+        java.util.Map<String,String> restored=new java.util.HashMap<>();
+        int count=SessionArchive.restore(getWritableDatabase(),input,restored);
+        android.content.SharedPreferences.Editor edit=groups.edit();
+        for(java.util.Map.Entry<String,String> entry:restored.entrySet())edit.putString(entry.getKey(),entry.getValue());
+        edit.apply();return count;
     }
     BatteryUsage batteryUsage(double level,int design) {
         return batteryUsage(level,design,Double.NaN);
