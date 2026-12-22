@@ -200,7 +200,7 @@ public final class SessionAnalysisActivity extends Activity {
             row(c,"Time from 80%",time(ChargeWear.timeFrom80(e)));
             row(c,"Peak battery temperature",fmt(e.maxTemp,"%.1f °C"));
             String note=wear.highPoints()>0
-                    ?fmt(wear.highPoints(),"%.1f percentage points added above 80%.")
+                    ?fmt(wear.highPoints(),"%.1f percentage points added above 80%%.")
                     :"All recorded gain was at or below 80%.";
             if(e.summary.plug==null && e.summary.levelMs<e.summary.duration)note+=" Based on the observed part of the session.";
             c.addView(text(note+" These are wear factors. Capacity loss is estimated separately in Health.",12,palette.muted,false));
