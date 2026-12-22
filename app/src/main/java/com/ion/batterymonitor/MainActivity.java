@@ -582,7 +582,7 @@ public final class MainActivity extends Activity {
         row.setBackground(MinimalStyle.ripple(this,MinimalStyle.solid(this,active?palette.selection:Color.TRANSPARENT,active?accent:0,6),6));
         TextView label=text(title,15,active||count==null?accent:fg);label.setTypeface(null,active||count==null?Typeface.BOLD:Typeface.NORMAL);
         label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        label.setCompoundDrawablesRelativeWithIntrinsicBounds(count==null?R.drawable.ic_profile_add:0,0,count==null?0:R.drawable.ic_builder_done,0);
+        label.setCompoundDrawablesRelativeWithIntrinsicBounds(count==null?R.drawable.ic_profile_add:R.drawable.ic_builder_done,0,0,0);
         label.setCompoundDrawableTintList(ColorStateList.valueOf(active||count==null?accent:Color.TRANSPARENT));label.setCompoundDrawablePadding(dp(10));
         row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         if(count!=null){TextView total=text(String.valueOf(count),13,active?accent:muted);total.setGravity(Gravity.CENTER);total.setMinWidth(dp(32));row.addView(total);}
