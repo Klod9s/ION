@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -34,9 +36,26 @@ final class MinimalStyle {
     private static final Palette NIGHT=new Palette(0xff101010,0xff191919,0xffffffff,0xffb0b0b0,0xff353535,0xffffffff,0xff101010,0xff282828,0xffff9292,0x22ffffff);
     static final int SECTION_INK=0xffffe766;
     static final Palette YELLOW=new Palette(0xff0e0e0e,0xff262625,0xfffaf9f6,0xffb8b7b1,0xff41403b,0xffffea00,0xff141300,0xff393422,0xffff858e,0x1affea00);
+    static int initialTheme(long installed,long updated){
+        // Earlier releases left the yellow default unsaved.
+        return updated>installed?SIGNATURE:LIGHT;
+    }
+    private static int initialTheme(Context c){
+        try{
+            PackageInfo app=c.getPackageManager().getPackageInfo(c.getPackageName(),0);
+            return initialTheme(app.firstInstallTime,app.lastUpdateTime);
+        }catch(PackageManager.NameNotFoundException unavailable){
+            return LIGHT;
+        }
+    }
     static int choice(Context c){
         SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-        int value=prefs.getInt(KEY,SIGNATURE);
+        if(!prefs.contains(KEY)){
+            int initial=initialTheme(c);
+            prefs.edit().putInt(KEY,initial).apply();
+            return initial;
+        }
+        int value=prefs.getInt(KEY,LIGHT);
         if(value==LIGHT || value==DARK || value==SIGNATURE)return value;
         // Old explicit "System default" was 0. Resolve once so the picker always has a real selection.
         int mode=c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;

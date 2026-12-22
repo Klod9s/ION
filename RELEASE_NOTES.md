@@ -4,6 +4,7 @@ ION now keeps each charging session together until you unplug, flags unusual bat
 
 ## What’s new
 
+- New installs now start in **Light**. Updates keep your current theme. You can switch between **ION**, **Light** and **Dark** in **Settings**.
 - See total plugged-in time, active charging time and time at full charge in one session. Pauses and top-ups stay together until you unplug or stop monitoring.
 - Check **Charging wear** for charge added above 80%, time spent charging from 80% and peak battery temperature. Compare two charges or review 28 days of charging habits in **Battery trends**.
 - Enable **Unusual battery drain** in **Settings → Battery alerts**. Once ION learns your screen-on and screen-off usage, it can warn you once per discharge if drain averages at least twice your usual rate over 30 minutes or longer.

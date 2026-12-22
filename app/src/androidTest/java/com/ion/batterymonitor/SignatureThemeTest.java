@@ -164,14 +164,22 @@ public final class SignatureThemeTest {
         }
     }
 
-    @Test public void pickerSwitchesThemesAndMinimalSessionsKeepTextActions(){
+    @Test public void firstInstallUsesLightAndUpdatesPreserveTheOldDefault(){
+        assertEquals(MinimalStyle.LIGHT,MinimalStyle.initialTheme(100,100));
+        assertEquals(MinimalStyle.SIGNATURE,MinimalStyle.initialTheme(100,200));
+    }
+
+    @Test public void pickerSwitchesThemesAndMinimalSessionsKeepTextActions() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         SharedPreferences prefs=context.getSharedPreferences(MinimalStyle.PREF,Context.MODE_PRIVATE);
         boolean hadTheme=prefs.contains(MinimalStyle.KEY);
         int previous=prefs.getInt(MinimalStyle.KEY,0);
         try{
             prefs.edit().remove(MinimalStyle.KEY).apply();
-            assertEquals(MinimalStyle.SIGNATURE,MinimalStyle.choice(context));
+            android.content.pm.PackageInfo app=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
+            int initial=MinimalStyle.initialTheme(app.firstInstallTime,app.lastUpdateTime);
+            assertEquals(initial,MinimalStyle.choice(context));
+            assertEquals(initial,prefs.getInt(MinimalStyle.KEY,0));
             prefs.edit().putInt(MinimalStyle.KEY,0).apply();
             int migrated=MinimalStyle.choice(context);
             assertTrue(migrated==MinimalStyle.LIGHT || migrated==MinimalStyle.DARK);

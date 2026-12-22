@@ -20,7 +20,7 @@ If a setup reminder appears, tap **Unrestricted** to help ION keep recording wit
 
 Tap **×** to hide either reminder, even if your phone keeps reporting a restriction. This leaves Android settings unchanged. To bring back dismissed reminders, open **Settings → Restore setup reminders**.
 
-In **Settings**, choose **ION**, **Light** or **Dark**. The yellow ION theme is the default for new installs. Turn off **Animate logo** if you prefer a still logo. Current and power are provisional while ION checks the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
+In **Settings**, choose **ION**, **Light** or **Dark**. New installs start in **Light**. Updates keep your current theme. Turn off **Animate logo** if you prefer a still logo. Current and power are provisional while ION checks the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
 
 ## Charging sessions
 
