@@ -25,11 +25,15 @@ final class SessionArchive {
     }
     /** Stream into a bounded staging file; callers publish only a complete archive. */
     static void write(SQLiteDatabase db,OutputStream out,boolean csv)throws IOException,JSONException{
+        write(db,out,csv,null);
+    }
+    static void write(SQLiteDatabase db,OutputStream out,boolean csv,java.util.Set<String> ids)throws IOException,JSONException{
         BoundedOutput sink=new BoundedOutput(out);
         sink.text(csv?SELECT+","+PlugTimes.SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
         try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?","+PlugTimes.SELECT:",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT+","+PLUG)+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
             int count=0;
             while(c.moveToNext()){
+                if(ids!=null&&!ids.contains(c.getString(0)))continue;
                 if(++count>MAX_ROWS)throw new IOException("Archive limit exceeded");
                 JSONObject row=csv?null:new JSONObject();
                 StringBuilder line=csv?new StringBuilder():null;
@@ -77,6 +81,7 @@ final class SessionArchive {
                 int count=0;
                 while(c.moveToNext()){
                     String uid=c.getString(0);long start=c.getLong(1);int duration=c.getInt(2),uah=c.getInt(3);
+                    if(ids!=null&&!ids.contains(uid))continue;
                     Long last=lastEnd.get(uid);
                     // Older v5 data may contain overlapping windows after a clock adjustment.
                     // Only nonoverlapping, physically plausible intervals can be safely restored.
