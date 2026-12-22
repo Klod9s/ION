@@ -1828,6 +1828,11 @@ public final class MainActivity extends Activity {
             header.setBackground(MinimalStyle.ripple(this,MinimalStyle.card(this),6));
             TextView name=text(key.isEmpty()?"Ungrouped":key,14,accent);name.setTypeface(null,Typeface.BOLD);
             name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if(signature){
+                name.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_section_mark,0,0,0);
+                name.setCompoundDrawablePadding(dp(8));
+                name.setCompoundDrawableTintList(ColorStateList.valueOf(accent));
+            }
             header.addView(name,new LinearLayout.LayoutParams(0,-2,1));
             TextView total=text(String.valueOf(items.size()),12,muted);total.setPadding(dp(8),0,dp(8),0);header.addView(total);
             ImageView chevron=new ImageView(this);chevron.setImageResource(R.drawable.ic_setting_chevron);chevron.setColorFilter(muted);
