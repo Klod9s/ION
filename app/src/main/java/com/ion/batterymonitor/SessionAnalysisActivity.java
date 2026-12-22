@@ -187,10 +187,18 @@ public final class SessionAnalysisActivity extends Activity {
         section(appTitle,()->info(appTitle,apps.reportInfo()),true,c->c.addView(apps));
         section("Battery readings",()->readingInfo(e),false,c->readings(c,e));
     }
+    private static String wearNote(SessionEntry e,ChargeWear wear){
+        if(wear.count()==0)return "";
+        String note=wear.highPoints()>0
+                ?fmt(wear.highPoints(),"%.1f")+" percentage points added above 80%."
+                :"All recorded gain was at or below 80%.";
+        if(e.summary.plug==null && e.summary.levelMs<e.summary.duration)note+=" Based on the observed part of the session.";
+        return note+"\n\n";
+    }
     private void showWear(SessionEntry e){
         ChargeWear wear=ChargeWear.forSession(e);
         section("Charging wear",()->info("Charging wear",
-                "Every 100 percentage points gained equals one full charge equivalent. For example, 40% to 90% adds 0.50 equivalents. The last 10 points are above 80%, or 20% of that gain.\n\nHeat and time at high charge can contribute to aging. Each charging run counts time from 80% separately. Pauses, time at full and charging below 80% are excluded. A dash means the time is unavailable. A single session cannot reveal permanent capacity loss. See Health for estimated wear and Battery trends for 28 days of charging habits."),true,c->{
+                wearNote(e,wear)+"Every 100 percentage points gained equals one full charge equivalent. For example, 40% to 90% adds 0.50 equivalents. The last 10 points are above 80%, or 20% of that gain.\n\nHeat and time at high charge can contribute to aging. Each charging run counts time from 80% separately. Pauses, time at full and charging below 80% are excluded. A dash means the time is unavailable. A single session cannot reveal permanent capacity loss. See Health for estimated wear and Battery trends for 28 days of charging habits."),true,c->{
             if(wear.count()==0){
                 c.addView(text("No measurable gain in battery level yet.",13,palette.muted,false));
                 return;
@@ -199,11 +207,6 @@ public final class SessionAnalysisActivity extends Activity {
             row(c,"Share added above 80%",fmt(wear.highShare(),"%.1f%%"));
             row(c,"Time from 80%",time(ChargeWear.timeFrom80(e)));
             row(c,"Peak battery temperature",fmt(e.maxTemp,"%.1f °C"));
-            String note=wear.highPoints()>0
-                    ?fmt(wear.highPoints(),"%.1f percentage points added above 80%%.")
-                    :"All recorded gain was at or below 80%.";
-            if(e.summary.plug==null && e.summary.levelMs<e.summary.duration)note+=" Based on the observed part of the session.";
-            c.addView(text(note+" These are wear factors. Capacity loss is estimated separately in Health.",12,palette.muted,false));
         });
     }
     private void readings(LinearLayout energy,SessionEntry e){
@@ -215,8 +218,6 @@ public final class SessionAnalysisActivity extends Activity {
             LinearLayout peaks=gridRow(energy);
             metric(peaks,"Peak power",ReadingFormat.power(e.peakW));
             metric(peaks,"Peak temperature",fmt(e.maxTemp,"%.1f °C"));
-            if(e.limitedSampling())
-                energy.addView(text("Limited sampling · "+coverage(e)+" power sample coverage",12,palette.muted,false));
         }else{
             LinearLayout readings=gridRow(energy);
             metric(readings,"Peak temperature",fmt(e.maxTemp,"%.1f °C"));
@@ -236,8 +237,8 @@ public final class SessionAnalysisActivity extends Activity {
         }
         if(observations>=3){
             chart.addView(MinimalStyle.heading(this,"Battery level · %","Each dot marks an observed level change. The clock excludes pauses and time at full."));
-            chart.addView(new ObservationGraph(this,elapsed,percent,0,e.rateTime(),"%","Charging time · "+time(e.rateTime()),false),
-                    new LinearLayout.LayoutParams(-1,dp(132)));
+            chart.addView(new ObservationGraph(this,elapsed,percent,0,e.rateTime(),"%",ObservationGraph.Axis.TIME),
+                    new LinearLayout.LayoutParams(-1,dp(148)));
         }
         boolean heading=false;
         for(int i=0;i<100;i+=10){
@@ -260,11 +261,11 @@ public final class SessionAnalysisActivity extends Activity {
         }
         if(powerCount>0){
             chart.addView(text("Battery-side watts",13,palette.muted,false));
-            chart.addView(new ObservationGraph(this,levels,watts,0,100,"W","Battery level 0–100%",false),new LinearLayout.LayoutParams(-1,dp(132)));
+            chart.addView(new ObservationGraph(this,levels,watts,0,100,"W",ObservationGraph.Axis.LEVEL),new LinearLayout.LayoutParams(-1,dp(148)));
         }
         if(tempCount>0){
             chart.addView(text("Battery temperature · °C",13,palette.muted,false));
-            chart.addView(new ObservationGraph(this,levels,temps,0,100,"°C","Battery level 0–100%",false),new LinearLayout.LayoutParams(-1,dp(132)));
+            chart.addView(new ObservationGraph(this,levels,temps,0,100,"°C",ObservationGraph.Axis.LEVEL),new LinearLayout.LayoutParams(-1,dp(148)));
         }
     }
     private void info(String title,String message){
@@ -277,10 +278,10 @@ public final class SessionAnalysisActivity extends Activity {
         content.setPadding(dp(22),dp(12),dp(22),dp(8));scroll.addView(content);
         if(e.directional()){
             long gap=Math.max(0,s.samplingDuration()-s.covered);
-            content.addView(MinimalStyle.heading(this,"Sample coverage",null));
+            content.addView(MinimalStyle.heading(this,e.limitedSampling()?"Limited sampling":"Sample coverage",null));
             content.addView(new TimeSplitBar(this,new TimeSplit(s.samplingDuration(),s.covered,gap),"Measured","Unmeasured"),
                     new LinearLayout.LayoutParams(-1,-2));
-            row(content,"Sample coverage",coverage(e));
+            row(content,"Power sample coverage",coverage(e));
             row(content,"Measured",time(s.covered));
             row(content,"Unmeasured",time(gap));
             row(content,"Sampled charge",fmt(s.covered>0?s.mah:Double.NaN,"%.2f mAh"));
