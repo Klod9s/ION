@@ -28,6 +28,9 @@ final class SessionArchive {
         write(db,out,csv,null);
     }
     static void write(SQLiteDatabase db,OutputStream out,boolean csv,java.util.Set<String> ids)throws IOException,JSONException{
+        write(db,out,csv,ids,java.util.Collections.emptyMap());
+    }
+    static void write(SQLiteDatabase db,OutputStream out,boolean csv,java.util.Set<String> ids,java.util.Map<String,?> groups)throws IOException,JSONException{
         BoundedOutput sink=new BoundedOutput(out);
         sink.text(csv?SELECT+","+PlugTimes.SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
         try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?","+PlugTimes.SELECT:",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT+","+PLUG)+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
@@ -69,6 +72,8 @@ final class SessionArchive {
                         if(key.endsWith("_ms"))row.put(key,c.getLong(column));
                         else row.put(key,c.getDouble(column));
                     }
+                    Object group=groups.get(c.getString(0));
+                    if(group instanceof String&&!((String)group).isEmpty())row.put("custom_group",group);
                     if(count>1)sink.text(",");
                     sink.text(row.toString());
                 }
@@ -107,6 +112,10 @@ final class SessionArchive {
     }
     private static JSONException bad(){return new JSONException("Invalid ION session archive");}
     static int restore(SQLiteDatabase db,InputStream input)throws IOException,JSONException{
+        return restore(db,input,new java.util.HashMap<>());
+    }
+    static int restore(SQLiteDatabase db,InputStream input,java.util.Map<String,String> groups)throws IOException,JSONException{
+        java.util.Map<String,String> importedGroups=new java.util.HashMap<>();
         // The provider is staged separately. Cap the reader as well for direct imports.
         InputStream limited=new FilterInputStream(input){
             int remaining=MAX_BYTES;
@@ -144,10 +153,15 @@ final class SessionArchive {
                         reader.beginArray();
                         while(reader.hasNext()){
                             if(accepted.size()>=MAX_ROWS)throw bad();
-                            ContentValues v=validate(readSession(reader));
+                            JSONObject row=readSession(reader);
+                            ContentValues v=validate(row);
                             String uid=v.getAsString("uid");
                             if(accepted.put(uid,v)!=null)throw bad();
-                            if(db.insertWithOnConflict("sessions",null,v,SQLiteDatabase.CONFLICT_IGNORE)!=-1)imported++;
+                            if(db.insertWithOnConflict("sessions",null,v,SQLiteDatabase.CONFLICT_IGNORE)!=-1){
+                                imported++;
+                                Object group=row.opt("custom_group");
+                                if(group instanceof String&&validGroup((String)group))importedGroups.put(uid,((String)group).trim());
+                            }
                             // Keep only identity and bounds for windows, independent of field order.
                             for(String field:FIELDS)if(!field.equals("uid")&&!field.equals("start_wall")
                                     &&!field.equals("end_wall")&&!field.equals("duration_ms")&&!field.equals("mode"))v.remove(field);
@@ -183,7 +197,12 @@ final class SessionArchive {
             db.setTransactionSuccessful();
         }catch(IllegalStateException|NumberFormatException malformed){throw bad();}
         finally{db.endTransaction();}
+        groups.putAll(importedGroups);
         return imported;
+    }
+    static boolean validGroup(String raw){
+        String name=raw.trim();
+        return !name.isEmpty()&&name.length()<=48&&!name.startsWith("@")&&!java.util.Arrays.asList("all","all sessions","charging","discharging","ungrouped","new group","edit group").contains(name.toLowerCase(java.util.Locale.ROOT));
     }
     private static long integer(JsonReader reader)throws IOException,JSONException{
         if(reader.peek()!=JsonToken.NUMBER)throw bad();
