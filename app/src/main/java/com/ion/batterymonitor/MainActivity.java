@@ -500,10 +500,10 @@ public final class MainActivity extends Activity {
     }
     private int compareColor(){return signature?0xffb0b0b0:palette.bg==Color.WHITE?0xff686868:0xffb0b0b0;}
     private void clearPin(){pins.clear();renderHistoryCards();}
-    private void pin(String id){pins.toggle(id);renderHistoryCards();}
+    private void pin(String id){if(pendingDeletes.contains(id))return;pins.toggle(id);renderHistoryCards();}
     private void comparePins(){
         if(!pins.canCompare())return;
-        List<String> ids=pins.snapshot();openAnalysis(ids.get(0),ids.get(1));
+        List<String> ids=pins.snapshot();clearPin();openAnalysis(ids.get(0),ids.get(1));
     }
     private android.widget.ImageButton pinButton(int icon,String label,View.OnClickListener action){
         android.widget.ImageButton button=sessionIcon(icon,label,action);button.setStateListAnimator(null);button.setBackgroundTintList(null);
@@ -727,6 +727,7 @@ public final class MainActivity extends Activity {
         displayedSessions=visibleHistory();
         List<String> ids=new ArrayList<>(pendingDeletes);
         pendingDeletes.clear();
+        updatePins();
         engine.deleteSessions(ids,ok->{
             if(ok){SharedPreferences.Editor edit=groupMeta().edit();for(String id:ids)edit.remove(id);edit.apply();}
             if(!active)return;
@@ -1802,19 +1803,26 @@ public final class MainActivity extends Activity {
         for(SessionEntry e:rows)sections.computeIfAbsent(customGroup(e.summary.uid),k->new ArrayList<>()).add(e);
         int remaining=visibleSessions;
         boolean more=false;
-        for(java.util.Map.Entry<String,List<SessionEntry>> section:sections.entrySet()){
-            String key=section.getKey();
+        List<String> order=new ArrayList<>(sections.keySet());if(order.remove(""))order.add("");
+        for(String key:order){
+            List<SessionEntry> items=sections.get(key);
             boolean open=key.isEmpty()?!expandedGroups.contains(""):expandedGroups.contains(key);
-            TextView header=sessionAction((open?"▾  ":"▸  ")+(key.isEmpty()?"Ungrouped":key)+"  ·  "+section.getValue().size(),v->{
-                if(!expandedGroups.remove(key))expandedGroups.add(key);
-                renderHistoryCards();
-            });
-            header.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);header.setPadding(dp(12),0,dp(12),0);
-            history.addView(header,new LinearLayout.LayoutParams(-1,dp(44)));
+            LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setFocusable(true);
+            header.setPadding(dp(16),dp(10),dp(12),dp(10));header.setMinimumHeight(dp(56));
+            header.setBackground(MinimalStyle.ripple(this,MinimalStyle.card(this),6));
+            TextView name=text(key.isEmpty()?"Ungrouped":key,14,accent);name.setTypeface(null,Typeface.BOLD);
+            name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            header.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            TextView total=text(String.valueOf(items.size()),12,muted);total.setPadding(dp(8),0,dp(8),0);header.addView(total);
+            ImageView chevron=new ImageView(this);chevron.setImageResource(R.drawable.ic_setting_chevron);chevron.setColorFilter(muted);
+            chevron.setRotation(open?0:-90);header.addView(chevron,new LinearLayout.LayoutParams(dp(32),dp(20)));
+            header.setContentDescription((open?"Collapse ":"Expand ")+name.getText()+", "+items.size()+" sessions");
+            header.setOnClickListener(v->{if(!expandedGroups.remove(key))expandedGroups.add(key);renderHistoryCards();});
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(8);history.addView(header,params);
             if(open){
-                int count=Math.min(remaining,section.getValue().size());
-                for(int i=0;i<count;i++)addSessionCard(section.getValue().get(i));
-                remaining-=count;more|=count<section.getValue().size();
+                int count=Math.min(remaining,items.size());
+                for(int i=0;i<count;i++)addSessionCard(items.get(i));
+                remaining-=count;more|=count<items.size();
             }
         }
         if(more){Button button=button("Show older sessions");button.setOnClickListener(v->{visibleSessions+=PAGE_SIZE;renderHistoryCards();});history.addView(button);}
