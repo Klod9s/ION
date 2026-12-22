@@ -28,6 +28,10 @@ While recording, ION keeps one session until you unplug, even if charging pauses
 
 For example, 53 minutes charging followed by 5 minutes at full gives you one 58-minute session. The timers follow Android’s reported status, so a phone that still reports charging at 100% continues counting charging time. Time spent full or paused does not lower charging speed. Health uses the largest qualifying uninterrupted gain from each connection.
 
+In **Battery readings**, the battery level chart shows elapsed charging time. The power and temperature charts show battery percentage along the bottom. Tap ⓘ beside **Charging wear** to see how many percentage points you added above 80%.
+
+**Average current** uses the charge counter when reliable and falls back to sampled readings. **Average power** uses only sampled intervals. Scheduled power sampling pauses while the screen is off, so these averages can cover different parts of the session. Tap ⓘ beside **Battery readings** to check the current source, power sample coverage, sampled charge and measured energy.
+
 ## What can I check?
 
 | Question | Where to look |
