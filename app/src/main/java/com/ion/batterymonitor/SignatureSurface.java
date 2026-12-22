@@ -22,12 +22,18 @@ final class SignatureSurface extends Drawable {
     private final RectF area = new RectF(), rim = new RectF();
     private final float radius, stroke;
     private final boolean featured, opaque;
+    private final Integer borderColor;
 
     static SignatureSurface page() {
         return new SignatureSurface(0, 0, false, true);
     }
 
     SignatureSurface(float radius, float stroke, boolean featured, boolean opaque) {
+        this(radius,stroke,featured,opaque,null);
+    }
+
+    SignatureSurface(float radius,float stroke,boolean featured,boolean opaque,Integer borderColor) {
+        this.borderColor=borderColor;
         this.radius = radius;
         this.stroke = stroke;
         this.featured = featured;
@@ -57,6 +63,7 @@ final class SignatureSurface extends Drawable {
                 alpha | 0x232323, alpha | 0x171717, CLAMP));
         light.setShader(new RadialGradient(b.left + w * .88f, b.bottom,
                 Math.max(w, h) * .8f, (featured ? 0x12000000 : 0x09000000) | GLOW, GLOW, CLAMP));
+        if(borderColor!=null){edge.setShader(null);edge.setColor(borderColor);return;}
         edge.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom,
                 new int[]{featured ? 0x88ffe766 : 0x58d1be74, 0x40888270,
                         (featured ? 0x86000000 : 0x4c000000) | GLOW},
