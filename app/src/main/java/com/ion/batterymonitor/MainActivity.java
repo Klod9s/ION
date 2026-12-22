@@ -1866,18 +1866,19 @@ public final class MainActivity extends Activity {
         String pinBadge=pins.badge(summary.uid);
         boolean pinned=pinBadge!=null;
         int pinFill="A".equals(pinBadge)?accent:compareColor();
-        int pinInk=palette.bg;
+        int pinInk=signature?fg:palette.bg;
         if(pinned){
             title.setMinimumHeight(dp(44));
-            heading.setText(date+"  ·  "+time);heading.setTextColor(pinInk);
+            if(!signature){heading.setText(date+"  ·  "+time);heading.setTextColor(pinInk);}
             TextView badge=aboutTitle(pinBadge,14);
-            badge.setTextColor(pinFill);
+            badge.setTextColor(signature?palette.bg:pinFill);
             badge.setGravity(Gravity.CENTER);
-            badge.setBackground(MinimalStyle.solid(this,pinInk,0,8));
+            badge.setBackground(MinimalStyle.solid(this,signature?pinFill:pinInk,0,8));
             LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(dp(26),dp(26));
             badgeParams.rightMargin=dp(7);
             title.addView(badge,badgeParams);
-            card.setBackground(MinimalStyle.solid(this,pinFill,pinFill,signature?16:6));
+            card.setBackground(signature?new SignatureSurface(dp(16),1.5f*getResources().getDisplayMetrics().density,false,false,pinFill)
+                    :MinimalStyle.solid(this,pinFill,pinFill,6));
             card.setPadding(dp(18),dp(4),dp(8),dp(10));
         }else if(pins.size()>0){
             title.setMinimumHeight(dp(44));
@@ -1893,7 +1894,7 @@ public final class MainActivity extends Activity {
             title.addView(more,new LinearLayout.LayoutParams(-2,dp(44)));
         }
         card.addView(title);
-        int secondary=pinned?pinInk:muted;
+        int secondary=pinned&&!signature?pinInk:muted;
         LinearLayout stats=new LinearLayout(this);
         stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(0,0,dp(10),0);
@@ -1929,9 +1930,10 @@ public final class MainActivity extends Activity {
             super(MainActivity.this);
             this.start=(float)start/100f;
             this.end=(float)end/100f;
-            track=pinned?palette.bg:palette.line;
-            ink=pinned?palette.bg:signature?accent:fg;
-            surface=pinned?pinFill:palette.surface;
+            boolean filled=pinned&&!signature;
+            track=filled?palette.bg:palette.line;
+            ink=filled?palette.bg:signature?accent:fg;
+            surface=filled?pinFill:palette.surface;
             paint.setStrokeCap(Paint.Cap.ROUND);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
