@@ -130,6 +130,7 @@ final class SessionStore extends SQLiteOpenHelper {
         ContentValues v = new ContentValues(); v.put("state", "Interrupted"); v.putNull("capacity_mah");
         getWritableDatabase().update("sessions", v, "state=?", new String[]{"Recording"});
     }
+    boolean atFull(){return id>=0 && "Full".equals(mode);}
     private String mode(BatterySnapshot s) {
         boolean full=id>=0 && "Full".equals(mode);
         if(SessionMode.connected(s.plugged,s.status,plug!=null || full)){
@@ -137,7 +138,7 @@ final class SessionStore extends SQLiteOpenHelper {
             if(s.percent==100 || (full && !(s.percent<99)))return "Full";
             return "Charging";
         }
-        if(s.plugged==0 && (full || (id>=0 && "Discharging".equals(mode)
+        if(s.plugged==0 && (full || plug!=null || (id>=0 && "Discharging".equals(mode)
                 && ("Charging".equals(s.status)||"Full".equals(s.status)))))return "Discharging";
         // Some devices change the plug flag before updating the status.
         return "Charging".equals(s.status)||"Full".equals(s.status)?"Not charging":SessionMode.of(s.status);

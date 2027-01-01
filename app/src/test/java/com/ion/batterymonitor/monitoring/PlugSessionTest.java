@@ -131,6 +131,46 @@ public final class PlugSessionTest {
         MonitorCharge m=new MonitorCharge(ms-missing,ms-missing,0,ms,95,95,0);
         return new SessionEntry(s,"",80,78,Double.NaN,ms,0,0,ms,0,0,0,0,0,0,0,null,null,0,0,0,m);
     }
+    @Test public void counterReboundIsNotNewConsumptionOrCharge(){
+        for(int flow:new int[]{1,-1})for(long spike:new long[]{60000,80000}){
+            String state=flow>0?"Charging":"Discharging";
+            BatterySnapshot prev=new BatterySnapshot(0,0,4000000,80,360*flow,4,30,state,"test","test",flow>0?1:0);
+            BatteryAnalysis x=new BatteryAnalysis(prev,0,true);
+            for(int i=1;i<=60;i++){
+                long q=4000000+flow*(1000L*i-(i==30?spike:0));
+                BatterySnapshot next=new BatterySnapshot(i*10000L,0,q,80+flow*i/60.,360*flow,4,30,state,"test","test",flow>0?1:0);
+                x.add(prev,next,next.elapsedMs,true,-1,true);
+                prev=next;
+            }
+            MonitorCharge m=x.dashboard.snapshotCharge();
+            assertFalse(x.endpointReliable);
+            assertEquals(580000,m.covered);
+            assertEquals(360,m.total*3600000/m.covered,.001);
+            assertEquals(58,x.onMah,.001);
+        }
+    }
+    @Test public void frozenTailRetainsOnlyBackedGain(){
+        sample(0,"Charging",75,3750000);
+        sample(10,"Charging",95,4750000);
+        for(int i=1;i<=4;i++)sample(10+i,"Charging",95+i,4750000);
+        sample(15,"Full",100,4750000);
+        PlugSession.Evidence e=plug.finish(last);
+        assertEquals(95,e.to,0);
+        assertEquals(5000,e.capacity(),0);
+    }
+    @Test public void onePointLagCannotQualifyUntilItCatchesUp(){
+        sample(0,"Charging",75,3750000);
+        sample(10,"Charging",94,4700000);
+        sample(11,"Charging",95,4700000);
+        assertNull(plug.finish(last));
+    }
+    @Test public void quantizedGaugeCanCatchUp(){
+        sample(0,"Charging",75,3750000);
+        sample(10,"Charging",94,4700000);
+        sample(11,"Charging",95,4700000);
+        sample(12,"Charging",96,4800000);
+        assertEquals(5000,plug.finish(last).capacity(),0);
+    }
     @Test public void partialCounterUsesMeasuredTimeOnly(){
         SessionEntry e=partial(600000,30000);
         assertEquals(600,e.counterCurrentMa(),.001);

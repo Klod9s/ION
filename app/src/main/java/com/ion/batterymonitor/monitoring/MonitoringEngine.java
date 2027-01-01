@@ -435,7 +435,8 @@ public final class MonitoringEngine {
         archiveDone(callback,"Archive operation failed. Check file format, size, access and monitoring state.");
     }
     private long delay(boolean interactive) {
-        return SamplingPolicy.delay(listener != null, recording, interactive, latest != null && "Charging".equals(latest.status));
+        return SamplingPolicy.delay(listener != null, recording, interactive, latest != null && "Charging".equals(latest.status)
+                && (store==null || !store.atFull()));
     }
     private void reschedule(boolean readNow) { reschedule(readNow, false); }
     private void reschedule(boolean readNow, boolean immediate) {
