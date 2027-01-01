@@ -40,7 +40,7 @@ final class SessionArchive {
         String[] args=ids!=null && !ids.isEmpty() && ids.size()<=900 ? ids.toArray(new String[0]) : null;
         BoundedOutput sink=new BoundedOutput(out);
         sink.text(csv?SELECT+","+PlugTimes.SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
-        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?","+PlugTimes.SELECT:",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT+","+PLUG)+" FROM sessions WHERE state<>'Recording'"+selection("uid",ids,args)+" ORDER BY _id",args)){
+        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?","+PlugTimes.SELECT:",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT+","+PLUG+",idle_blocks")+" FROM sessions WHERE state<>'Recording'"+selection("uid",ids,args)+" ORDER BY _id",args)){
             int count=0;
             while(c.moveToNext()){
                 if(ids!=null&&!ids.contains(c.getString(0)))continue;
@@ -79,6 +79,7 @@ final class SessionArchive {
                         if(key.endsWith("_ms"))row.put(key,c.getLong(column));
                         else row.put(key,c.getDouble(column));
                     }
+                    if(!c.isNull(extra))row.put("idle_blocks",c.getString(extra));
                     Object group=groups.get(c.getString(0));
                     if(group instanceof String&&!((String)group).isEmpty())row.put("custom_group",group);
                     if(count>1)sink.text(",");
@@ -172,7 +173,7 @@ final class SessionArchive {
                             // Keep only identity and bounds for windows, independent of field order.
                             for(String field:FIELDS)if(!field.equals("uid")&&!field.equals("start_wall")
                                     &&!field.equals("end_wall")&&!field.equals("duration_ms")&&!field.equals("mode"))v.remove(field);
-                            v.remove("charge_curve");v.remove("charge_times");
+                            v.remove("idle_blocks");v.remove("charge_curve");v.remove("charge_times");
                             v.remove("off_awake_ms");v.remove("off_sleep_ms");
                             for(String field:MonitorCharge.FIELDS)v.remove(field);
                             for(String field:PlugTimes.FIELDS)v.remove(field);
@@ -230,7 +231,7 @@ final class SessionArchive {
                 case NUMBER:row.put(key,reader.nextDouble());break;
                 case STRING:row.put(key,reader.nextString());break;
                 default:
-                    if(plugKey(key)||java.util.Arrays.asList(MonitorCharge.FIELDS).contains(key)
+                    if(key.equals("idle_blocks")||plugKey(key)||java.util.Arrays.asList(MonitorCharge.FIELDS).contains(key)
                             ||key.equals("usage_origin")||key.equals("charge_curve")||key.equals("charge_times")
                             ||key.equals("level_ms")||key.equals("off_awake_ms")||key.equals("off_sleep_ms"))throw bad();
                     reader.skipValue();
@@ -397,6 +398,13 @@ final class SessionArchive {
             if(levelMs<0||levelMs>duration||levelMs<covered)throw bad();
         }else if(awake!=null&&sleep!=null&&awake+sleep>=covered)levelMs=awake+sleep;
         v.put("level_ms",levelMs);
+        if(row.has("idle_blocks")){
+            Object data=row.get("idle_blocks");
+            if(!(data instanceof String)||!"Discharging".equals(v.getAsString("mode"))||off==null)throw bad();
+            try{IdlePeriods.read((String)data,levelMs,off,0,null);}
+            catch(IllegalArgumentException invalid){throw bad();}
+            v.put("idle_blocks",(String)data);
+        }
         restoreMonitorCharge(row,v,levelMs);
         PlugTimes plug=restorePlug(row,v,duration,levelMs,covered);
         Double capacity=v.getAsDouble("capacity_mah");

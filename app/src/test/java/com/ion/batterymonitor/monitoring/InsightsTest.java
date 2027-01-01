@@ -46,13 +46,13 @@ public final class InsightsTest {
         assertEquals(.1,t.equivalentCycles(),0);
         assertTrue(Double.isNaN(t.week(1).rate()));
     }
-    @Test public void daytimeAndThinCoverageAreNotOvernight(){
+    @Test public void legacyDaytimeIdleCountsButThinCoverageDoesNot(){
         long h=3600000;
         UsageTrends t=new UsageTrends(System.currentTimeMillis());
         long d=t.day(2).start;
         t.add(d+10*h,d+16*h,2,6*h,30,6*h,6*h,50);
         t.add(d,d+8*h,2,8*h,30,8*h,3*h,40);
-        assertTrue(Double.isNaN(t.idleCurrent()));
+        assertEquals(1,t.idleSessions());assertEquals(50.0/6,t.idleCurrent(),1e-8);
     }
     private SessionEntry discharge(String mode,long measured,double charge) {
         SessionSummary s=new SessionSummary(1,mode,"Stopped",0,7200000,60000,0,0,"test");

@@ -211,8 +211,8 @@ public final class BatteryUsageActivity extends Activity {
                 "Tap a bar to read its value. A dash means no reading. A dot means zero. Days and weeks group finished sessions by their local start date. Weekly labels show the first day of each period."
                 +"\n\nDrain uses recorded discharge time. Peak temperature includes all modes."
                 +"\n\nEquivalent cycles count each 100 percentage points of recorded discharge."
-                +"\n\nOvernight idle averages measured screen-off current for discharges entirely between 9 PM and 9 AM with at least 90% screen off and three measured hours covering at least half the screen-off time."
-                +"\n\n"+trends.idleSessions()+" qualifying sessions · "+time(trends.idleTime())+" measured"));
+                +"\n\nOvernight idle estimates average current during long unplugged rests at any hour. It needs at least 3 measured screen-off hours, with the screen off at least 90% of the time. Breaks up to 2 minutes can join readings. A dash means there are no qualifying readings yet."
+                +"\n\n"+trends.idleSessions()+" idle periods · "+time(trends.idleTime())+" measured"));
         metric(chart,"Equivalent cycles",format(trends.equivalentCycles(),"%.2f","—"));
         metric(chart,"Overnight idle",ReadingFormat.current(trends.idleCurrent()));
         ChargeWear wear=trends.charging();

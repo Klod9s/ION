@@ -12,6 +12,8 @@ final class BatteryAnalysis {
     final DashboardUsage dashboard;
     final SleepDrain sleepDrain=new SleepDrain();
     boolean counterReliable = true, endpointReliable = true;
+    final IdlePeriods idle;
+    private final long baseElapsed;
     private long lastUptime;
     // A small reverse step must be paid back before any new directional charge.
     private long reboundUah;
@@ -25,6 +27,8 @@ final class BatteryAnalysis {
     }
     BatteryAnalysis(BatterySnapshot first,long uptime,boolean interactive,String mode){
         dashboard=new DashboardUsage(mode);
+        baseElapsed=first.elapsedMs;
+        idle="Discharging".equals(mode)?new IdlePeriods():null;
         lastUptime = uptime; lastInteractive = interactive;
         counterReliable = endpointReliable = validCounter(first.chargeUah);
         observePeak(first);
@@ -148,6 +152,18 @@ final class BatteryAnalysis {
         if(suspended>0){
             offMs+=suspended;
             dashboard.recordUnclassifiedSuspend(suspended);
+        }
+        // Use only known off time. Allow the same prompt wake tolerance as the
+        // wake diagnostic, without moving charge into the strict screen totals.
+        if(idle!=null){
+            boolean promptWake=split && interactive && off>=60000 && dt-off<=500;
+            boolean exclusive=off==dt && (sameScreen || split);
+            if((exclusive || promptWake) && flow<0 && !recovering && Double.isFinite(measured)
+                    && a.plugged<=0 && b.plugged<=0 && du>=0 && du<=dt+5
+                    && !(b.percent>a.percent)){
+                idle.add(a.elapsedMs-baseElapsed,a.elapsedMs-baseElapsed+off,-delta);
+            }else if(!lastInteractive || boundaryMs==-2 || dt<=0 || recovering || !valid
+                    || (off>500 && !interactive))idle.close();
         }
         // Learn only from the raw counter across known screen-off time, never the split estimate.
         if(flow<0 && !recovering && off==dt && du>=0 && du<=dt && Double.isFinite(measured)){

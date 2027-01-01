@@ -254,7 +254,7 @@ public final class MainActivity extends Activity {
         LinearLayout healthHeading=tabHeader("HEALTH");
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_setting_info,"Battery health information",
                 v->new MinimalStyle.Builder(this).setTitle("Battery health")
-                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nION estimates current capacity from up to 20 qualifying charges. The health percentage compares that estimate with the battery’s original rated capacity.\n\nConfidence starts after three charges. A spread within 10% of the median gives moderate confidence, rising to high after five charges. Wider spreads give low confidence.\n\nION checks the battery driver and Android power profile for design capacity. A manual value overrides automatic detection. Full capacity and hardware health also require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.")
+                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nION uses the median of up to 20 qualifying charges. The range shows the lowest and highest estimates. Spread is the difference divided by the median. The health percentage compares that estimate with the battery’s original rated capacity.\n\nConfidence starts after three charges. A spread within 10% of the median gives moderate confidence, rising to high after five charges. Wider spreads give low confidence.\n\nION checks the battery driver and Android power profile for design capacity. A manual value overrides automatic detection. Full capacity and hardware health also require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.")
                         .setPositiveButton(android.R.string.ok,null).show()));
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_action_refresh,getString(R.string.refresh_health),v->{refreshHealth();if(AccessMode.root(this))refreshHardwareHealth();}));
         LinearLayout health=panel("Battery health");
@@ -1672,8 +1672,6 @@ public final class MainActivity extends Activity {
             String evidence="Capacity confidence · "+report.confidenceBand();
             if(report.count<3)evidence+="\n"+report.count+" of 3 qualifying charges";
             else if(report.spreadPercent()>10)evidence+="\nCapacity readings vary by more than 10%.";
-            else if(report.count<5)evidence+="\n"+report.count+" of 5 consistent charges";
-            else evidence+="\n"+report.count+" consistent charges";
             healthText.setText(report.designMah<=0?getString(R.string.health_need_design,evidence):evidence);
         }
         while(capacityHistory.getChildCount()>1)capacityHistory.removeViewAt(capacityHistory.getChildCount()-1);
