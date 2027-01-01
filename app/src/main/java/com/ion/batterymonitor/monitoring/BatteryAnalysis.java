@@ -127,7 +127,14 @@ final class BatteryAnalysis {
         boolean endpoint=dt>0&&dt<=MAX_COUNTER_GAP&&delta!=Long.MIN_VALUE
                 && Math.abs((double)delta)<=30000.0*dt/3600.0+5000
                 && flow*delta>=-5000;
-        if(!endpoint&&!idleEndpoints&&!wakeEndpoint)endpointReliable=false;
+        // Net average only. Never allocate a long charging gap to screen time,
+        // sampled power or health. Require corroborating level and gauge gains.
+        boolean chargeGap=dt>MAX_COUNTER_GAP && dt<=45*60000L && sameScreen && !interactive
+                && a.plugged>0 && b.plugged>0 && PlugSession.charging(a) && PlugSession.charging(b)
+                && b.percent<100 && b.percent>a.percent && a.percent>=0
+                && delta>0 && delta<=30000.0*dt/3600
+                && delta>=5000*(b.percent-a.percent) && delta<=300000*(b.percent-a.percent);
+        if(!endpoint&&!idleEndpoints&&!wakeEndpoint&&!chargeGap)endpointReliable=false;
         // A missing display event does not invalidate the suspend clock. The awake
         // portion and the interval's charge cannot be assigned to either screen state.
         long suspended=onMs==oldOn && offMs==oldOff && du>=0 && dt-du>5 ? dt-du : 0;

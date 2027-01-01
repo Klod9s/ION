@@ -119,13 +119,22 @@ public final class SessionEntry {
 
     // Presentation only. Use the same observed span for charge and time, never the
     // entire plugged-in duration or the subset covered by power samples.
-    public double counterCurrentMa(){
+    // A partial current describes only measured intervals. Do not feed it to
+    // totals, capacity, charge timing or screen-state attribution.
+    public long counterTime(){
         long ms=rateTime();
-        if(!directional() || ms<60000 || ms>summary.levelMs || summary.levelMs>summary.duration)
+        if(ms==summary.levelMs && Double.isFinite(counterChange))return ms;
+        if(monitor==null || monitor.covered>ms || ms-monitor.covered>30000
+                || monitor.covered<ms*.95)return 0;
+        return monitor.covered;
+    }
+    public double counterCurrentMa(){
+        long ms=counterTime();
+        if(!directional() || ms<60000 || rateTime()>summary.levelMs || summary.levelMs>summary.duration)
             return Double.NaN;
         double mah=SessionMode.direction(summary.mode)*counterChange;
         // Endpoints across a pause can include idle drift. Only fully covered
-        // active counter intervals can replace missing or mismatched endpoints.
+        // matching intervals contribute to the average.
         if(ms!=summary.levelMs || !Double.isFinite(mah))
             mah=monitor!=null && monitor.covered==ms?monitor.total:Double.NaN;
         double ma=mah*3600000.0/ms;

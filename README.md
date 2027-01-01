@@ -42,13 +42,13 @@ In **Settings**, choose **ION**, **Light** or **Dark**. New installs start in **
 
 ## Charging sessions
 
-While recording, ION keeps one session until you unplug, even if charging pauses, reaches full or resumes. Stopping monitoring also ends the recording. Open the session or compare two charges to see **Total plugged-in time**, **Charging time** and **Time at full charge**. A pause or unknown status appears separately when needed.
+ION starts a separate **Full** session when it first sees 100% while plugged in, even if the phone still reports charging. A dip to 99% stays in Full. Below 99%, ION starts another plugged-in session. Unplugging ends the session. Older recordings keep their original timers.
 
-For example, 53 minutes charging followed by 5 minutes at full gives you one 58-minute session. The timers follow Android’s reported status, so a phone that still reports charging at 100% continues counting charging time. Time spent full or paused does not lower charging speed. Health uses the largest qualifying uninterrupted gain from each connection.
+For example, charging from 10% to 100% in 45 minutes gives a speed of 120%/h. Leaving the phone connected for another two hours adds a two-hour Full session. Full describes the displayed level. The phone may still top up the battery.
 
 In **Battery readings**, the battery level chart shows elapsed charging time. The power and temperature charts show battery percentage along the bottom. Tap ⓘ beside **Charging wear** to see how many percentage points you added above 80%.
 
-**Average current** uses the charge counter when reliable and falls back to sampled readings. **Average power** uses only sampled intervals. Scheduled power sampling pauses while the screen is off, so these averages can cover different parts of the session. Tap ⓘ beside **Battery readings** to check the current source, power sample coverage, sampled charge and measured energy.
+**Average current** uses the charge counter when reliable. A partial counter average needs at least 95% coverage and no more than 30 seconds missing. Otherwise ION falls back to sampled readings. **Average power** uses only sampled intervals. Scheduled power sampling pauses while the screen is off, so these averages can cover different parts of the session. Tap ⓘ beside **Battery readings** to check the current source, power sample coverage, sampled charge and measured energy.
 
 ## What can I check?
 
