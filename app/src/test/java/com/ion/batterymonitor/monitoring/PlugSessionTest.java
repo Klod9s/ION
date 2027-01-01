@@ -16,7 +16,7 @@ public final class PlugSessionTest {
             plug=new PlugSession(s);
             analysis=new BatteryAnalysis(s,0,true,"Charging");
         }else{
-            boolean measure=plug.advance(last,s,analysis.counterReliable);
+            boolean measure=plug.advance(last,s);
             analysis.add(last,s,t,true,-1L,measure);
         }
         last=s;
@@ -43,7 +43,7 @@ public final class PlugSessionTest {
         assertEquals(speed,analysis.dashboard.rate(),1e-9);
         assertEquals(average,analysis.dashboard.overallRate(5000),1e-9);
         assertEquals(2600,analysis.dashboard.gainedMah(),1e-9);
-        assertEquals(5000,plug.finish(last,analysis.counterReliable).capacity(),0);
+        assertEquals(5000,plug.finish(last).capacity(),0);
         assertEquals(-1,plug.projection(last));
     }
     @Test public void topUpCannotChangeQualifiedHealthAndPausedLevelStepsAreExcluded(){
@@ -60,7 +60,7 @@ public final class PlugSessionTest {
         assertEquals(120,p.rate(),0);
         assertEquals(30,p.gain,0);
         assertEquals(1500,analysis.dashboard.gainedMah(),0);
-        assertEquals(5000,plug.finish(last,analysis.counterReliable).capacity(),0);
+        assertEquals(5000,plug.finish(last).capacity(),0);
     }
     @Test public void idleTimeAndSeparateShortChargesNeverQualifyTogether(){
         sample(0,"Charging",40,2000000);
@@ -69,7 +69,7 @@ public final class PlugSessionTest {
         sample(70,"Charging",55,2750000);
         sample(75,"Charging",70,3500000);
         sample(76,"Full",70,3500000);
-        assertNull(plug.finish(last,analysis.counterReliable));
+        assertNull(plug.finish(last));
         assertEquals(180,plug.snapshot(last,0).rate(),0);
     }
     @Test public void fullFromStartAndCounterLossDontCreateHealth(){
@@ -79,7 +79,7 @@ public final class PlugSessionTest {
         sample(6,"Charging",50,2500000);
         sample(11,"Charging",60,0);
         sample(16,"Charging",70,3500000);
-        assertNull(plug.finish(last,analysis.counterReliable));
+        assertNull(plug.finish(last));
     }
     @Test public void chargeCurveClockStopsDuringPause(){
         sample(0,"Charging",70,3500000);
@@ -98,11 +98,48 @@ public final class PlugSessionTest {
         sample(120,"Charging",60,3000000);
         sample(130,"Charging",90,4350000);
         sample(131,"Full",90,4350000);
-        PlugSession.Evidence best=plug.finish(last,analysis.counterReliable);
+        PlugSession.Evidence best=plug.finish(last);
         assertEquals(30,best.gain(),0);
         assertEquals(4500,best.capacity(),0);
     }
-    @Test public void percentageAloneDoesNotEndCharging(){
+    @Test public void validStretchesSurviveButNeverBridgeMissingReadings(){
+        sample(0,"Charging",20,1000000);
+        sample(10,"Charging",40,2000000);
+        sample(11,"Charging",41,0);
+        sample(12,"Charging",42,2100000);
+        sample(22,"Charging",66,3300000);
+        PlugSession.Evidence best=plug.finish(last);
+        assertEquals(42,best.from,0);
+        assertEquals(24,best.gain(),0);
+        assertEquals(5000,best.capacity(),0);
+    }
+    @Test public void chargingGapCanSupportNetCurrentOnly(){
+        BatterySnapshot a=new BatterySnapshot(0,0,1000000,20,1000,4,30,"Charging","test","test",1);
+        BatterySnapshot b=new BatterySnapshot(30*MIN,0,2500000,50,1000,4,30,"Charging","test","test",1);
+        BatteryAnalysis x=new BatteryAnalysis(a,0,false);
+        PlugSession p=new PlugSession(a);
+        x.add(a,b,MIN,false,-1,p.advance(a,b));
+        assertTrue(x.endpointReliable);
+        assertEquals(0,x.offCounterMs);
+        assertNull(p.finish(b));
+        BatteryAnalysis awake=new BatteryAnalysis(a,0,true);
+        awake.add(a,b,30*MIN,true,-1,true);
+        assertFalse(awake.endpointReliable);
+    }
+    private SessionEntry partial(long ms,long missing){
+        SessionSummary s=new SessionSummary(1,"Discharging","Stopped",0,ms,60000,10,0,"uid");
+        MonitorCharge m=new MonitorCharge(ms-missing,ms-missing,0,ms,95,95,0);
+        return new SessionEntry(s,"",80,78,Double.NaN,ms,0,0,ms,0,0,0,0,0,0,0,null,null,0,0,0,m);
+    }
+    @Test public void partialCounterUsesMeasuredTimeOnly(){
+        SessionEntry e=partial(600000,30000);
+        assertEquals(600,e.counterCurrentMa(),.001);
+        assertTrue(Double.isNaN(e.totalChange()));
+        assertTrue(Double.isNaN(partial(1200000,30001).counterCurrentMa()));
+        assertTrue(Double.isNaN(partial(300000,20000).counterCurrentMa()));
+        assertTrue(Double.isNaN(partial(60000,1000).counterCurrentMa()));
+    }
+    @Test public void plugTimerDefersSessionBoundariesToStore(){
         sample(0,"Charging",99,4950000);
         sample(1,"Charging",100,4980000);
         sample(3,"Full",100,5000000);
@@ -125,7 +162,7 @@ public final class PlugSessionTest {
         assertEquals(10*MIN,plug.timing.observedAt(100));
         assertEquals(120,p.rate(),0);
         assertEquals(1000,analysis.dashboard.gainedMah(),0);
-        assertEquals(5000,plug.finish(last,analysis.counterReliable).capacity(),0);
+        assertEquals(5000,plug.finish(last).capacity(),0);
     }
     private double highTime(double start){
         PlugTimes p=plug.snapshot(last,0);
@@ -165,14 +202,14 @@ public final class PlugSessionTest {
         sample(9,"Charging",99,4950000);
         sample(10,"Full",100,4950000);
         assertEquals(20,plug.snapshot(last,0).gain,0);
-        assertNull(plug.finish(last,analysis.counterReliable));
+        assertNull(plug.finish(last));
     }
     @Test public void longFinalGapPreservesEarlierReliableHealthEndpoint(){
         sample(0,"Charging",79,3950000);
         sample(1,"Charging",80,4000000);
         sample(10,"Charging",99,4950000);
         sample(30,"Full",100,5000000);
-        PlugSession.Evidence e=plug.finish(last,analysis.counterReliable);
+        PlugSession.Evidence e=plug.finish(last);
         assertEquals(99,e.to,0);
         assertEquals(5000,e.capacity(),0);
         assertEquals(21,plug.snapshot(last,0).gain,0);

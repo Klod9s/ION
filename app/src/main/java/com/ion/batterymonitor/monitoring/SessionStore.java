@@ -26,6 +26,7 @@ final class SessionStore extends SQLiteOpenHelper {
     private DrainWindows windows;
     private ChargeCurve chargeCurve;
     private PlugSession plug;
+    private boolean healthRecorded;
     private final List<DrainWindows.Window> pendingWindows=new ArrayList<>();
     private long windowCount=-1;
     java.util.function.Supplier<DrainWindows> windowSnapshot(SessionSummary session,boolean day,long now){
@@ -130,9 +131,21 @@ final class SessionStore extends SQLiteOpenHelper {
         getWritableDatabase().update("sessions", v, "state=?", new String[]{"Recording"});
     }
     private String mode(BatterySnapshot s) {
-        if(SessionMode.connected(s.plugged,s.status,plug!=null))return "Charging";
+        boolean full=id>=0 && "Full".equals(mode);
+        if(SessionMode.connected(s.plugged,s.status,plug!=null || full)){
+            // A one-point gauge fluctuation is not a new charging session.
+            if(s.percent==100 || (full && !(s.percent<99)))return "Full";
+            return "Charging";
+        }
+        if(s.plugged==0 && (full || (id>=0 && "Discharging".equals(mode)
+                && ("Charging".equals(s.status)||"Full".equals(s.status)))))return "Discharging";
         // Some devices change the plug flag before updating the status.
         return "Charging".equals(s.status)||"Full".equals(s.status)?"Not charging":SessionMode.of(s.status);
+    }
+    private boolean includeBoundary(String next,BatterySnapshot s){
+        // Preserve the final charging interval and known screen time at unplug.
+        return (plug!=null && "Full".equals(next))
+                || ("Full".equals(mode) && s.percent>=99);
     }
     /** True after a new session row is inserted, including a change of charging mode. */
     boolean accept(BatterySnapshot s, long plannedDelay, long uptime, boolean interactive, long screenBoundary) {
@@ -143,9 +156,14 @@ final class SessionStore extends SQLiteOpenHelper {
     void acceptAt(BatterySnapshot s,long plannedDelay,long uptime,boolean interactive,long screenBoundary,long now){
         String next = mode(s);
         if (id >= 0 && !mode.equals(next)) {
-            finishAt("Completed",s.elapsedMs,now);
+            if(includeBoundary(next,s)){
+                // Use the boundary in both rows. The ending row owns the interval.
+                append(s,plannedDelay,uptime,interactive,screenBoundary,now);
+                finish("Completed");
+            }else finishAt("Completed",s.elapsedMs,now);
         }
         if (id < 0) {
+            if(!"Full".equals(next) && !"Charging".equals(next))healthRecorded=false;
             mode = next; closingElapsed=-1; startWall = lastWall = now;
             startElapsed = lastSaved = s.elapsedMs; startLevel = s.percent; startQ=s.chargeUah; previous = s;
             covered = 0; mah = wh = 0; analysis=new BatteryAnalysis(s,uptime,interactive,mode);
@@ -161,8 +179,12 @@ final class SessionStore extends SQLiteOpenHelper {
             id = getWritableDatabase().insertOrThrow("sessions", null, v);
             return;
         }
-        boolean measure=plug==null ? SessionMode.direction(mode)!=0
-                : plug.advance(previous,s,analysis.counterReliable);
+        append(s,plannedDelay,uptime,interactive,screenBoundary,now);
+        if (s.elapsedMs - lastSaved >= 30000) checkpoint();
+    }
+    private void append(BatterySnapshot s,long plannedDelay,long uptime,boolean interactive,long screenBoundary,long now){
+        boolean measure=plug==null ? SessionMode.direction(mode)!=0 && mode.equals(s.status) && mode.equals(previous.status)
+                : plug.advance(previous,s);
         EnergyInterval interval = !measure || !analysis.canSampleInterval(previous,s,uptime,interactive,screenBoundary) ? EnergyInterval.empty() : EnergyInterval.between(previous,s,plannedDelay,"Charging".equals(mode));
         // A correction may mean earlier integrated power used the wrong scale/sign.
         // Keep duration and counter analysis, but discard the questionable sampled totals.
@@ -185,7 +207,6 @@ final class SessionStore extends SQLiteOpenHelper {
         } else if (windows != null) flushDrainTail();
         if(!interactive)flushDrainTail();
         previous = s; lastWall = now;
-        if (s.elapsedMs - lastSaved >= 30000) checkpoint();
     }
     // One bounded lookup per discharge. Only use raw measurements from this installation.
     private void loadSleepHistory(SleepDrain history,long now){
@@ -247,9 +268,13 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     DashboardUsage stopAt(BatterySnapshot s,long delay,long uptime,boolean interactive,long boundary,long now){
         if(id<0)return null;
-        if(!mode.equals(mode(s))){
+        String next=mode(s);
+        if(!mode.equals(next)){
             DashboardUsage d=analysis.dashboard;
-            finishAt("Stopped",s.elapsedMs,now);
+            if(includeBoundary(next,s)){
+                append(s,delay,uptime,interactive,boundary,now);
+                finish("Stopped");
+            }else finishAt("Stopped",s.elapsedMs,now);
             return new DashboardUsage(d);
         }
         acceptAt(s,delay,uptime,interactive,boundary,now);
@@ -262,6 +287,7 @@ final class SessionStore extends SQLiteOpenHelper {
         if (id < 0) return;
         flushDrainTail();
         save(reason);
+        if(!"Completed".equals(reason))healthRecorded=false;
         id = -1; previous = null; analysis=null;chargeCurve=null;plug=null;closingElapsed=-1;
     }
     private void save(String state){
@@ -314,8 +340,9 @@ final class SessionStore extends SQLiteOpenHelper {
             v.put("charge_curve",chargeCurve.encode());
             if(!plug.timing.encode().isEmpty())v.put("charge_times",plug.timing.encode());
             if("Stopped".equals(state)||"Completed".equals(state)){
-                PlugSession.Evidence e=plug.finish(s,analysis.counterReliable);
-                if(e!=null){
+                PlugSession.Evidence e=plug.finish(s);
+                if(e!=null && !healthRecorded){
+                    healthRecorded=true;
                     v.put("capacity_mah",e.capacity());v.put("health_start_level",e.from);v.put("health_end_level",e.to);
                     v.put("health_start_q",e.startQ);v.put("health_end_q",e.endQ);v.put("health_ms",e.ms);
                 }

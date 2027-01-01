@@ -2,6 +2,8 @@
 
 **Build 8 · Android 8.0 and newer**
 
+- **Full sessions** show time plugged in after reaching 100% separately so it no longer slows the recorded charging speed.
+- **Average current** recovers more usable counter readings and labels partial averages. Health still requires a continuous qualifying charge. Tap ⓘ in Health for the confidence explanation.
 - **Overnight idle** automatically finds long unplugged rest periods at any hour, even inside an ongoing discharge. Brief wakes are allowed. No sleep schedule, extra polling or manual session splitting is needed.
 - **Health** shows the qualifying charge count once and explains the capacity range and spread.
 - **Session groups** let you organize finished recordings and browse by Charging, Discharging or a custom group. Expand or collapse sections in All.
