@@ -74,6 +74,42 @@ public final class SessionGroupArchiveTest {
             assertEquals(id,json.getJSONArray("sessions").getJSONObject(0).getString("uid"));
         }finally{meta.edit().remove(id).apply();context.deleteDatabase(source);}
     }
+    @Test public void groupBeyondVisibleHistoryRoundTripsAcrossSqlThreshold() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String source="large-"+java.util.UUID.randomUUID(),target="large-"+java.util.UUID.randomUUID();
+        android.content.SharedPreferences meta=context.getSharedPreferences("session_groups",Context.MODE_PRIVATE);
+        android.content.SharedPreferences.Editor edit=meta.edit();
+        java.util.Set<String> ids=new java.util.LinkedHashSet<>();
+        try(SessionStore from=new SessionStore(context,source);SessionStore to=new SessionStore(context,target)){
+            SQLiteDatabase db=from.getWritableDatabase();
+            db.beginTransaction();
+            try{
+                for(int i=0;i<1200;i++){
+                    String id=java.util.UUID.randomUUID().toString().replace("-","");
+                    insert(db,id,"Discharging","Stopped");
+                    if(i<901){ids.add(id);edit.putString(id,"Games");}
+                }
+                db.setTransactionSuccessful();
+            }finally{db.endTransaction();}
+            edit.apply();
+            assertEquals(100,from.history().size());
+            assertEquals(901,from.groupIds("games").size());
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            assertTrue(from.exportGroup(out,false,"Games"));
+            Map<String,String> restored=new HashMap<>();
+            assertEquals(901,SessionArchive.restore(to.getWritableDatabase(),new ByteArrayInputStream(out.toByteArray()),restored));
+            assertEquals(ids,restored.keySet());
+            out.reset();
+            java.util.Set<String> smaller=new java.util.HashSet<>(ids);
+            smaller.remove(ids.iterator().next());
+            SessionArchive.write(db,out,true,smaller);
+            assertEquals(901,out.toString("UTF-8").split("\\n").length);
+        }finally{
+            android.content.SharedPreferences.Editor cleanup=meta.edit();
+            for(String id:ids)cleanup.remove(id);
+            cleanup.apply();context.deleteDatabase(source);context.deleteDatabase(target);
+        }
+    }
     @Test public void reservedGroupNamesCannotBeImported(){
         for(String name:new String[]{"","  ","Charging","DISCHARGING","All sessions","Ungrouped","@charging","broken\nname","New group","Edit group"})
             assertFalse(name,SessionArchive.validGroup(name));
