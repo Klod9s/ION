@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** All operations are owned by MonitoringEngine's worker. */
 final class SessionStore extends SQLiteOpenHelper {
-    private static final int VERSION = 12;
+    private static final int VERSION = 13;
     private final android.content.SharedPreferences preferences;
     private final String origin;
     private final android.content.SharedPreferences groups;
@@ -73,7 +73,7 @@ final class SessionStore extends SQLiteOpenHelper {
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE sessions (_id INTEGER PRIMARY KEY, mode TEXT NOT NULL, start_wall INTEGER NOT NULL, end_wall INTEGER NOT NULL, duration_ms INTEGER NOT NULL, start_level REAL, end_level REAL, covered_ms INTEGER NOT NULL, mah REAL NOT NULL, wh REAL NOT NULL, start_q INTEGER, end_q INTEGER, state TEXT NOT NULL)");
         addAnalysisColumns(db); addIdentity(db); addCurve(db); DrainWindowStore.create(db); addOrigin(db); addLevelTime(db); addTiming(db); addScreenOffTimes(db);
-        addMonitorCharge(db);addPlugTimes(db);
+        addMonitorCharge(db);addPlugTimes(db);addIdle(db);
     }
     private static void addAnalysisColumns(SQLiteDatabase db) {
         for(String column:new String[]{"on_ms INTEGER","off_ms INTEGER","sleep_ms INTEGER","awake_ms INTEGER",
@@ -92,6 +92,9 @@ final class SessionStore extends SQLiteOpenHelper {
         // Null on pre-v10 rows: a mixed reading's original split cannot be reconstructed.
         for(String field:MonitorCharge.FIELDS)
             db.execSQL("ALTER TABLE sessions ADD COLUMN "+field+(field.endsWith("_ms")?" INTEGER":" REAL"));
+    }
+    private static void addIdle(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE sessions ADD COLUMN idle_blocks TEXT");
     }
     private static void addPlugTimes(SQLiteDatabase db){
         for(String[] fields:new String[][]{PlugTimes.FIELDS,PlugTimes.HEALTH})
@@ -113,6 +116,7 @@ final class SessionStore extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE sessions ADD COLUMN charge_high_ms INTEGER");
             oldVersion=12;
         }
+        if(oldVersion==12){addIdle(db);oldVersion=13;}
         if(oldVersion!=newVersion)throw new IllegalStateException("No migration from " + oldVersion);
     }
     private static void addCurve(SQLiteDatabase db){db.execSQL("ALTER TABLE sessions ADD COLUMN charge_curve TEXT");}
@@ -288,6 +292,7 @@ final class SessionStore extends SQLiteOpenHelper {
         v.put("off_awake_ms",analysis.dashboard.sessionDuration(DashboardUsage.AWAKE));
         v.put("off_sleep_ms",analysis.dashboard.sessionDuration(DashboardUsage.SLEEP));
         v.put("on_counter_ms",analysis.onCounterMs); v.put("off_counter_ms",analysis.offCounterMs);
+        if(analysis.idle!=null)v.put("idle_blocks",analysis.idle.encode());
         v.put("on_mah",analysis.onMah); v.put("off_mah",analysis.offMah);
         if(analysis.dashboard.direction!=0){
             MonitorCharge m=analysis.dashboard.snapshotCharge();
@@ -485,21 +490,31 @@ final class SessionStore extends SQLiteOpenHelper {
         SQLiteDatabase db=getReadableDatabase();
         String filter=deviceFilter();
         long now=System.currentTimeMillis();
+        // Snapshot the worker-owned tracker. No checkpoint or extra gauge read.
+        String live=analysis!=null && analysis.idle!=null && origin!=null?analysis.idle.encode():null;
+        String liveUid=live==null?null:activeUid;
+        long liveStart=startWall, liveDuration=live==null?0:previous.elapsedMs-startElapsed;
+        long liveOff=live==null?0:analysis.offMs;
+        boolean aligned=lastWall<=now && Math.abs(lastWall-liveStart-liveDuration)<60000;
         return ()->{
             UsageTrends history=new UsageTrends(now);
+            if(live!=null && aligned)IdlePeriods.read(live,liveDuration,liveOff,liveStart,history);
             String sql="SELECT start_wall,end_wall,mode,start_level,end_level,COALESCE(level_ms,duration_ms),"
-                    +"max_temp,off_ms,off_counter_ms,off_mah,charging_ms,charge_gain,charge_high_gain FROM sessions "
-                    +"WHERE start_wall>=? AND end_wall<=? AND duration_ms>0 "
+                    +"max_temp,off_ms,off_counter_ms,off_mah,charging_ms,charge_gain,charge_high_gain,idle_blocks,uid FROM sessions "
+                    +"WHERE end_wall>=? AND end_wall<=? AND duration_ms>0 "
                     +"AND ABS(end_wall-start_wall-duration_ms)<60000 AND state IN ('Stopped','Completed')"+filter;
             try(Cursor c=db.rawQuery(sql,new String[]{Long.toString(history.since()),Long.toString(now)})){
                 while(c.moveToNext()){
-                    if("Charging".equals(c.getString(2)) && c.getLong(1)>c.getLong(0)){
+                    if(c.getLong(0)>=history.since() && "Charging".equals(c.getString(2)) && c.getLong(1)>c.getLong(0)){
                         if(c.isNull(10))history.charging().add(number(c,3),number(c,4),c.getLong(5));
                         else history.charging().addGain(number(c,11),number(c,12),number(c,4));
                     }
                     boolean discharge="Discharging".equals(c.getString(2));
+                    if(discharge && !c.isNull(13) && (liveUid==null || !liveUid.equals(c.getString(14))))
+                        IdlePeriods.read(c.getString(13),c.getLong(5),c.getLong(7),c.getLong(0),history);
+                    if(c.getLong(0)<history.since())continue;
                     history.add(c.getLong(0),c.getLong(1),discharge?number(c,3)-number(c,4):Double.NaN,
-                            c.getLong(5),number(c,6),discharge?c.getLong(7):0,c.getLong(8),number(c,9));
+                            c.getLong(5),number(c,6),discharge && c.isNull(13)?c.getLong(7):0,c.getLong(8),number(c,9));
                 }
             }
             return history;

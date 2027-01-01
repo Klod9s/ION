@@ -47,7 +47,7 @@ public final class ChargeCurveMigrationTest {
             }
             store=new SessionStore(context,name);
             SQLiteDatabase db=store.getWritableDatabase();
-            assertEquals(12,db.getVersion());
+            assertEquals(13,db.getVersion());
             try(Cursor c=db.rawQuery("SELECT uid,charge_curve FROM sessions",null)){
                 assertTrue(c.moveToFirst());assertEquals("0123456789abcdef0123456789abcdef",c.getString(0));assertTrue(c.isNull(1));
             }

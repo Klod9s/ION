@@ -6,9 +6,17 @@ ION is a free, open-source battery monitor for Android 8.0 and newer. See how fa
 
 ## Upgrading to v1.2.1
 
-Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. Version 1.2.1 keeps the v1.2.0 database format and accepts older JSON backups. Sessions from before v1.2.0 stay separate because ION didn’t record their charger state.
+Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. Version 1.2.1 upgrades the local database to retain idle periods and accepts older JSON backups. Back up first because older builds cannot open the upgraded database. Sessions from before v1.2.0 stay separate because ION didn’t record their charger state.
 
 If you’re coming from v1.0.0, automatic calibration restarts once. Older builds may be unable to open it afterward.
+
+## Automatic overnight idle
+
+Leave monitoring on and unplug your phone. **Health → Battery usage → Battery trends → Overnight idle** estimates average screen-off current in mA over the last 28 days. It works at any hour, including daytime rest and changing shifts. It measures phone inactivity and cannot tell whether you were asleep.
+
+ION looks for at least three measured screen-off hours in one rest period. Brief wakes up to two minutes can join stretches if the screen stayed off for at least 90% of the period. Screen-on time is excluded. A dash means there is no qualifying measurement yet. The phone must report usable charge-counter readings.
+
+You can check after waking without stopping a recording. ION uses existing battery and screen events with no additional timers or wake-ups. Older records can contribute whole-session estimates, but ION cannot reconstruct individual breaks from their totals.
 
 ## Organize and compare sessions
 
@@ -50,7 +58,7 @@ In **Battery readings**, the battery level chart shows elapsed charging time. Th
 | How has drain changed? | Open **Health → Battery usage → Battery trends · 28 days** and tap a day or week to compare average drain and peak temperature. |
 | How do I read the two bars in **Battery breakdown**? | The first bar splits the session into screen-on and screen-off time. The second splits screen-off time into deep sleep and awake time. Tap ⓘ beside **Battery readings** to see sample coverage. |
 | Is my battery wearing out? | Open **Health** after a few charges. ION needs at least 10 minutes and a gain of 20 percentage points, such as 30% to 50%, for a charge to count. |
-| How reliable is my estimate? | **Health** shows how closely your qualifying charges agree. After ten charges, it also compares the latest five capacity estimates with the previous five. |
+| How reliable is my estimate? | **Health** shows the lowest and highest capacity estimates. Tap ⓘ to see how far apart they are. **Estimated capacity** is the median. After ten charges, it also compares the latest five capacity estimates with the previous five. |
 | How often do I top up above 80%? | Open a charging session and look under **Charging wear**. **Battery trends** summarizes your recorded charging habits over 28 days. |
 | Did changing a setting help? | In **Sessions**, pin two recordings and tap **Compare**. |
 

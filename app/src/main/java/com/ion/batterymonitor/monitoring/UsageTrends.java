@@ -50,15 +50,11 @@ public final class UsageTrends {
         if(start<since()||end<=start)return;
         for(Period p:days)if(start>=p.start){p.add(drop,measured,peak);break;}
         for(Period p:weeks)if(start>=p.start){p.add(drop,measured,peak);break;}
-        // Only sessions entirely inside one local 21:00–09:00 window.
+        // Legacy totals have no interval timing. Only use a whole, mostly idle discharge.
         if(off<.9*(end-start)||covered<3*3600000L||covered>off||covered<.5*off||!(mah>0))return;
-        clock.setTimeInMillis(start);
-        int hour=clock.get(Calendar.HOUR_OF_DAY);
-        if(hour>=9&&hour<21)return;
-        if(hour>=21)clock.add(Calendar.DATE,1);
-        clock.set(Calendar.HOUR_OF_DAY,9);clock.set(Calendar.MINUTE,0);
-        clock.set(Calendar.SECOND,0);clock.set(Calendar.MILLISECOND,0);
-        if(end>clock.getTimeInMillis())return;
+        idle(covered,mah);
+    }
+    void idle(long covered,double mah){
         idleMs+=covered;idleMah+=mah;nights++;
     }
 }

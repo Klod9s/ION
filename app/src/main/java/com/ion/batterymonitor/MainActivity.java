@@ -254,7 +254,7 @@ public final class MainActivity extends Activity {
         LinearLayout healthHeading=tabHeader("HEALTH");
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_setting_info,"Battery health information",
                 v->new MinimalStyle.Builder(this).setTitle("Battery health")
-                        .setMessage("A charge must gain at least 20 percentage points over at least 10 minutes with consistent readings.\n\nION estimates current capacity from up to 20 qualifying charges. The health percentage compares that estimate with the battery’s original rated capacity.\n\nConfidence starts after three charges. A spread within 10% of the median gives moderate confidence, rising to high after five charges. Wider spreads give low confidence.\n\nION checks the battery driver and Android power profile for design capacity. A manual value overrides automatic detection. Full capacity and hardware health also require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.")
+                        .setMessage(healthExplanation())
                         .setPositiveButton(android.R.string.ok,null).show()));
         healthHeading.addView(MinimalStyle.icon(this,R.drawable.ic_action_refresh,getString(R.string.refresh_health),v->{refreshHealth();if(AccessMode.root(this))refreshHardwareHealth();}));
         LinearLayout health=panel("Battery health");
@@ -1658,22 +1658,33 @@ public final class MainActivity extends Activity {
             }
         });
     }
+    private HealthReport displayedHealth;
+    private String healthExplanation(){
+        HealthReport r=displayedHealth;
+        String difference=r!=null && r.count>1 ? String.format(Locale.getDefault(),
+                "\n\nYour highest and lowest estimates differ by %,.0f mAh. That’s %.1f%% of your estimated capacity. This shows how closely the readings agree, not how much capacity you’ve lost.",
+                r.max-r.min,r.spreadPercent()) : "";
+        return "Battery health compares your estimated capacity with the battery’s original design capacity."
+                +"\n\nION uses up to 20 recent charges. Each must add at least 20 percentage points over at least 10 minutes with reliable readings. ION sorts the estimates and takes the middle value, averaging the middle two if needed."
+                +difference
+                +"\n\nAfter three charges, confidence is moderate if the estimates differ by 10% or less, and high after five. Larger differences mean low confidence."
+                +"\n\nION checks the battery driver and Android power profile for design capacity. A manual value overrides automatic detection. Full capacity and hardware health require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.";
+    }
     private void renderHealth(HealthReport report){
+        displayedHealth=report;
         retentionValue.setText(report==null?"—":fmt(report.retention,"%.1f%%"));
         capacityEstimate.setText(report==null?"—":fmt(report.median,"%.0f mAh"));
         confidenceValue.setText(report==null?"—":fmt(report.count,"%.0f"));
         boolean showRange=report!=null&&report.count>1;
         rangeValue.setVisibility(showRange?View.VISIBLE:View.GONE);
-        if(showRange)rangeValue.setText(String.format(Locale.getDefault(),"%.0f–%.0f mAh · %.1f%% spread",
-                report.min,report.max,report.spreadPercent()));
+        if(showRange)rangeValue.setText(Math.round(report.min)==Math.round(report.max)
+                ?String.format(Locale.getDefault(),"Range: ~%,.0f mAh",report.median)
+                :String.format(Locale.getDefault(),"Range: %,.0f–%,.0f mAh",report.min,report.max));
         if(report==null)healthText.setText(R.string.health_unavailable);
         else if(report.count==0)healthText.setText(R.string.health_need_charge);
         else{
             String evidence="Capacity confidence · "+report.confidenceBand();
-            if(report.count<3)evidence+="\n"+report.count+" of 3 qualifying charges";
-            else if(report.spreadPercent()>10)evidence+="\nCapacity readings vary by more than 10%.";
-            else if(report.count<5)evidence+="\n"+report.count+" of 5 consistent charges";
-            else evidence+="\n"+report.count+" consistent charges";
+            if(report.count<3)evidence+="\nConfidence is available after 3 qualifying charges.";
             healthText.setText(report.designMah<=0?getString(R.string.health_need_design,evidence):evidence);
         }
         while(capacityHistory.getChildCount()>1)capacityHistory.removeViewAt(capacityHistory.getChildCount()-1);
