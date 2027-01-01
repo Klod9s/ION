@@ -329,12 +329,6 @@ public final class MonitoringEngine {
             main.post(()->callback.accept(result));
         });
     }
-    public void groupIds(String group,Consumer<List<String>> callback){
-        worker.execute(()->{
-            try{ensureStore();List<String> ids=store.groupIds(group);main.post(()->callback.accept(ids));}
-            catch(RuntimeException e){Log.e("IonMonitor","Cannot read group",e);main.post(()->callback.accept(null));}
-        });
-    }
     public void finishedIds(Consumer<List<String>> callback){
         worker.execute(()->{
             try{
@@ -367,9 +361,10 @@ public final class MonitoringEngine {
         });
     }
     public void archive(android.net.Uri uri,boolean restore,boolean csv,Consumer<String> callback){
-        archive(uri,restore,csv,null,callback);
+        archiveGroup(uri,restore,csv,"",callback);
     }
-    public void archive(android.net.Uri uri,boolean restore,boolean csv,java.util.Set<String> ids,Consumer<String> callback){
+    public static boolean validGroupName(String value){return SessionArchive.validGroup(value);}
+    public void archiveGroup(android.net.Uri uri,boolean restore,boolean csv,String group,Consumer<String> callback){
         if(!archiveBusy.compareAndSet(false,true)){
             main.post(()->callback.accept("Another archive operation is running."));return;
         }
@@ -403,8 +398,13 @@ public final class MonitoringEngine {
                 try{
                     ensureStore();
                     staged=java.io.File.createTempFile("ion-export-",".tmp",context.getCacheDir());
+                    boolean exported;
                     try(java.io.OutputStream out=new java.io.BufferedOutputStream(new java.io.FileOutputStream(staged))){
-                        store.exportTo(out,csv,ids);
+                        exported=store.exportGroup(out,csv,group);
+                    }
+                    if(!exported){
+                        staged.delete();
+                        archiveDone(callback,"No finished sessions in this group.");return;
                     }
                     java.io.File file=staged;
                     archiveIo.execute(()->{

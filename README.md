@@ -4,11 +4,21 @@ ION is a free, open-source battery monitor for Android 8.0 and newer. See how fa
 
 [Download ION](https://github.com/Klod9s/ION/releases) · [Release notes](RELEASE_NOTES.md) · [Report a problem](https://github.com/Klod9s/ION/issues/new)
 
-## Upgrading to v1.2.0
+## Upgrading to v1.2.1
 
-Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. ION upgrades the database to version 12 and can import older JSON backups. Existing sessions stay separate because their charger state was never recorded.
+Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. Version 1.2.1 keeps the v1.2.0 database format and accepts older JSON backups. Sessions from before v1.2.0 stay separate because ION didn’t record their charger state.
 
 If you’re coming from v1.0.0, automatic calibration restarts once. Older builds may be unable to open it afterward.
+
+## Organize and compare sessions
+
+In **Sessions**, tap **All** to filter by **Charging**, **Discharging** or a custom group. Choose **New group** to name a collection and select finished sessions. In **All**, tap a group heading to expand or collapse it.
+
+- Swipe left or long-press a finished session to pin it. Tap more sessions to add or remove pins, even across filters.
+- Pin exactly two sessions and tap **Compare**. The first pin is A and the second is B.
+- Tap **Group** to move pinned sessions together. Choose **Ungrouped** to remove their custom group. To rename a group or remove it without deleting sessions, select it and open the picker again. Choose **Edit group**.
+
+The list shows the latest 100 sessions. A group export includes all matching finished sessions, including older ones.
 
 ## Record your first session
 
@@ -42,7 +52,7 @@ In **Battery readings**, the battery level chart shows elapsed charging time. Th
 | Is my battery wearing out? | Open **Health** after a few charges. ION needs at least 10 minutes and a gain of 20 percentage points, such as 30% to 50%, for a charge to count. |
 | How reliable is my estimate? | **Health** shows how closely your qualifying charges agree. After ten charges, it also compares the latest five capacity estimates with the previous five. |
 | How often do I top up above 80%? | Open a charging session and look under **Charging wear**. **Battery trends** summarizes your recorded charging habits over 28 days. |
-| Did changing a setting help? | In **Sessions**, swipe left on one recording to pin it, then tap another to compare. |
+| Did changing a setting help? | In **Sessions**, pin two recordings and tap **Compare**. |
 
 If your phone has two batteries in series, leave **Settings → Battery cells** on **Auto** first. If the capacity looks halved, choose **Dual-cell (series)** and enter the advertised total under **Health → Design capacity**. **Single-cell** keeps the original readings.
 
@@ -57,6 +67,8 @@ Open **Settings → Battery alerts** and choose the alerts you want. **Keep moni
 ## Save or restore your history
 
 In **Sessions**, tap the three dots (**More** in Light and Dark) and choose **Export sessions** to make a backup or **Export CSV** for a spreadsheet. To restore a backup, turn monitoring off and tap the download arrow (**Import** in Light and Dark) in Sessions.
+
+When a group is selected, choose between that group and **All sessions** for either export format. JSON backups retain custom groups. CSV contains measurements for spreadsheets. Neither format includes an active recording. Importing a duplicate leaves its existing group unchanged.
 
 Swipe right to delete a session. Tap **Undo** if you change your mind.
 

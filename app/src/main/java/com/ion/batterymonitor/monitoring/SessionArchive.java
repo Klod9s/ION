@@ -30,10 +30,17 @@ final class SessionArchive {
     static void write(SQLiteDatabase db,OutputStream out,boolean csv,java.util.Set<String> ids)throws IOException,JSONException{
         write(db,out,csv,ids,java.util.Collections.emptyMap());
     }
+    private static String selection(String column,java.util.Set<String> ids,String[] args){
+        if(ids!=null && ids.isEmpty())return " AND 0";
+        return args==null ? "" : " AND "+column+" IN ("+String.join(",",java.util.Collections.nCopies(args.length,"?"))+")";
+    }
     static void write(SQLiteDatabase db,OutputStream out,boolean csv,java.util.Set<String> ids,java.util.Map<String,?> groups)throws IOException,JSONException{
+        // Keep small selections inside SQLite so unrelated curves and windows
+        // never enter the cursor. Larger groups retain the bounded streaming path.
+        String[] args=ids!=null && !ids.isEmpty() && ids.size()<=900 ? ids.toArray(new String[0]) : null;
         BoundedOutput sink=new BoundedOutput(out);
         sink.text(csv?SELECT+","+PlugTimes.SELECT+"\n":"{\"format\":\"ION-sessions\",\"version\":1,\"sessions\":[");
-        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?","+PlugTimes.SELECT:",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT+","+PLUG)+" FROM sessions WHERE state<>'Recording' ORDER BY _id",null)){
+        try(Cursor c=db.rawQuery("SELECT "+SELECT+(csv?","+PlugTimes.SELECT:",charge_curve,usage_origin,level_ms,charge_times,off_awake_ms,off_sleep_ms,"+MonitorCharge.SELECT+","+PLUG)+" FROM sessions WHERE state<>'Recording'"+selection("uid",ids,args)+" ORDER BY _id",args)){
             int count=0;
             while(c.moveToNext()){
                 if(ids!=null&&!ids.contains(c.getString(0)))continue;
@@ -82,7 +89,7 @@ final class SessionArchive {
         if(!csv){
             sink.text("],\"drain_windows\":[");
             java.util.Map<String,Long> lastEnd=new java.util.HashMap<>();
-            try(Cursor c=db.rawQuery("SELECT w.uid,w.start_wall,w.duration,w.uah FROM drain_windows w JOIN sessions s ON s.uid=w.uid WHERE s.state<>'Recording' AND w.start_wall>=s.start_wall AND w.start_wall+w.duration<=s.end_wall ORDER BY w.start_wall,w._id",null)){
+            try(Cursor c=db.rawQuery("SELECT w.uid,w.start_wall,w.duration,w.uah FROM drain_windows w JOIN sessions s ON s.uid=w.uid WHERE s.state<>'Recording' AND w.start_wall>=s.start_wall AND w.start_wall+w.duration<=s.end_wall"+selection("w.uid",ids,args)+" ORDER BY w.start_wall,w._id",args)){
                 int count=0;
                 while(c.moveToNext()){
                     String uid=c.getString(0);long start=c.getLong(1);int duration=c.getInt(2),uah=c.getInt(3);
@@ -202,7 +209,11 @@ final class SessionArchive {
     }
     static boolean validGroup(String raw){
         String name=raw.trim();
-        return !name.isEmpty()&&name.length()<=48&&!name.startsWith("@")&&!java.util.Arrays.asList("all","all sessions","charging","discharging","ungrouped","new group","edit group").contains(name.toLowerCase(java.util.Locale.ROOT));
+        if(name.isEmpty()||name.length()>48||name.startsWith("@"))return false;
+        for(int i=0;i<name.length();i++)if(Character.isISOControl(name.charAt(i)))return false;
+        for(String reserved:new String[]{"All","All sessions","Charging","Discharging","Ungrouped","New group","Edit group"})
+            if(reserved.equalsIgnoreCase(name))return false;
+        return true;
     }
     private static long integer(JsonReader reader)throws IOException,JSONException{
         if(reader.peek()!=JsonToken.NUMBER)throw bad();

@@ -359,14 +359,16 @@ final class SessionStore extends SQLiteOpenHelper {
         }
         return result;
     }
-    List<String> groupIds(String group){
+    List<String> groupIds(String group){return groupIds(group,groups.getAll());}
+    private List<String> groupIds(String group,java.util.Map<String,?> membership){
         List<String> ids=new ArrayList<>();
-        java.util.Map<String,?> membership=groups.getAll();
         try(Cursor rows=getReadableDatabase().rawQuery("SELECT uid,mode,charging_ms FROM sessions WHERE state<>'Recording'",null)){
             while(rows.moveToNext()){
                 String uid=rows.getString(0),mode=rows.getString(1);
                 boolean charging="Charging".equals(mode)||"Full".equals(mode)||!rows.isNull(2);
-                if("@charging".equals(group)?charging:"@discharging".equals(group)?"Discharging".equals(mode)&&!charging:group.equalsIgnoreCase(String.valueOf(membership.get(uid))))ids.add(uid);
+                Object assigned=membership.get(uid);
+                if("@charging".equals(group)?charging:"@discharging".equals(group)?"Discharging".equals(mode)&&!charging:
+                        assigned instanceof String && group.equalsIgnoreCase((String)assigned))ids.add(uid);
             }
         }
         return ids;
@@ -397,6 +399,14 @@ final class SessionStore extends SQLiteOpenHelper {
     }
     void exportTo(java.io.OutputStream output,boolean csv,java.util.Set<String> ids) throws java.io.IOException,org.json.JSONException {
         checkpoint(); SessionArchive.write(getReadableDatabase(),output,csv,ids,groups.getAll());
+    }
+    boolean exportGroup(java.io.OutputStream output,boolean csv,String group) throws java.io.IOException,org.json.JSONException {
+        checkpoint();
+        java.util.Map<String,?> membership=groups.getAll();
+        java.util.Set<String> ids=group.isEmpty()?null:new java.util.HashSet<>(groupIds(group,membership));
+        if(ids!=null && ids.isEmpty())return false;
+        SessionArchive.write(getReadableDatabase(),output,csv,ids,membership);
+        return true;
     }
     int restoreFrom(java.io.InputStream input) throws java.io.IOException,org.json.JSONException {
         windowCount=-1;

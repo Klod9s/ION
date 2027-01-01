@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
     private TextView sessionCount, groupPicker;
     private String selectedGroup="";
     private final java.util.Set<String> expandedGroups=new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-    private ArrayList<String> exportIds;
+    private String exportGroup;
     private static final String CHARGING_GROUP="@charging", DISCHARGING_GROUP="@discharging";
     private int historyGeneration;
     private static final int PAGE_SIZE=20;
@@ -391,7 +391,7 @@ public final class MainActivity extends Activity {
             showUndo(undo.deadline);
         }
         if(saved!=null){ArrayList<String> restoredPins=saved.getStringArrayList("pins");if(restoredPins!=null)for(String id:restoredPins)pins.toggle(id);selectedGroup=saved.getString("session_group","");
-            exportIds=saved.getStringArrayList("export_ids");
+            exportGroup=saved.getString("export_group");
             ArrayList<String> expanded=saved.getStringArrayList("expanded_groups");if(expanded!=null)expandedGroups.addAll(expanded); }
         showTab(saved==null?0:Math.max(0,Math.min(tabs.length-1,saved.getInt("tab",0))),false);
         consumeTileIntent(getIntent());
@@ -593,7 +593,18 @@ public final class MainActivity extends Activity {
         List<String> keys=new ArrayList<>();
         if(browse){keys.add("");keys.add(CHARGING_GROUP);keys.add(DISCHARGING_GROUP);}
         if(!browse)keys.add("");
-        keys.addAll(customGroups());
+        // Count in one pass instead of scanning history for each group.
+        java.util.Map<String,Integer> counts=new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        List<SessionEntry> visible=visibleHistory();
+        for(SessionEntry e:visible){
+            if(!browse && "Recording".equals(e.summary.state))continue;
+            counts.merge(customGroup(e.summary.uid),1,Integer::sum);
+            if(browse){
+                if(matchesGroup(e,CHARGING_GROUP))counts.merge(CHARGING_GROUP,1,Integer::sum);
+                if(matchesGroup(e,DISCHARGING_GROUP))counts.merge(DISCHARGING_GROUP,1,Integer::sum);
+            }
+        }
+        for(String key:counts.keySet())if(!key.isEmpty()&&!key.startsWith("@"))keys.add(key);
         String common=null;
         for(String id:ids){String name=customGroup(id);if(common==null)common=name;else if(!common.equalsIgnoreCase(name)){common=null;break;}}
         final String current=browse?selectedGroup:common;
@@ -605,7 +616,7 @@ public final class MainActivity extends Activity {
         for(int i=0;i<keys.size();i++){
             String key=keys.get(i);
             if((browse&&(i==1||i==3))||(!browse&&i==1))groupPickerDivider(body);
-            int count=0;for(SessionEntry e:visibleHistory())if(!browse&&key.isEmpty()?customGroup(e.summary.uid).isEmpty():matchesGroup(e,key))count++;
+            int count=browse&&key.isEmpty()?visible.size():counts.getOrDefault(key,0);
             LinearLayout row=groupChoice(key.isEmpty()?(browse?"All":"Ungrouped"):groupTitle(key),count,key.equalsIgnoreCase(current));
             row.setOnClickListener(v->{dialog.dismiss();if(browse)selectGroup(key);else moveGroup(ids,key);});body.addView(row);
         }
@@ -659,12 +670,11 @@ public final class MainActivity extends Activity {
         if(dialog.getWindow()!=null)dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String value=name.getText().toString().trim();
-            if(value.isEmpty()||value.startsWith("@")||value.equalsIgnoreCase("All")||value.equalsIgnoreCase("All sessions")
-                    ||value.equalsIgnoreCase("Charging")||value.equalsIgnoreCase("Discharging")||value.equalsIgnoreCase("Ungrouped")
-                    ||value.equalsIgnoreCase("New group")||value.equalsIgnoreCase("Edit group")){
+            if(!MonitoringEngine.validGroupName(value)){
                 name.setError("Choose a different group name");return;
             }
-            if(customGroups().contains(value)&&!value.equalsIgnoreCase(existing)){name.setError("Group already exists");return;}
+            if(!value.equalsIgnoreCase(existing))for(Object stored:groupMeta().getAll().values())
+                if(stored instanceof String&&value.equalsIgnoreCase((String)stored)){name.setError("Group already exists");return;}
             if(!ids.isEmpty()){moveGroup(ids,value);dialog.dismiss();return;}
             boolean any=false;for(boolean item:checked)any|=item;
             if(!any){showMessage("Select at least one session.");return;}
@@ -921,7 +931,7 @@ public final class MainActivity extends Activity {
     @Override public Object onRetainNonConfigurationInstance(){
         return pendingDeletes.isEmpty()?null:new PendingUndo(pendingDeletes,undoDeadline);
     }
-    @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putStringArrayList("pins",new ArrayList<>(pins.snapshot()));state.putString("session_group",selectedGroup);state.putStringArrayList("export_ids",exportIds);state.putStringArrayList("expanded_groups",new ArrayList<>(expandedGroups));super.onSaveInstanceState(state);}
+    @Override protected void onSaveInstanceState(Bundle state){state.putInt("tab",selectedTab);state.putStringArrayList("pins",new ArrayList<>(pins.snapshot()));state.putString("session_group",selectedGroup);state.putString("export_group",exportGroup);state.putStringArrayList("expanded_groups",new ArrayList<>(expandedGroups));super.onSaveInstanceState(state);}
     private LinearLayout metricRow(){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBaselineAligned(false);
@@ -1060,16 +1070,11 @@ public final class MainActivity extends Activity {
         new MinimalStyle.Builder(this).setTitle("Export sessions")
                 .setItems(new String[]{groupTitle(group),"All sessions"},(d,i)->{
                     if(i==1){pickArchive(code);return;}
-                    engine.groupIds(group,ids->{
-                        if(!active||isFinishing()||isDestroyed())return;
-                        if(ids==null){showMessage("Couldn’t read group.");return;}
-                        if(ids.isEmpty()){showMessage("No finished sessions in this group.");return;}
-                        pickArchive(code,new ArrayList<>(ids),groupTitle(group));
-                    });
+                    pickArchive(code,group,groupTitle(group));
                 }).setNegativeButton("Cancel",null).show();
     }
-    private void pickArchive(int code){pickArchive(code,null,"sessions");}
-    private void pickArchive(int code,ArrayList<String> ids,String title){
+    private void pickArchive(int code){pickArchive(code,"","sessions");}
+    private void pickArchive(int code,String group,String title){
         if(archiveBusy)return;
         if(!pendingDeletes.isEmpty()){
             showMessage("Wait for deletion to finish or tap Undo first.");
@@ -1078,18 +1083,20 @@ public final class MainActivity extends Activity {
         Intent intent=new Intent(code==RESTORE_JSON?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(code==EXPORT_CSV?"text/csv":code==RESTORE_JSON?"*/*":"application/json");
-        exportIds=ids;
+        // Persist only the scope. Large lists of UIDs can overflow the activity state bundle.
+        exportGroup=group;
         if(code!=RESTORE_JSON)intent.putExtra(Intent.EXTRA_TITLE,"ION-"+title.replaceAll("[^a-zA-Z0-9 _-]","_")+(code==EXPORT_CSV?".csv":".json"));
         try{startActivityForResult(intent,code);}
-        catch(RuntimeException e){showMessage(getString(R.string.archive_picker_failed));}
+        catch(RuntimeException e){exportGroup=null;showMessage(getString(R.string.archive_picker_failed));}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request!=EXPORT_CSV&&request!=BACKUP_JSON&&request!=RESTORE_JSON)return;
-        java.util.Set<String> ids=exportIds==null?null:new java.util.HashSet<>(exportIds);exportIds=null;
+        String group=exportGroup;exportGroup=null;
         if(result!=RESULT_OK||data==null||data.getData()==null||archiveBusy)return;
+        if(group==null){showMessage("Choose the export or import again.");return;}
         archiveBusy=true;
-        engine.archive(data.getData(),request==RESTORE_JSON,request==EXPORT_CSV,ids,message->{
+        engine.archiveGroup(data.getData(),request==RESTORE_JSON,request==EXPORT_CSV,group,message->{
             archiveBusy=false;
             if(!isFinishing()&&!isDestroyed()){showMessage(message);if(active){refreshHistory();if(selectedTab==2)refreshHealth();}}
         });
@@ -1789,7 +1796,7 @@ public final class MainActivity extends Activity {
     }
     private void renderHistoryCards(){
             List<SessionEntry> all=visibleHistory();
-            if(!selectedGroup.isEmpty()&&!selectedGroup.startsWith("@")&&!customGroups().contains(selectedGroup))selectedGroup="";
+            if(!selectedGroup.isEmpty()&&!selectedGroup.startsWith("@")&&pendingDeletes.isEmpty()&&!customGroups().contains(selectedGroup))selectedGroup="";
             List<SessionEntry> rows=new ArrayList<>();
             for(SessionEntry entry:all)if(matchesGroup(entry,selectedGroup))rows.add(entry);
             groupPicker.setText((selectedGroup.isEmpty()?"All":groupTitle(selectedGroup))+"  ·  "+rows.size());
@@ -1841,9 +1848,9 @@ public final class MainActivity extends Activity {
             header.setOnClickListener(v->{if(!expandedGroups.remove(key))expandedGroups.add(key);renderHistoryCards();});
             LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(8);history.addView(header,params);
             if(open){
-                int count=Math.min(remaining,items.size());
+                int count=Math.min(Math.max(1,remaining),items.size());
                 for(int i=0;i<count;i++)addSessionCard(items.get(i),true);
-                remaining-=count;more|=count<items.size();
+                remaining=Math.max(0,remaining-count);more|=count<items.size();
             }
         }
         if(more){Button button=button("Show older sessions");button.setOnClickListener(v->{visibleSessions+=PAGE_SIZE;renderHistoryCards();});history.addView(button);}

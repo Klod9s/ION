@@ -1,3 +1,16 @@
+# ION v1.2.1
+
+**Build 8 · Android 8.0 and newer**
+
+- **Session groups** let you organize finished recordings and browse by Charging, Discharging or a custom group. Expand or collapse sections in All.
+- **Multi-select** lets you pin sessions across filters. Pin two and tap Compare, or move several into a group at once.
+- **Group exports** let you save one group or all finished sessions as JSON or CSV. JSON backups preserve custom group names. Importing an existing session keeps its current group.
+- The group picker counts sessions in a single pass. Small group exports skip unrelated records, and rotating the device during export no longer requires saving a long list of session IDs.
+
+Install over v1.2.0 with the same signing key to retain history and settings. No new permissions or database migration are required.
+
+---
+
 # ION v1.2.0
 
 ION now keeps each charging session together until you unplug, flags unusual battery drain and shows how consistent your battery health estimates are.
