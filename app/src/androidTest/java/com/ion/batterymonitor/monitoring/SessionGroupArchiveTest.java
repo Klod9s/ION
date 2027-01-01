@@ -50,6 +50,23 @@ public final class SessionGroupArchiveTest {
             assertEquals(0,new JSONObject(out.toString("UTF-8")).getJSONArray("sessions").length());
         }finally{context.deleteDatabase(source);context.deleteDatabase(target);}
     }
+    @Test public void literalNullGroupNeverIncludesUngroupedOrActiveSessions() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String source="group-scope-"+java.util.UUID.randomUUID();
+        android.content.SharedPreferences meta=context.getSharedPreferences("session_groups",Context.MODE_PRIVATE);
+        String id=java.util.UUID.randomUUID().toString().replace("-","");
+        try(SessionStore store=new SessionStore(context,source)){
+            SQLiteDatabase db=store.getWritableDatabase();
+            insert(db,id,"Charging","Stopped");
+            insert(db,B,"Discharging","Stopped");
+            insert(db,C,"Charging","Recording");
+            meta.edit().putString(id,"Null").apply();
+            assertEquals(Collections.singletonList(id),store.groupIds("null"));
+            assertEquals(Collections.singletonList(id),store.groupIds("@charging"));
+            assertEquals(Collections.singletonList(B),store.groupIds("@discharging"));
+            assertTrue(store.groupIds("Missing").isEmpty());
+        }finally{meta.edit().remove(id).apply();context.deleteDatabase(source);}
+    }
     @Test public void reservedGroupNamesCannotBeImported(){
         for(String name:new String[]{"","  ","Charging","DISCHARGING","All sessions","Ungrouped","@charging","New group","Edit group"})
             assertFalse(name,SessionArchive.validGroup(name));
