@@ -160,15 +160,18 @@ public final class SessionAnalysisActivity extends Activity {
         LinearLayout first=gridRow(hero);
         TextView totalView=total==null?null:metric(first,total.label,"");
         if(total!=null)showTotal(totalView,total,Double.NaN);
-        metric(first,session.plug==null?"Duration":"Total plugged-in time",time(session.duration));
+        boolean full="Full".equals(session.mode);
+        metric(first,full?"Time plugged in at full":"Duration",time(session.duration));
+        if(full && !"Recording".equals(session.state))row(hero,"Ended",java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
+                java.text.DateFormat.SHORT).format(new java.util.Date(session.endWall)));
         LinearLayout second=total==null?first:gridRow(hero);
         double levelRate=e.levelRate();
-        metric(second,charging?"Charging speed":discharging?"Average drain":"Level change",ReadingFormat.levelRate(discharging?-levelRate:levelRate));
+        if(!full)metric(second,charging?"Charging speed":discharging?"Average drain":"Level change",ReadingFormat.levelRate(discharging?-levelRate:levelRate));
         if(total!=null)metric(second,"Deep sleep",TimeSplit.percent(e.offSleepPercent()));
         if(session.plug!=null){
             LinearLayout times=gridRow(hero);
             metric(times,"Charging time",time(session.plug.chargingMs));
-            metric(times,"Time at full charge",time(session.plug.fullMs));
+            metric(times,"At full or charge limit",time(session.plug.fullMs));
             long paused=session.plug.pausedMs(session.duration);
             if(paused>0)row(hero,"Paused or unknown",time(paused));
         }
@@ -287,18 +290,21 @@ public final class SessionAnalysisActivity extends Activity {
             row(content,"Sampled charge",fmt(s.covered>0?s.mah:Double.NaN,"%.2f mAh"));
             row(content,"Measured energy",fmt(s.covered>0?s.wh:Double.NaN,"%.3f Wh"));
             String source=Double.isFinite(e.counterCurrentMa())
-                    ?"Average current uses the charge counter over "+time(e.rateTime())+" of observed "+("Charging".equals(s.mode)?"charging.":"discharge.")
+                    ?(e.counterTime()<e.rateTime()
+                        ?"Charge counter (partial). Average current covers "+time(e.counterTime())+" out of "+time(e.rateTime())+"."
+                        :"Average current uses the charge counter over "+time(e.rateTime())+".")
                     :Double.isFinite(e.averageCurrentMa())?"Average current uses only the sampled intervals because the counter was unavailable or unreliable."
                     :"There are no reliable readings for average current.";
             content.addView(text(source+" Power, sampled charge and measured energy cover only valid samples. Scheduled power sampling pauses while the screen is off. Limited sampling means less than half the time was sampled.",14,palette.muted,false));
         }
-        if(s.plug!=null)content.addView(text("Charging time follows the phone’s status. Speed uses only intervals with charging readings at both ends. Time at full and pauses are excluded. Health uses the largest qualifying uninterrupted charge.",14,palette.muted,false));
+        if(s.plug!=null)content.addView(text("New recordings start a separate Full session at 100%. Speed excludes pauses and time reported as full. Health requires a continuous stretch of reliable readings.",14,palette.muted,false));
+        if("Full".equals(s.mode))content.addView(text("Full starts when ION sees 100% while plugged in. A dip to 99% stays in the same session. The phone may still top up the battery.",14,palette.muted,false));
         row(content,"Counter change",ReadingFormat.counterChange(e.counterChange));
-        content.addView(text("The total uses the net counter change or, if unavailable, Monitor’s fully covered counter readings. Est. uses the level change and battery capacity. A partial total ends at the last observation.",14,palette.muted,false));
+        if(e.directional())content.addView(text("The total uses the net counter change or, if unavailable, Monitor’s fully covered counter readings. Est. uses the level change and battery capacity. A partial total ends at the last observation.",14,palette.muted,false));
         new MinimalStyle.Builder(this).setTitle("Battery readings").setView(scroll).setPositiveButton(android.R.string.ok,null).show();
     }
     private static String currentSource(SessionEntry e){
-        if(Double.isFinite(e.counterCurrentMa()))return "Charge counter";
+        if(Double.isFinite(e.counterCurrentMa()))return e.counterTime()<e.rateTime()?"Charge counter (partial)":"Charge counter";
         return Double.isFinite(e.averageCurrentMa())?"Power samples":"—";
     }
 
@@ -319,13 +325,12 @@ public final class SessionAnalysisActivity extends Activity {
         pair(metrics,"Started",date.format(new java.util.Date(a.summary.start)),date.format(new java.util.Date(b.summary.start)));
         pair(metrics,"Session",a.summary.mode+" · "+a.summary.state,b.summary.mode+" · "+b.summary.state);
         pair(metrics,"Battery level",a.levels,b.levels);
-        boolean plugged=a.summary.plug!=null && b.summary.plug!=null;
-        pair(metrics,plugged?"Total plugged-in time":"Duration",time(a.summary.duration),time(b.summary.duration));
+        pair(metrics,"Duration",time(a.summary.duration),time(b.summary.duration));
         if("Charging".equals(a.summary.mode)&&"Charging".equals(b.summary.mode)){
             PlugTimes x=a.summary.plug,y=b.summary.plug;
             if(x!=null || y!=null){
                 pair(metrics,"Charging time",x==null?"—":time(x.chargingMs),y==null?"—":time(y.chargingMs));
-                pair(metrics,"Time at full charge",x==null?"—":time(x.fullMs),y==null?"—":time(y.fullMs));
+                pair(metrics,"At full or charge limit",x==null?"—":time(x.fullMs),y==null?"—":time(y.fullMs));
                 if((x!=null && x.pausedMs(a.summary.duration)>0)||(y!=null && y.pausedMs(b.summary.duration)>0))
                     pair(metrics,"Paused or unknown",x==null?"—":time(x.pausedMs(a.summary.duration)),
                             y==null?"—":time(y.pausedMs(b.summary.duration)));

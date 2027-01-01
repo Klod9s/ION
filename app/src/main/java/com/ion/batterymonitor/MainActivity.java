@@ -1667,6 +1667,7 @@ public final class MainActivity extends Activity {
         return "Battery health compares your estimated capacity with the battery’s original design capacity."
                 +"\n\nION uses up to 20 recent charges. Each must add at least 20 percentage points over at least 10 minutes with reliable readings. ION sorts the estimates and takes the middle value, averaging the middle two if needed."
                 +difference
+                +"\n\nConfidence reflects how closely readings agree. A consistent estimate can still differ from actual capacity."
                 +"\n\nAfter three charges, confidence is moderate if the estimates differ by 10% or less, and high after five. Larger differences mean low confidence."
                 +"\n\nION checks the battery driver and Android power profile for design capacity. A manual value overrides automatic detection. Full capacity and hardware health require supported drivers and Root. Charge cycles use Android’s reading first, then the hardware reading.";
     }
@@ -1704,7 +1705,6 @@ public final class MainActivity extends Activity {
             capacityHistory.addView(text(fmt(report.capacityChange(),"Median capacity change  %+.1f%%"),14,fg));
             capacityHistory.addView(text("Latest five qualifying charges compared with the previous five. Temperature and charging conditions can affect the result.",12,muted));
         }
-        capacityHistory.addView(text("Confidence reflects how closely readings agree. A consistent estimate can still differ from actual capacity.",12,muted));
         for(int i=0;i<report.count;i++){
             LinearLayout row=new LinearLayout(this);row.setPadding(0,dp(8),0,dp(8));
             String date=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)

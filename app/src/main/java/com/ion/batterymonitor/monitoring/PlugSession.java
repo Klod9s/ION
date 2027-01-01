@@ -4,7 +4,7 @@ import com.ion.batterymonitor.telemetry.BatterySnapshot;
 
 /** One connection. Count status time up to each boundary, but never integrate across it. */
 final class PlugSession {
-    private BatterySnapshot runStart;
+    private BatterySnapshot runStart,healthStart;
     private long charging,full,measured,highMs;
     private double points,highPoints;
     private boolean missing;
@@ -17,6 +17,7 @@ final class PlugSession {
     static boolean charging(BatterySnapshot s){return "Charging".equals(s.status);}
     private void begin(BatterySnapshot s){
         runStart=s;
+        healthStart=BatteryAnalysis.validCounter(s.chargeUah)?s:null;
         timing.resume(s.percent);
     }
 
@@ -27,7 +28,7 @@ final class PlugSession {
     }
 
     // Return the same measurement decision to the live dashboard and session store.
-    boolean advance(BatterySnapshot a,BatterySnapshot b,boolean reliable){
+    boolean advance(BatterySnapshot a,BatterySnapshot b){
         long dt=Math.max(0,b.elapsedMs-a.elapsedMs);
         if(charging(a))charging+=dt;
         else if("Full".equals(a.status))full+=dt;
@@ -43,16 +44,34 @@ final class PlugSession {
                 else if(a.percent>=80)highMs+=dt;
             }
         }
+        if(charging(a) && charging(b)){
+            boolean fromValid=BatteryAnalysis.validCounter(a.chargeUah);
+            boolean toValid=BatteryAnalysis.validCounter(b.chargeUah);
+            long delta=b.chargeUah-a.chargeUah;
+            boolean duplicate=dt==0 && b.elapsedMs==a.elapsedMs && delta==0 && a.percent==b.percent;
+            if(!duplicate && (!fromValid || !toValid || !BatteryAnalysis.validStep(dt,delta,1)
+                    || !(b.percent>=a.percent) || (b.percent==100 && a.percent<100 && delta==0))){
+                // Preserve only independently qualified stretches. A suspect jump cannot
+                // become the baseline for the next capacity estimate.
+                consider(a);
+                healthStart=toValid && !fromValid ? b : null;
+            }else if(healthStart==null && toValid && !duplicate)healthStart=b;
+        }
         if(charging(a) && !charging(b)){
             // Preserve the last reliable health endpoint if the Full gauge is stale or invalid.
             boolean extend=terminal && BatteryAnalysis.validCounter(a.chargeUah)
                     && BatteryAnalysis.validCounter(b.chargeUah) && b.chargeUah>a.chargeUah
                     && BatteryAnalysis.validStep(dt,b.chargeUah-a.chargeUah,1);
-            closeRun(terminal?b:a,extend?b:a,reliable);
+            closeRun(terminal?b:a,extend?b:a);
         }else if(!charging(a) && charging(b))begin(b);
         return measure;
     }
-    private void closeRun(BatterySnapshot last,BatterySnapshot healthEnd,boolean reliable){
+    private void consider(BatterySnapshot end){
+        if(healthStart==null)return;
+        Evidence candidate=new Evidence(healthStart,end);
+        if(Double.isFinite(candidate.capacity()) && (best==null || candidate.gain()>best.gain()))best=candidate;
+    }
+    private void closeRun(BatterySnapshot last,BatterySnapshot healthEnd){
         if(runStart==null)return;
         if(last.elapsedMs>runStart.elapsedMs){
             double gain=last.percent-runStart.percent;
@@ -61,16 +80,13 @@ final class PlugSession {
                 points+=gain;
                 highPoints+=above80(runStart.percent,last.percent);
             }
-            if(reliable){
-                Evidence candidate=new Evidence(runStart,healthEnd);
-                if(Double.isFinite(candidate.capacity()) && (best==null || candidate.gain()>best.gain()))best=candidate;
-            }
+            consider(healthEnd);
         }
         runStart=null;
     }
     private static double above80(double start,double end){return Math.max(0,end-Math.max(80,start));}
-    Evidence finish(BatterySnapshot last,boolean reliable){
-        closeRun(last,last,reliable);
+    Evidence finish(BatterySnapshot last){
+        closeRun(last,last);
         return best;
     }
     long projection(BatterySnapshot last){

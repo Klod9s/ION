@@ -20,7 +20,7 @@ public final class InsightsIntegrationTest {
                 4,32,status,"test","µA · Manual",plugged);
         store.acceptAt(s,60000,t,true,-1,wall+t);
     }
-    @Test public void oneChargeUntilUnplugKeepsRatesHealthAndBackup() throws Exception {
+    @Test public void fullSplitKeepsRatesHealthAndBackup() throws Exception {
         String db="ion-plug-"+java.util.UUID.randomUUID()+".db";
         long wall=System.currentTimeMillis()-7200000;
         try(SessionStore store=new SessionStore(context,db)){
@@ -31,18 +31,22 @@ public final class InsightsIntegrationTest {
             String uid=live.summary.uid;
             record(store,wall,53,100,"Full",1);
             record(store,wall,57,99,"Full",1);
-            assertEquals(1,store.history().size());
+            assertEquals(2,store.history().size());
             assertEquals("Recording",store.history().get(0).summary.state);
             record(store,wall,58,99,"Discharging",0);
-            assertEquals(2,store.history().size());
+            assertEquals(3,store.history().size());
+            SessionEntry full=store.history().get(1);
+            assertEquals("Full",full.summary.mode);
+            assertEquals(5*60000L,full.summary.duration);
+            assertTrue(Double.isNaN(full.capacity));
             assertEquals("Discharging",store.history().get(0).summary.mode);
             assertEquals(1,store.health(5000).count);
             for(int pass=0;pass<2;pass++){
                 SessionEntry e=store.history(uid,null).get(0);
                 assertEquals("Completed",e.summary.state);
-                assertEquals(58*60000L,e.summary.duration);
+                assertEquals(53*60000L,e.summary.duration);
                 assertEquals(53*60000L,e.summary.plug.chargingMs);
-                assertEquals(5*60000L,e.summary.plug.fullMs);
+                assertEquals(0,e.summary.plug.fullMs);
                 assertEquals(52*60000L,e.timing().observedAt(100));
                 assertEquals(60,e.levelRate(),0);
                 assertEquals(2600,e.totalChange(),.001);
@@ -71,7 +75,7 @@ public final class InsightsIntegrationTest {
             record(store,wall,0,80,"Charging",1);
             record(store,wall,9,99,"Charging",1);
             record(store,wall,10,100,"Full",1);
-            SessionEntry live=store.history().get(0);
+            SessionEntry live=store.history().get(1);
             assertEquals(20,live.summary.plug.gain,0);
             assertEquals(1000,live.totalChange(),0);
             assertEquals(0,live.summary.covered);
@@ -82,9 +86,12 @@ public final class InsightsIntegrationTest {
             String uid=live.summary.uid;
             for(int pass=0;pass<2;pass++){
                 SessionEntry e=store.history(uid,null).get(0);
-                assertEquals(27,e.summary.plug.gain,0);
-                assertEquals(17*60000L,e.summary.plug.sampleMs);
-                assertEquals(12*60000L,ChargeWear.timeFrom80(e),0);
+                SessionEntry resumed=store.history().get(0);
+                assertEquals(7,resumed.summary.plug.gain,0);
+                assertEquals(2*60000L,ChargeWear.timeFrom80(resumed),0);
+                assertEquals(20,e.summary.plug.gain,0);
+                assertEquals(10*60000L,e.summary.plug.sampleMs);
+                assertEquals(10*60000L,ChargeWear.timeFrom80(e),0);
                 assertEquals(5000,e.capacity,0);
                 if(pass==0){
                     java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
@@ -99,6 +106,71 @@ public final class InsightsIntegrationTest {
                     assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(out.toByteArray())));
                 }
             }
+        }finally{context.deleteDatabase(db);}
+    }
+    @Test public void laggingStatusAndTopOffDoNotDiluteSpeedOrDuplicateHealth() throws Exception {
+        String db="ion-lag-"+java.util.UUID.randomUUID();
+        long wall=System.currentTimeMillis()-4*3600000;
+        try(SessionStore store=new SessionStore(context,db)){
+            for(int i=0;i<=45;i++)record(store,wall,i,10+2*i,"Charging",1);
+            record(store,wall,60,99,"Charging",1);
+            record(store,wall,120,100,"Charging",1);
+            record(store,wall,180,100,"Discharging",0);
+            assertEquals(3,store.history().size());
+            SessionEntry charge=store.history().get(2),full=store.history().get(1);
+            assertEquals(120,charge.levelRate(),0);
+            assertEquals(135*60000L,full.summary.duration);
+            assertEquals("Full",full.summary.mode);
+            assertEquals(0,full.summary.covered);
+            assertEquals(1,store.health(5000).count);
+            java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+            store.exportTo(out,false);
+            assertTrue(store.deleteSession(full.summary.uid));
+            assertEquals(1,store.restoreFrom(new java.io.ByteArrayInputStream(out.toByteArray())));
+            assertEquals("Full",store.history().get(1).summary.mode);
+        }finally{context.deleteDatabase(db);}
+    }
+    @Test public void startsFullAndSurvivesStaleStatusOnUnplug(){
+        String db="ion-start-full-"+java.util.UUID.randomUUID();
+        long wall=System.currentTimeMillis()-7200000;
+        try(SessionStore store=new SessionStore(context,db)){
+            record(store,wall,0,100,"Charging",1);
+            record(store,wall,30,100,"Full",0);
+            record(store,wall,31,100,"Full",0);
+            record(store,wall,32,99,"Discharging",0);
+            assertEquals(2,store.history().size());
+            SessionEntry full=store.history().get(1);
+            assertEquals("Full",full.summary.mode);
+            assertEquals(30*60000L,full.summary.duration);
+            assertEquals(full.summary.duration,full.onMs+full.offMs,0);
+            assertEquals("Discharging",store.history().get(0).summary.mode);
+        }finally{context.deleteDatabase(db);}
+    }
+    @Test public void twoQualifyingTopUpsCountOnceUntilUnplug(){
+        String db="ion-repeat-"+java.util.UUID.randomUUID();
+        long wall=System.currentTimeMillis()-7200000;
+        try(SessionStore store=new SessionStore(context,db)){
+            record(store,wall,0,80,"Charging",1);
+            record(store,wall,10,100,"Charging",1);
+            record(store,wall,40,75,"Charging",1);
+            record(store,wall,52,100,"Charging",1);
+            assertEquals(1,store.health(5000).count);
+            record(store,wall,53,100,"Discharging",0);
+            record(store,wall,80,75,"Charging",1);
+            record(store,wall,92,100,"Charging",1);
+            assertEquals(2,store.health(5000).count);
+        }finally{context.deleteDatabase(db);}
+    }
+    @Test public void stopAtFirstFullUsesFinalReadingWithoutEmptyRow(){
+        String db="ion-stop-full-"+java.util.UUID.randomUUID();
+        long wall=System.currentTimeMillis()-7200000;
+        try(SessionStore store=new SessionStore(context,db)){
+            record(store,wall,0,80,"Charging",1);
+            record(store,wall,9,99,"Charging",1);
+            store.stopAt(sample(600000,5000000,100,"Full"),-1,600000,true,-1,wall+600000);
+            assertEquals(1,store.history().size());
+            assertEquals(120,store.history().get(0).levelRate(),0);
+            assertEquals(1,store.health(5000).count);
         }finally{context.deleteDatabase(db);}
     }
     @Test public void chargeLimitAndReverseCurrentStayConnectedUntilCableRemoval(){
