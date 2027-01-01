@@ -17,6 +17,7 @@ final class BatteryAnalysis {
     private long lastUptime;
     // A small reverse step must be paid back before any new directional charge.
     private long reboundUah;
+    private long reverseAnchor;
     private long wakeOffMs,wakeDropUah,wakeElapsed;
     private boolean possibleSuspend(long dt,long du){
         return du<0 || du>dt+5 || dt-du>5;
@@ -102,6 +103,7 @@ final class BatteryAnalysis {
             // Keep screen clocks for the entire connection. Idle charge and counter drift
             // never enter the active measurements, including after a charging pause.
             reboundUah=0;
+            reverseAnchor=0;
             endpointReliable=false;
             counterReliable=validCounter(b.chargeUah);
             dashboard.addPluggedIdle(dt,onMs-oldOn,offMs-oldOff,du);
@@ -111,6 +113,14 @@ final class BatteryAnalysis {
         int flow = PlugSession.finalStep(a,b) ? 1 : SessionMode.direction(b.status);
         long delta = validCounter(a.chargeUah) && validCounter(b.chargeUah)
                 ? b.chargeUah - a.chargeUah : Long.MIN_VALUE;
+        // Never count the return from a gauge glitch as fresh charge or drain.
+        // Discard both the excursion and the interval crossing the trusted value.
+        if(reverseAnchor!=0){
+            if(validCounter(b.chargeUah) && flow*(b.chargeUah-reverseAnchor)>=0)reverseAnchor=0;
+            delta=Long.MIN_VALUE;
+        }else if(delta!=Long.MIN_VALUE && flow*delta < -5000){
+            reverseAnchor=a.chargeUah;
+        }
         boolean valid = validStep(dt,delta,flow);
         if (!valid) counterReliable = false;
         // An uninterrupted screen-off discharge can have hours between level broadcasts.

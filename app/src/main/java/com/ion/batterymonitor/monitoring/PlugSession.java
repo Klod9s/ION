@@ -4,7 +4,7 @@ import com.ion.batterymonitor.telemetry.BatterySnapshot;
 
 /** One connection. Count status time up to each boundary, but never integrate across it. */
 final class PlugSession {
-    private BatterySnapshot runStart,healthStart;
+    private BatterySnapshot runStart,healthStart,flatStart;
     private long charging,full,measured,highMs;
     private double points,highPoints;
     private boolean missing;
@@ -17,6 +17,7 @@ final class PlugSession {
     static boolean charging(BatterySnapshot s){return "Charging".equals(s.status);}
     private void begin(BatterySnapshot s){
         runStart=s;
+        flatStart=null;
         healthStart=BatteryAnalysis.validCounter(s.chargeUah)?s:null;
         timing.resume(s.percent);
     }
@@ -49,13 +50,21 @@ final class PlugSession {
             boolean toValid=BatteryAnalysis.validCounter(b.chargeUah);
             long delta=b.chargeUah-a.chargeUah;
             boolean duplicate=dt==0 && b.elapsedMs==a.elapsedMs && delta==0 && a.percent==b.percent;
-            if(!duplicate && (!fromValid || !toValid || !BatteryAnalysis.validStep(dt,delta,1)
+            // A quantized gauge may catch up after a level change. While it
+            // is flat, only the last level backed by counter movement is safe.
+            if(!duplicate && delta==0 && b.percent>a.percent && flatStart==null)flatStart=a;
+            boolean frozen=delta==0 && flatStart!=null && b.percent-flatStart.percent>=2;
+            if(!duplicate && (frozen || !fromValid || !toValid || !BatteryAnalysis.validStep(dt,delta,1)
                     || !(b.percent>=a.percent) || (b.percent==100 && a.percent<100 && delta==0))){
                 // Preserve only independently qualified stretches. A suspect jump cannot
                 // become the baseline for the next capacity estimate.
-                consider(a);
+                consider(flatStart!=null?flatStart:a);
+                flatStart=null;
                 healthStart=toValid && !fromValid ? b : null;
-            }else if(healthStart==null && toValid && !duplicate)healthStart=b;
+            }else if(!duplicate){
+                if(delta>0)flatStart=null;
+                if(healthStart==null && toValid && delta>0)healthStart=b;
+            }
         }
         if(charging(a) && !charging(b)){
             // Preserve the last reliable health endpoint if the Full gauge is stale or invalid.
@@ -80,7 +89,7 @@ final class PlugSession {
                 points+=gain;
                 highPoints+=above80(runStart.percent,last.percent);
             }
-            consider(healthEnd);
+            consider(flatStart!=null && healthEnd.chargeUah==flatStart.chargeUah?flatStart:healthEnd);
         }
         runStart=null;
     }

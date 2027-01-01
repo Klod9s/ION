@@ -130,12 +130,32 @@ public final class InsightsIntegrationTest {
             assertEquals("Full",store.history().get(1).summary.mode);
         }finally{context.deleteDatabase(db);}
     }
+    @Test public void staleStatusAtPartialUnplugDoesNotSplitDischarge(){
+        for(String stale:new String[]{"Charging","Full"}){
+            String db="ion-partial-"+java.util.UUID.randomUUID();
+            long wall=System.currentTimeMillis()-7200000;
+            try(SessionStore store=new SessionStore(context,db)){
+                record(store,wall,0,70,"Charging",1);
+                record(store,wall,8,80,"Not charging",1);
+                record(store,wall,9,80,"Charging",1);
+                assertFalse(store.atFull());
+                record(store,wall,10,80,stale,0);
+                record(store,wall,11,80,stale,0);
+                record(store,wall,12,79,"Discharging",0);
+                assertEquals(2,store.history().size());
+                assertEquals("Discharging",store.history().get(0).summary.mode);
+                assertEquals(120000,store.history().get(0).summary.duration);
+            }finally{context.deleteDatabase(db);}
+        }
+    }
     @Test public void startsFullAndSurvivesStaleStatusOnUnplug(){
         String db="ion-start-full-"+java.util.UUID.randomUUID();
         long wall=System.currentTimeMillis()-7200000;
         try(SessionStore store=new SessionStore(context,db)){
             record(store,wall,0,100,"Charging",1);
+            assertTrue(store.atFull());
             record(store,wall,30,100,"Full",0);
+            assertFalse(store.atFull());
             record(store,wall,31,100,"Full",0);
             record(store,wall,32,99,"Discharging",0);
             assertEquals(2,store.history().size());
