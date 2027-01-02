@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/src/main/res/drawable-nodpi/ion_signature.webp" width="520" alt="ION Battery Manager">
+# ION
 
 **Track battery drain, charging speed and battery health on Android.**
 
