@@ -14,6 +14,36 @@ Free and open source · Works offline · No root required
 
 </div>
 
+<p align="center">
+  <a href="Screenshots/Screenshot_20270103_005659_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_005659_com_ion_batterymonitor_MainActivity.jpg" width="31%" alt="Live battery monitor showing discharge power, current and temperature"></a>
+  <a href="Screenshots/Screenshot_20270103_005706_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_005706_com_ion_batterymonitor_MainActivity.jpg" width="31%" alt="Battery health estimate with capacity, confidence and charge cycles"></a>
+  <a href="Screenshots/Screenshot_20270103_005646_com_ion_batterymonitor_SessionAnalysisActivity.jpg"><img src="Screenshots/Screenshot_20270103_005646_com_ion_batterymonitor_SessionAnalysisActivity.jpg" width="31%" alt="Charging session with battery level and charging speed by percentage range"></a>
+</p>
+
+<details>
+<summary><strong>More screenshots</strong> · Battery trends, sessions, themes and settings</summary>
+
+<p align="center">
+  <a href="Screenshots/Screenshot_20270103_005600_com_ion_batterymonitor_BatteryUsageActivity.jpg"><img src="Screenshots/Screenshot_20270103_005600_com_ion_batterymonitor_BatteryUsageActivity.jpg" width="31%" alt="Seven-day battery usage, deep sleep and estimated runtime"></a>
+  <a href="Screenshots/Screenshot_20270103_005556_com_ion_batterymonitor_BatteryUsageActivity.jpg"><img src="Screenshots/Screenshot_20270103_005556_com_ion_batterymonitor_BatteryUsageActivity.jpg" width="31%" alt="Battery trends with daily drain, peak temperature and overnight idle"></a>
+  <a href="Screenshots/Screenshot_20270103_005707_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_005707_com_ion_batterymonitor_MainActivity.jpg" width="31%" alt="Recent charge history and estimated capacity trend"></a>
+</p>
+
+<p align="center">
+  <a href="Screenshots/Screenshot_20270103_005620_com_ion_batterymonitor_SessionAnalysisActivity.jpg"><img src="Screenshots/Screenshot_20270103_005620_com_ion_batterymonitor_SessionAnalysisActivity.jpg" width="31%" alt="Session breakdown showing screen-off activity and usage by app"></a>
+  <a href="Screenshots/Screenshot_20270103_005713_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_005713_com_ion_batterymonitor_MainActivity.jpg" width="31%" alt="Session groups and charging filters"></a>
+  <a href="Screenshots/Screenshot_20270103_005716_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_005716_com_ion_batterymonitor_MainActivity.jpg" width="31%" alt="Session history with comparison and export options"></a>
+</p>
+
+<p align="center">
+  <a href="Screenshots/Screenshot_20270103_005724_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_005724_com_ion_batterymonitor_MainActivity.jpg" width="23%" alt="Light theme with screen-on drain and deep sleep details"></a>
+  <a href="Screenshots/Screenshot_20270103_010358_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_010358_com_ion_batterymonitor_MainActivity.jpg" width="23%" alt="ION signature theme with live battery readings"></a>
+  <a href="Screenshots/Screenshot_20270103_010402_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_010402_com_ion_batterymonitor_MainActivity.jpg" width="23%" alt="Dark theme with live current and power"></a>
+  <a href="Screenshots/Screenshot_20270103_005704_com_ion_batterymonitor_MainActivity.jpg"><img src="Screenshots/Screenshot_20270103_005704_com_ion_batterymonitor_MainActivity.jpg" width="23%" alt="Settings for themes, battery alerts, battery cells and access mode"></a>
+</p>
+
+</details>
+
 ## What can I check?
 
 | Question | Where to look |
