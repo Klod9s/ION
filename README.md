@@ -1,83 +1,102 @@
-# ION
+<div align="center">
 
-ION is a free, open-source battery monitor for Android 8.0 and newer. See how fast your phone charges, how much battery it uses overnight, and how much charge it can still hold. Monitoring works offline and doesn’t require root.
+<img src="app/src/main/res/drawable-nodpi/ion_signature.webp" width="520" alt="ION Battery Manager">
 
-[Download ION](https://github.com/Klod9s/ION/releases) · [Release notes](RELEASE_NOTES.md) · [Report a problem](https://github.com/Klod9s/ION/issues/new)
+**Track battery drain, charging speed and battery health on Android.**
 
-## Upgrading to v1.2.1
+[![Latest release](https://img.shields.io/github/v/release/Klod9s/ION?style=for-the-badge&label=Release&color=FFDD33)](https://github.com/Klod9s/ION/releases/latest)
+[![Android 8.0 and newer](https://img.shields.io/badge/Android-8.0%2B-30363D?style=for-the-badge&logo=android&logoColor=white)](#getting-started)
+[![Downloads](https://img.shields.io/github/downloads/Klod9s/ION/total?style=for-the-badge&label=Downloads&color=FFDD33)](https://github.com/Klod9s/ION/releases)
 
-Stop monitoring and save a JSON backup with **Sessions → More → Export sessions**. Install the update over the existing app using the same signing key. Version 1.2.1 upgrades the local database to retain idle periods and accepts older JSON backups. Back up first because older builds cannot open the upgraded database. Sessions from before v1.2.0 stay separate because ION didn’t record their charger state.
+[**Download APK**](https://github.com/Klod9s/ION/releases/latest) · [User guide](docs/user-guide.md) · [Release notes](RELEASE_NOTES.md) · [Report an issue](https://github.com/Klod9s/ION/issues/new)
 
-If you’re coming from v1.0.0, automatic calibration restarts once. Older builds may be unable to open it afterward.
+Free and open source · Works offline · No root required
 
-## Automatic overnight idle
-
-Leave monitoring on and unplug your phone. **Health → Battery usage → Battery trends → Overnight idle** estimates average screen-off current in mA over the last 28 days. It works at any hour, including daytime rest and changing shifts. It measures phone inactivity and cannot tell whether you were asleep.
-
-ION looks for at least three measured screen-off hours in one rest period. Brief wakes up to two minutes can join stretches if the screen stayed off for at least 90% of the period. Screen-on time is excluded. A dash means there is no qualifying measurement yet. The phone must report usable charge-counter readings.
-
-You can check after waking without stopping a recording. ION uses existing battery and screen events with no additional timers or wake-ups. Older records can contribute whole-session estimates, but ION cannot reconstruct individual breaks from their totals.
-
-## Organize and compare sessions
-
-In **Sessions**, tap **All** to filter by **Charging**, **Discharging** or a custom group. Choose **New group** to name a collection and select finished sessions. In **All**, tap a group heading to expand or collapse it.
-
-- Swipe left or long-press a finished session to pin it. Tap more sessions to add or remove pins, even across filters.
-- Pin exactly two sessions and tap **Compare**. The first pin is A and the second is B.
-- Tap **Group** to move pinned sessions together. Choose **Ungrouped** to remove their custom group. To rename a group or remove it without deleting sessions, select it and open the picker again. Choose **Edit group**.
-
-The list shows the latest 100 sessions. A group export includes all matching finished sessions, including older ones.
-
-## Record your first session
-
-1. Install the APK from the [Releases page](https://github.com/Klod9s/ION/releases) and allow notifications.
-2. Open **Monitor** and tap the **Off** pill to start recording. You can close the app or lock your screen.
-3. When you’re done, turn monitoring off and open **Sessions**. Tap a recording to see how your battery level changed.
-
-If a setup reminder appears, tap **Unrestricted** to help ION keep recording with the screen off. **Usage Access** is optional. It lets ION show which apps were active during a session.
-
-Tap **×** to hide either reminder, even if your phone keeps reporting a restriction. This leaves Android settings unchanged. To bring back dismissed reminders, open **Settings → Restore setup reminders**.
-
-In **Settings**, choose **ION**, **Light** or **Dark**. New installs start in **Light**. Updates keep your current theme. Turn off **Animate logo** if you prefer a still logo. Current and power are provisional while ION checks the unit. Keep Monitor open while charging or discharging. Fast charging may need a rise in battery level before ION confirms the reading.
-
-## Charging sessions
-
-ION starts a separate **Full** session when it first sees 100% while plugged in, even if the phone still reports charging. A dip to 99% stays in Full. Below 99%, ION starts another plugged-in session. Unplugging ends the session. Older recordings keep their original timers.
-
-For example, charging from 10% to 100% in 45 minutes gives a speed of 120%/h. Leaving the phone connected for another two hours adds a two-hour Full session. Full describes the displayed level. The phone may still top up the battery.
-
-In **Battery readings**, the battery level chart shows elapsed charging time. The power and temperature charts show battery percentage along the bottom. Tap ⓘ beside **Charging wear** to see how many percentage points you added above 80%.
-
-**Average current** uses the charge counter when reliable. A partial counter average needs at least 95% coverage and no more than 30 seconds missing. Otherwise ION falls back to sampled readings. **Average power** uses only sampled intervals. Scheduled power sampling pauses while the screen is off, so these averages can cover different parts of the session. Tap ⓘ beside **Battery readings** to check the current source, power sample coverage, sampled charge and measured energy.
+</div>
 
 ## What can I check?
 
 | Question | Where to look |
-| --- | --- |
-| How much battery did I lose overnight? | Record overnight, then open **Health → Battery usage** to see screen-off drain and deep sleep. |
-| How has drain changed? | Open **Health → Battery usage → Battery trends · 28 days** and tap a day or week to compare average drain and peak temperature. |
-| How do I read the two bars in **Battery breakdown**? | The first bar splits the session into screen-on and screen-off time. The second splits screen-off time into deep sleep and awake time. Tap ⓘ beside **Battery readings** to see sample coverage. |
-| Is my battery wearing out? | Open **Health** after a few charges. ION needs at least 10 minutes and a gain of 20 percentage points, such as 30% to 50%, for a charge to count. |
-| How reliable is my estimate? | **Health** shows the lowest and highest capacity estimates. Tap ⓘ to see how far apart they are. **Estimated capacity** is the median. After ten charges, it also compares the latest five capacity estimates with the previous five. |
-| How often do I top up above 80%? | Open a charging session and look under **Charging wear**. **Battery trends** summarizes your recorded charging habits over 28 days. |
-| Did changing a setting help? | In **Sessions**, pin two recordings and tap **Compare**. |
+| :-- | :-- |
+| How much power is my phone using? | **Monitor** shows live power, current, voltage and temperature. |
+| Where did my battery go overnight? | **Sessions** splits screen-off time into deep sleep and time awake. |
+| Is my battery wearing out? | **Health** estimates capacity from qualifying charges and shows how consistent the readings are. |
+| Did changing a setting help? | **Compare** puts two recordings side by side so you can check drain under similar conditions. |
+| Can I get a reminder at 80%? | **Battery alerts** can sound an alarm at your target and warn about low battery, heat or unusual drain. |
 
-If your phone has two batteries in series, leave **Settings → Battery cells** on **Auto** first. If the capacity looks halved, choose **Dual-cell (series)** and enter the advertised total under **Health → Design capacity**. **Single-cell** keeps the original readings.
+## Getting started
 
-## Battery alerts
+1. [Install ION](https://github.com/Klod9s/ION/releases/latest) on Android 8.0 or newer and allow notifications.
+2. Open **Monitor** and tap **Off** to start recording. You can lock your screen or leave the app.
+3. Turn monitoring off when you’re done. Open **Sessions** and tap a recording to see the breakdown.
 
-Open **Settings → Battery alerts** and choose the alerts you want. **Keep monitoring on** for alerts to work.
+> **Upgrading to v1.2.1?** Stop monitoring and back up your history with **Sessions → More → Export sessions** first. Older builds can’t open the upgraded database. [Upgrade guide](docs/user-guide.md#upgrading-to-v121)
 
-- **Charge target** plays an alarm for up to a minute. Tap **Stop alarm** or unplug your charger to silence it. ION can’t stop charging for you.
-- **Low battery** and **high temperature** each send a notification when you reach your chosen limit.
-- **Unusual battery drain** is off by default. It learns your typical screen-on and screen-off drain separately from recent sessions. With enough data, ION can alert you once per discharge when the average drain over at least 30 minutes reaches twice your usual rate.
+<details>
+<summary><strong>What’s new in v1.2.1?</strong> · Idle drain, charging and groups</summary>
 
-## Save or restore your history
+- **Overnight idle** finds long unplugged rest periods at any hour, even if you work nights.
+- **Full sessions** separate time spent plugged in at 100% from charging time. Leaving your phone connected for two extra hours won’t lower the recorded charging speed.
+- **Session groups** keep recordings together. Pin two to compare them, or export a whole group.
 
-In **Sessions**, tap the three dots (**More** in Light and Dark) and choose **Export sessions** to make a backup or **Export CSV** for a spreadsheet. To restore a backup, turn monitoring off and tap the download arrow (**Import** in Light and Dark) in Sessions.
+[Check the published version](https://github.com/Klod9s/ION/releases/latest) · [All changes](RELEASE_NOTES.md)
 
-When a group is selected, choose between that group and **All sessions** for either export format. JSON backups retain custom groups. CSV contains measurements for spreadsheets. Neither format includes an active recording. Importing a duplicate leaves its existing group unchanged.
+</details>
 
-Swipe right to delete a session. Tap **Undo** if you change your mind.
+<details>
+<summary><strong>Why is Overnight idle blank?</strong></summary>
+
+Leave monitoring on while unplugged. ION needs at least three hours of measured screen-off time in one rest period and usable charge-counter readings. A dash means there isn’t enough data yet. You don’t need to set a sleep schedule.
+
+[How idle periods are measured](docs/user-guide.md#automatic-overnight-idle)
+
+</details>
+
+<details>
+<summary><strong>How does ION estimate battery health?</strong></summary>
+
+A charge must last at least 10 minutes and add at least 20 percentage points to qualify. ION checks the readings and uses the median of qualifying estimates. Tap **ⓘ** in Health to see how much they vary.
+
+[Capacity estimates and dual-cell phones](docs/user-guide.md#what-can-i-check) · [Charge counter and power samples](docs/user-guide.md#charging-sessions)
+
+</details>
+
+<details>
+<summary><strong>Which permissions do I need?</strong></summary>
+
+Standard monitoring works without root. **Usage Access** is optional and helps identify active apps. If recording stops when the screen turns off, try **Unrestricted** in Android’s battery settings.
+
+[Optional root mode](docs/technical-guide.md#optional-root-battery-insights) adds read-only battery driver information and system estimates where available.
+
+</details>
+
+<details>
+<summary><strong>How do I compare or back up recordings?</strong></summary>
+
+In v1.2.1, swipe left or hold a finished session to pin it. Select a second session and tap **Compare**. Try to match the activity, brightness and duration.
+
+Use **Export sessions** for a restorable JSON backup or **Export CSV** for a spreadsheet. Finish the current recording first so it’s included.
+
+[Organize sessions](docs/user-guide.md#organize-and-compare-sessions) · [Restore a backup](docs/user-guide.md#save-or-restore-your-history)
+
+</details>
+
+## Project
+
+[![AI-Assisted](https://img.shields.io/badge/Development-AI--Assisted-FFDD33?style=flat-square)](#development--ai-transparency)
+[![License](https://img.shields.io/badge/License-GPL--3.0-30363D?style=flat-square)](LICENSE)
 
 [Technical guide](docs/technical-guide.md) · [Build and test](docs/technical-guide.md#build-and-test) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+<a name="development--ai-transparency"></a>
+
+<details>
+<summary><strong>Development &amp; AI transparency</strong></summary>
+
+ION is an independently maintained, AI-assisted open-source project.
+
+Klod9s uses AI tools including ChatGPT to help implement features, debug issues, improve the interface and write documentation. Klod9s makes design decisions, reviews changes, tests builds on real devices and manages releases.
+
+ION measures battery usage and estimates capacity on your device. These features work offline without an AI service.
+
+</details>
